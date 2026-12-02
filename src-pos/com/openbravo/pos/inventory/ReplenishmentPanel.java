@@ -3731,6 +3731,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			detailDock.setVisible(dockVisible);
 			mainArea.revalidate();
 		}
+		if (count == 1)
+			keepSelectedRowVisible();
 		selectionSummary.setText(String.format(AppLocal.getIntString("Replenishment.SelectedCount"), count));
 		footerSelection.setText(String.format(AppLocal.getIntString("Replenishment.SelectedOf"), count,
 				entries == null ? 0 : entries.size()));
@@ -3746,6 +3748,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		layoutFooter();
 		if (count > 1 && administrationMode)
 			refreshSelectionSuppliers();
+	}
+	private void keepSelectedRowVisible() {
+		javax.swing.SwingUtilities.invokeLater(() -> javax.swing.SwingUtilities.invokeLater(() -> {
+			if (table.getSelectedRowCount() != 1)
+				return;
+			int row = table.getSelectedRow();
+			if (row >= 0)
+				table.scrollRectToVisible(table.getCellRect(row, 0, true));
+		}));
 	}
 	private void layoutFooter() {
 		if (footerActions == null || selectAllButton == null)

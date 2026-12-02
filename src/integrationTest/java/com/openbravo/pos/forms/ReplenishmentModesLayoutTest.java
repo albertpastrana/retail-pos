@@ -32,6 +32,85 @@ import org.junit.jupiter.api.Test;
 
 class ReplenishmentModesLayoutTest {
 	@Test
+	void selectedRequestRemainsVisibleWhenDetailDockNarrowsScrolledList() throws Exception {
+		String url = "jdbc:derby:memory:replenishmentScroll" + UUID.randomUUID() + ";create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		try {
+			DataLogicReplenishment data = new DataLogicReplenishment();
+			data.init(session);
+			for (int i = 0; i < 16; i++) {
+				ReplenishmentEntry entry = new ReplenishmentEntry();
+				entry.createdBy = "2";
+				entry.manualDescription = "Long cotton replenishment request " + i;
+				data.add(entry);
+			}
+			AppUser user = new AppUser("2", "Marta", null, null, AppUser.ROLE_SELLER, null);
+			user.setAdministrationMode(true);
+			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{AppUserView.class},
+					(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+					(proxy, method, args) -> {
+						if ("getAppUserView".equals(method.getName()))
+							return view;
+						if ("getBean".equals(method.getName())) {
+							if (args[0] == DataLogicReplenishment.class)
+								return data;
+							if (args[0] == DataLogicSales.class)
+								return new DataLogicSales();
+							if (args[0] == DataLogicCustomers.class)
+								return new DataLogicCustomers();
+							throw new BeanFactoryException();
+						}
+						return null;
+					});
+			ReplenishmentPanel[] panel = new ReplenishmentPanel[1];
+			JTable[] table = new JTable[1];
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					panel[0] = new ReplenishmentPanel();
+					panel[0].init(app);
+					panel[0].activate();
+					panel[0].setSize(1000, 480);
+					layout(panel[0]);
+					layout(panel[0]);
+					table[0] = field(panel[0], "table", JTable.class);
+					javax.swing.JScrollPane scroll = (javax.swing.JScrollPane) table[0].getParent().getParent();
+					javax.swing.JViewport viewport = scroll.getViewport();
+					int lastRow = table[0].getRowCount() - 1;
+					viewport.setViewPosition(
+							new java.awt.Point(0, Math.max(0, table[0].getHeight() - viewport.getHeight())));
+					table[0].setRowSelectionInterval(lastRow, lastRow);
+				} catch (Exception failure) {
+					throw new AssertionError(failure);
+				}
+			});
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					layout(panel[0]);
+				} catch (Exception failure) {
+					throw new AssertionError(failure);
+				}
+			});
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					layout(panel[0]);
+					int row = table[0].getSelectedRow();
+					java.awt.Rectangle rowBounds = table[0].getCellRect(row, 0, true);
+					assertTrue(table[0].getVisibleRect().intersects(rowBounds),
+							"Selected row stays in the viewport after the detail dock opens: row=" + rowBounds
+									+ " visible=" + table[0].getVisibleRect() + " table=" + table[0].getSize());
+				} catch (Exception failure) {
+					throw new AssertionError(failure);
+				}
+			});
+		} finally {
+			session.close();
+		}
+	}
+
+	@Test
 	void longProductNamesStopAtTwoLinesWithEllipsis() throws Exception {
 		Method preview = ReplenishmentPanel.class.getDeclaredMethod("preview", String.class, int.class);
 		preview.setAccessible(true);
