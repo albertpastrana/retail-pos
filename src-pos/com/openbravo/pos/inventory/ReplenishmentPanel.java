@@ -3380,6 +3380,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			if (table.getRowHeight(row) != height)
 				table.setRowHeight(row, height);
 		}
+		if (detailDock != null && detailDock.isVisible() && table.getSelectedRowCount() == 1)
+			keepSelectedRowVisible();
 	}
 	public static String displayProductName(String name, String reference) {
 		String text = valueOrEmpty(name).trim();
