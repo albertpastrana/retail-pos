@@ -25,8 +25,9 @@ needed after the responsive layout settles.
 ## Shipped
 
 After opening the detail dock, the selected row is brought back into the table
-viewport on the next Swing layout pass. The focused replenishment layout tests
-pass after `spotlessApply`.
+viewport after responsive layout settles. An integration regression test covers
+selection of the last row in a scrolled list of sixteen requests. The focused
+replenishment layout tests pass after `spotlessApply`.
 
 Live pointer, keyboard, resize, and display-scale verification remains a
 manual follow-up on the supported POS screens.
