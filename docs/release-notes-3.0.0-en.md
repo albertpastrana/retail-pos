@@ -528,7 +528,7 @@ The Swing interface has shared design tokens, reusable controls, scalable icons 
 
 ### Targeted hardening and better diagnostics
 
-The work includes parameterised product lookup, XML parsing that rejects external entities and unsafe DTDs, and restrictions on the classes and object-graph sizes accepted during Java deserialisation. Signed startup imports check file authenticity before accepting catalogue updates or supported ad-hoc SQL migrations; data-changing files run within transaction boundaries.
+The work includes parameterised product lookup, XML parsing that rejects external entities and unsafe DTDs, and restrictions on the classes and object-graph sizes accepted during Java deserialisation. Signed startup imports check file authenticity before accepting catalogue updates or supported ad-hoc SQL migrations. The SQL importer attempts transactional application and rollback, but recovery remains database-dependent: MySQL schema-changing statements can commit implicitly and leave partial changes after a failure.
 
 Application logging now has consistent event fields, operation context, timings for selected flows and handling for sensitive configuration values. Rotating application logs and separate updater diagnostics help distinguish a shop operation failure from a deployment problem. Optional Grafana Alloy configuration supports collecting POS logs and host/database signals.
 

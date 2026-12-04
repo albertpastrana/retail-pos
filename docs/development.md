@@ -24,9 +24,10 @@ The build produces `retail-pos.jar` and `locales.jar` next to the launchers and 
 
 On Windows, launch with `start.bat`. Open configuration with `./configure.sh` or `configure.bat`.
 
-For a separate development configuration, copy `dev.properties` and set `RETAIL_POS_CONFIG`:
+Before launching a source checkout, copy the [tracked development template](../dev.properties.example) to `dev.properties` and set `RETAIL_POS_CONFIG`. The template uses a separate embedded Derby database under `build/devdb` and on-screen devices:
 
 ```sh
+cp dev.properties.example dev.properties
 RETAIL_POS_CONFIG="$PWD/dev.properties" ./start.sh
 ```
 

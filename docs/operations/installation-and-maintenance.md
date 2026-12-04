@@ -8,9 +8,10 @@ Shell commands below run from the repository root unless stated otherwise. Catal
 
 Locale, tax rates, receipt layout and shop details are configured per installation rather than baked into the build.
 
-The app reads `~/.retail-pos.properties`. Existing installations using `~/openbravopos.properties` are migrated automatically. For development, `RETAIL_POS_CONFIG` can point to an alternative file. Copy `dev.properties` rather than committing machine-specific paths or credentials:
+The app reads `~/.retail-pos.properties`. Existing installations using `~/openbravopos.properties` are migrated automatically. For a source checkout, `RETAIL_POS_CONFIG` can point to an alternative file. Copy the [tracked development template](../../dev.properties.example), which uses local Derby under `build/devdb` and on-screen devices, rather than relying on an existing shop configuration:
 
 ```sh
+cp dev.properties.example dev.properties
 RETAIL_POS_CONFIG="$PWD/dev.properties" ./start.sh
 ```
 
@@ -135,7 +136,9 @@ migration-2026-10-28-repair-products.sql
 migration-2026-10-28-repair-products.sql.sig
 ```
 
-These run after regular Flyway migrations and are applied once. Each file runs in its own transaction. Failure rolls back the file and moves both files to `rejected/`; success records the migration in the database and moves them to `processed/`. Recopying an already applied migration does not execute it again. Unsigned, malformed or unsupported files are rejected.
+These run after regular Flyway migrations and are recorded after successful application. The importer starts a transaction for each file and attempts a rollback on failure, then moves failed files to `rejected/`. Successful files are recorded in the database and moved to `processed/`; recopying a successfully recorded migration does not execute it again. Unsigned, malformed or unsupported files are rejected.
+
+Rollback depends on the database engine and statements. In particular, MySQL DDL such as `CREATE TABLE` commits implicitly and can also commit earlier changes, so a failed file can leave partial schema or data changes even though it is rejected and no success history row is written. Inspect the database state and restore the pre-import backup before retrying when necessary; do not simply recopy a failed file and assume it was undone.
 
 SQL must target the database engine in use—Derby, MySQL or PostgreSQL—and should be reviewed for idempotence before signing. Back up the database before applying a data-changing migration. Do not include passwords, secrets or unreviewed destructive SQL.
 
