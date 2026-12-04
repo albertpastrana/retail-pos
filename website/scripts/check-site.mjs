@@ -5,7 +5,7 @@ import navigation from '../src/generated-navigation.json' with {type: 'json'};
 
 const dist = resolve('dist');
 const base = (process.env.SITE_BASE ?? '/retail-pos').replace(/\/$/, '');
-const pages = ['index.html', 'docs/index.html', ...navigation.flatMap(({language, entries}) => [
+const pages = ['index.html', 'releases/3.0.0/index.html', 'docs/index.html', ...navigation.flatMap(({language, entries}) => [
   `docs/${language}/index.html`, ...entries.map(({slug}) => `docs/${slug}/index.html`),
 ])];
 for (const file of pages) {
@@ -25,4 +25,7 @@ for (const {language} of navigation) {
   assert.ok(pdf.subarray(0, 4).toString() === '%PDF' && pdf.length > 2000);
 }
 assert.ok((await readdir(join(dist, 'pagefind'))).length > 1, 'Missing production search index');
+const release = await readFile(join(dist, 'releases/3.0.0/index.html'), 'utf8');
+assert.match(release, /A stronger technical foundation/);
+assert.doesNotMatch(release, /Editorial draft prepared|Editorial recommendation for turning/);
 console.log(`Checked ${pages.length} pages, links, search assets, and both PDFs.`);

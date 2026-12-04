@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFile, stat} from 'node:fs/promises';
+import {readFile, stat, mkdir} from 'node:fs/promises';
 import {join, resolve, extname} from 'node:path';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -25,10 +25,35 @@ let browser;
 try {
   browser = await chromium.launch({headless: true, ...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {})});
   const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+  const screenshots = resolve('../build/reports/website');
+  await mkdir(screenshots, {recursive: true});
   await page.goto(origin + '/');
   assert.match(await page.title(), /Retail POS/);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({width, height: 844});
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme: scheme});
+      await page.reload();
+      assert.equal(await page.locator('html').getAttribute('data-theme'), scheme);
+      assert.ok(await page.getByRole('heading', {name: 'Connect what your shop sells, needs and promises.'}).isVisible());
+      assert.equal(await page.getByRole('link', {name: 'Download 3.0.0'}).count(), 1);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Landing page overflows the viewport');
+      await page.screenshot({path: join(screenshots, `home-${width}-${scheme}.png`), fullPage: true});
+    }
+  }
+  await page.getByRole('link', {name: 'Explore the 3.0.0 release'}).click();
+  assert.ok(page.url().endsWith('/releases/3.0.0/'));
+  assert.ok(await page.getByRole('heading', {name: '15. A stronger technical foundation'}).isVisible());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Release notes overflow the viewport');
+  await page.screenshot({path: join(screenshots, 'release-390-dark.png'), fullPage: true});
+  await page.goto(origin + '/');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.getByRole('link', {name: 'Skip to content'}).evaluate((element) => element === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.ok(page.url().endsWith('#main'));
   await page.getByRole('link', {name: 'Get started'}).click();
   assert.ok(page.url().endsWith('/docs/'));
+  await page.setViewportSize({width: 1280, height: 800});
   await page.goto(origin + '/docs/en/use-cases/normal-sale/');
   assert.ok(await page.getByRole('button', {name: 'Print this page'}).isVisible());
   const theme = page.getByLabel('Select theme').first();
@@ -51,7 +76,7 @@ try {
   await page.goto(origin + '/docs/ca/use-cases/venda-normal/');
   assert.ok(await page.getByRole('button', {name: 'Imprimeix aquesta pàgina'}).isVisible());
   assert.ok(await page.getByRole('link', {name: 'Descarrega la guia en PDF'}).isVisible());
-  console.log('Browser checked landing, EN/CA pages, print view, themes, search, and narrow layout.');
+  console.log('Browser checked product landing and release notes, desktop/mobile light/dark layouts, keyboard skip link, EN/CA guides, print view, search, and PDF links.');
 } finally {
   await browser?.close();
   server.close();

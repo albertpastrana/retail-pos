@@ -1,41 +1,51 @@
 ---
-import '../../../design-system/tokens.css';
+import ProjectLayout from '../layouts/ProjectLayout.astro';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repository = 'https://github.com/albertpastrana/retail-pos';
 ---
-<!doctype html>
-<html lang="en" data-theme="light">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Retail POS: a point-of-sale application for retail shops with barcode scanning, stock and sales reporting." />
-    <link rel="icon" href={`${base}/favicon.svg`} />
-    <link rel="canonical" href={Astro.site} />
-    <meta property="og:title" content="Retail POS" />
-    <meta property="og:description" content="A point-of-sale application for retail shops." />
-    <script is:inline>document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';</script>
-    <title>Retail POS — Point of sale for retail shops</title>
-    <style>
-      :root {font: 18px/1.6 var(--font-sans)}
-      body {max-width: 55rem; margin: auto; padding: 2rem; color: var(--ink); background: var(--surface-0)}
-      header, nav, .actions {display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap}
-      header {justify-content: space-between}
-      a {color: var(--brand-strong)} a:focus-visible {outline: 3px solid var(--brand); outline-offset: 3px}
-      h1 {font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1.1; margin-top: 4rem}
-      .button {display: inline-block; padding: .8rem 1.4rem; border-radius: var(--radius-md); background: var(--brand); color: var(--on-brand); text-decoration: none}
-      li {margin-bottom: .6rem} footer {margin-top: 5rem; border-top: 1px solid var(--border); padding-top: 1rem}
-    </style>
-  </head>
-  <body>
-    <header><strong>Retail POS</strong><nav aria-label="Main"><a href={`${base}/docs/`}>Documentation</a><a href="https://github.com/albertpastrana/retail-pos">GitHub</a></nav></header>
-    <main>
-      <h1>Retail POS</h1>
-      <p>Point-of-sale software for retail shops. Sell at the counter with barcode scanning, keep track of stock, and review sales.</p>
-      <div class="actions"><a class="button" href={`${base}/docs/`}>Get started</a><a href="https://github.com/albertpastrana/retail-pos">View on GitHub</a></div>
-      <h2>At the counter</h2>
-      <ul><li>Touch-friendly sales and barcode scanning</li><li>Receipts and ESC/POS printers</li><li>Product catalogue, inventory, and management reports</li></ul>
-      <h2>Operator guides</h2>
-      <p><a href={`${base}/docs/en/`}>English</a> · <a href={`${base}/docs/ca/`}>Català</a></p>
-    </main>
-    <footer>Retail POS · <a href="https://github.com/albertpastrana/retail-pos">Source code</a></footer>
-  </body>
-</html>
+<ProjectLayout title="Retail POS — Built around the everyday life of a shop" description="Open-source point-of-sale software for independent retail. Connect sales, vouchers, customers, stock, goods receiving and customer orders with a clearer view of your business.">
+  <section class="hero" aria-labelledby="intro">
+    <p class="eyebrow">Retail POS 3.0.0 · A new chapter for independent retail</p>
+    <h1 id="intro">Connect what your shop sells, needs and promises.</h1>
+    <p class="lead">An open-source desktop point of sale that brings counter service, customers, stock and orders into one shared workflow.</p>
+    <p>Scan an item, sell it, issue a gift voucher or record a request for a missing size. Receive the next delivery and follow customer orders through to collection—without leaving the details scattered between the till, a notebook and the team's memory.</p>
+    <div class="actions">
+      <a class="button" href={`${base}/docs/`}>Get started</a>
+      <a href={`${repository}/releases/tag/v3.0.0`}>Download 3.0.0</a>
+      <a href={`${base}/releases/3.0.0/`}>Explore the 3.0.0 release</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="workflows">
+    <h2 id="workflows">Built around the work of running a shop</h2>
+    <div class="feature-grid">
+      <article><h3>Serve at the counter</h3><p>Touch-friendly selling, barcode scanning, product search and tax-inclusive prices. Park a sale, correct it or handle a return, with authorised actions where needed.</p></article>
+      <article><h3>Give customers reasons to return</h3><p>Gift vouchers with a tracked balance, selected-item gift receipts, product markdowns and support for a paper-card loyalty programme.</p></article>
+      <article><h3>Work with sizes and colours</h3><p>One barcode and stock balance per sellable variant. Add products from your loaded supporting catalogue and use pricing rules or bulk price and category changes.</p></article>
+      <article><h3>Receive and follow through</h3><p>Review deliveries before updating stock. Keep replenishment requests and customer orders visible, organise them by supplier and see what is waiting for collection.</p></article>
+      <article><h3>Understand the business</h3><p>See period comparisons, top products, category shares and payment mix. Explore detailed sales, taxes, cash closings, low stock and customer debt.</p></article>
+      <article><h3>Coordinate the team</h3><p>Share open sales between terminals on the shop network, separate selling from administration and make backups part of routine operations.</p></article>
+    </div>
+  </section>
+
+  <section class="callout" aria-labelledby="new-chapter">
+    <h2 id="new-chapter">From Openbravo POS to a retail-focused product</h2>
+    <p>Retail POS builds on Openbravo POS and reshapes the experience around independent shops. Version 3.0.0 brings together renewed workflows, a clearer interface and a stronger foundation for testing, database upgrades and releases.</p>
+    <a href={`${base}/releases/3.0.0/`}>Read the business and technical release notes</a>
+  </section>
+
+  <section aria-labelledby="fit">
+    <h2 id="fit">A practical fit for independent retail</h2>
+    <p>Available for Windows, Linux and macOS, including Apple Silicon, with Java included in portable packages. Main application workflows have English, Spanish and Catalan labels.</p>
+    <p>Card payments are completed on an external bank terminal. Loyalty balances stay on the paper card, customer orders do not reserve stock, and shared terminals need the shop database connection. The release notes explain these boundaries and the differences from older installations.</p>
+  </section>
+
+  <section aria-labelledby="guides">
+    <h2 id="guides">Find the guide for the job</h2>
+    <ul>
+      <li><a href={`${base}/docs/en/`}>English operator guide</a> · <a href={`${base}/docs/ca/`}>Guia de l’operador en català</a> — everyday counter situations, with printable pages and complete-guide PDFs.</li>
+      <li><a href={`${repository}/blob/main/docs/operations/installation-and-maintenance.md`}>Installation and maintenance</a> — configuration, shop LAN, catalogue imports and receipt customisation.</li>
+      <li><a href={`${repository}/blob/main/docs/development.md`}>Development guide</a> — source builds, tests, CI, migrations and packaging.</li>
+    </ul>
+  </section>
+</ProjectLayout>
