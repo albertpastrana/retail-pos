@@ -52,4 +52,4 @@ Make the English README explain who Retail POS is for, what it helps a shop do a
 
 ## Publication handoff
 
-The user subsequently requested website alignment, commit, main integration and stable release publication. The reviewed English release notes are now included in the task worktree as the public Markdown source, with editorial-only material removed. Publication and platform verification are tracked in `tickets/in-progress/3.0.0-launch-documentation.md`.
+The user subsequently requested website alignment, commit, main integration and stable release publication. The reviewed English release notes are now included as the public Markdown source, with editorial-only material removed. Publication and platform verification are recorded in `tickets/done/3.0.0-launch-documentation.md`.
