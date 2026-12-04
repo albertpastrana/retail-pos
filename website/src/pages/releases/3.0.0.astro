@@ -1,0 +1,13 @@
+---
+import MarkdownIt from 'markdown-it';
+import ProjectLayout from '../../layouts/ProjectLayout.astro';
+import notes from '../../../../docs/release-notes-3.0.0-en.md?raw';
+
+const content = new MarkdownIt({html: false}).render(notes);
+---
+<ProjectLayout title="Retail POS 3.0.0 — Release notes" description="What Retail POS 3.0.0 offers independent shops, what changes from Openbravo POS and the technical foundations behind this release.">
+  <article class="release-content" set:html={content} />
+  <div class="actions">
+    <a class="button" href="https://github.com/albertpastrana/retail-pos/releases/tag/v3.0.0">Download 3.0.0</a>
+  </div>
+</ProjectLayout>

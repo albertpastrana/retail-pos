@@ -1,0 +1,152 @@
+# Development guide
+
+Build, test and maintain Retail POS from source. For installation, configuration, catalogue tools and receipt resources, see [Installation and maintenance](operations/installation-and-maintenance.md). For everyday shop workflows, start with the [operator guide](user/en/index.md).
+
+Unless stated otherwise, run commands from the repository root.
+
+## Requirements
+
+- JDK 21 to build and launch the source checkout. Gradle can download the required JDK (`gradle/gradle-daemon-jvm.properties`). SDKMAN users can use the Temurin 21 version pinned in `.sdkmanrc` with `sdk env`, or enable `sdkman_auto_env=true`.
+- The [Gradle Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html), `./gradlew`; no local Gradle installation is needed. On Windows, use `gradlew.bat`.
+- Access to Maven Central when dependencies are not already cached.
+- Docker Compose for MySQL/PostgreSQL integration checks. Fast and local Derby tests do not require external database services.
+
+Portable release packages include their own Java runtime. These requirements apply to development from source.
+
+## Build and run
+
+```sh
+./gradlew jar
+./start.sh
+```
+
+The build produces `retail-pos.jar` and `locales.jar` next to the launchers and resolves the runtime libraries through Gradle. The `locales/` directory is also on the classpath, so a source checkout can resolve translations even when only the application jar is present.
+
+On Windows, launch with `start.bat`. Open configuration with `./configure.sh` or `configure.bat`.
+
+For a separate development configuration, copy `dev.properties` and set `RETAIL_POS_CONFIG`:
+
+```sh
+RETAIL_POS_CONFIG="$PWD/dev.properties" ./start.sh
+```
+
+Keep machine-specific paths and credentials out of version control. The [configuration reference](operations/installation-and-maintenance.md#configuration) explains database setup, terminal settings and first-launch migrations.
+
+## Checks and test lanes
+
+| Task | Purpose |
+| --- | --- |
+| `./gradlew jar` | Build runnable application and locale jars. |
+| `./gradlew check` | Run normal build checks, including Java formatting, data-helper compilation and migration checksums. This is not the complete three-lane test suite. |
+| `./gradlew spotlessApply` | Format Java source sets with the shared Eclipse formatter. |
+| `./gradlew spotlessCheck` | Check Java formatting without changing files. |
+| `./gradlew fastTest` | Run service, model, formatting and layout checks without external database services. |
+| `./gradlew derbyTest` | Run tests backed by local, in-memory or temporary Derby. |
+| `./gradlew externalDatabaseTest` | Run the selected MySQL/PostgreSQL integration checks; start Compose first. |
+| `./gradlew verifyTestLaneCoverage` | Check that every inventoried test method belongs to exactly one lane. This checks test assignment, not code coverage. |
+| `./gradlew ciCheck` | Run normal checks, the lane-assignment guard and all three test lanes. |
+
+Tests use JUnit Jupiter and AssertJ. They live under `src/integrationTest/java`, including fast tests; the source-directory name does not determine the lane. Membership is explicit in `build.gradle.kts`. See [Test lanes](testing/test-lanes.md) for the lane model; the build definitions are authoritative for current membership and counts.
+
+After Java changes, run `./gradlew spotlessApply` and then the narrowest relevant checks. To run a particular test class through the existing integration-test task, for example:
+
+```sh
+./gradlew integrationTest --tests com.openbravo.pos.ticket.LoyaltyStampsTest
+```
+
+That example uses a self-contained test; selecting a test that requires MySQL or PostgreSQL still requires the corresponding services.
+
+### Full database verification
+
+Use the disposable Compose databases to run the same full check task used by release CI:
+
+```sh
+docker compose up -d --wait
+./gradlew ciCheck
+docker compose down -v
+```
+
+Compose exposes PostgreSQL at `127.0.0.1:15432` with user/password/database `pos`, and MySQL at `127.0.0.1:13306` with user `root`, password `pos` and database `pos`. These are development containers. `docker compose down -v` removes their data volumes; stop and remove them after verification, including after a failed check.
+
+Some Swing tests need a display. On headless Linux, run the Derby lane or full suite under a virtual display, as CI does:
+
+```sh
+xvfb-run -a ./gradlew derbyTest
+xvfb-run -a ./gradlew ciCheck
+```
+
+The full-suite command still needs the Compose services running. Automated layout and persistence checks do not replace manual scanner, printer, keyboard/focus, resize and translated-label checks for the affected screens.
+
+## Continuous integration
+
+[The application workflow](../.github/workflows/build.yml) runs on pushes and pull requests. It checks formatting separately, runs the fast lane first, then starts the Derby, external-database and normal-check jobs. Derby Swing tests run under Xvfb; the external lane creates and removes disposable MySQL/PostgreSQL services.
+
+Each test lane uploads JUnit XML and Gradle HTML reports, including on failure. Reports are available locally under `build/test-results/<task>` and `build/reports/tests/<task>`. External-database failures also retain database logs in the job output. Fixture and generated-output paths are supplied by Gradle rather than relying on the caller's working directory.
+
+Dependency-update proposals are configured for Gradle, GitHub Actions and Docker Compose in [Dependabot](../.github/dependabot.yml). They still require review and passing checks.
+
+## Database migrations
+
+Versioned migrations live in `src-pos/db/migration/`. Flyway runs them at startup. `V1__baseline.sql` is shared by Derby, MySQL and PostgreSQL; the migrator supplies database-specific types, boolean literals and ticket-number definitions through the existing dialect handling and placeholders. Versioned Java migrations handle resources and other changes that need application code.
+
+- Never edit a migration that has been committed or released. Add the next versioned migration.
+- Keep schema and data changes in the migration; do not rely on a local TSV import or a manually prepared database.
+- Keep changes safe for Derby, MySQL and PostgreSQL, using the existing database branches or placeholders where required.
+- Add every new versioned migration to `migration-checksums.sha256`. `checkMigrationChecksums` verifies both file contents and manifest completeness.
+- Cover a fresh database, any required existing-database upgrade path, and running migrations a second time. Assert usable schema and representative data rather than a fixed number of Flyway history rows.
+- Finish migration work with the full Compose/`ciCheck`/cleanup sequence above.
+
+The checksum guard catches changes relative to the manifest; preserving released migrations is also a review responsibility. Migration tests include new databases across the three engines and representative upgrade cases, such as adopting an older pre-Flyway Derby schema. They are not a guarantee for every historical shop customisation. See [first launch and upgrades](operations/installation-and-maintenance.md#first-launch-and-upgrades) before working with an existing installation.
+
+## Source layout
+
+| Path | Contents |
+| --- | --- |
+| `src-pos/` | Desktop application, sales, catalogue, stock, reports and configuration. |
+| `src-data/` | Persistence, database sessions and shared data-access components. |
+| `src-beans/` | Shared Swing and formatting components. |
+| `src/integrationTest/java/` | Fast, Derby and external-database tests. |
+| `src-pos/db/migration/` | Versioned schema, data and resource migrations. |
+| `locales/` | UI translations. |
+| `data/` | Catalogue/resource helper tools and local data; shop datasets are not bundled product data. |
+| `design-system/` | Shared visual design reference and assets. |
+| `website/` | Documentation website and PDF generation. |
+| `.github/workflows/` | Application CI, portable releases and website publication. |
+
+Core application flows use typed component lookup and code-owned navigation and sales actions. Customisable receipt templates and role permissions remain database-backed runtime resources. Consult the [receipt-resource reference](operations/installation-and-maintenance.md#receipt-customisation) before assuming a source template is the one a deployed till uses.
+
+## Website and operator documentation
+
+The static site uses Astro and Starlight and is published with GitHub Pages. Its guides come from [English](user/en/index.md) and [Catalan](user/ca/index.md) Markdown sources. Navigation is generated from their index files; there is no separate website copy of the guides to edit.
+
+Run the following from `website/`, with Node.js 22 or later:
+
+```sh
+npm ci
+npm run dev
+```
+
+For a production build, install Playwright's Chromium once:
+
+```sh
+npx playwright install chromium
+npm run build
+```
+
+On Linux, use `npx playwright install --with-deps chromium` instead. The build produces the site, Pagefind search index and English/Catalan complete-guide PDFs, then checks links, search and representative browser flows. Output is in `website/dist/`, with PDFs at `downloads/documentation-en.pdf` and `downloads/documentation-ca.pdf`. `npm run build:pdf` regenerates the PDFs after a site build. Each guide page also supports browser printing.
+
+The default site is `https://albertpastrana.github.io/retail-pos/`, with guides under `/retail-pos/docs/`. Set `SITE_URL` for the origin and `SITE_BASE` for the path when building for another host. [The website workflow](../.github/workflows/website.yml) builds relevant pull requests and publishes from `main` through GitHub Pages Actions.
+
+## Packaging and releases
+
+Pushing a tag such as `v3.0.0-RC3` starts [the release workflow](../.github/workflows/release.yml). Before packaging, it starts clean MySQL/PostgreSQL services and runs `ciCheck` under Xvfb. Packaging depends on that integration job; publication depends on the platform packages succeeding.
+
+The workflow builds portable x86_64 packages for Linux, Windows and macOS, plus an arm64 package for Apple Silicon macOS. Every package includes Java 21. The packages and SHA256 checksums are published to the GitHub Release. Native installers remain follow-up work.
+
+The application checks remote release metadata and can open the download page. Locally supplied packages can be installed with checksum verification and rollback if replacement fails; this is distinct from an automatic internet download-and-install service. See [application configuration](operations/installation-and-maintenance.md#configuration) for update settings.
+
+## Diagnostics and project workflow
+
+Application logs rotate under `<install>/logs/`; updater diagnostics are written beside the application directory as `<install>.update.log`. [Application logging](operations/logging.md) describes event fields, levels, sensitive-data handling and temporary diagnostics. Optional Linux host/PostgreSQL/log collection is documented under [Grafana Alloy](../observability/alloy/).
+
+Work items and design decisions live in [tickets](../tickets/README.md). Follow [AGENTS.md](../AGENTS.md) for contribution, verification and pull-request conventions. Runtime dependencies include database resources, XML templates, optional devices and packaging scripts as well as ordinary Java references.
