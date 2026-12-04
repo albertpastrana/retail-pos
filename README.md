@@ -8,7 +8,7 @@ Scan an item, sell it, issue a gift voucher or record a request for a missing si
 
 Built for touchscreens, keyboards and barcode scanners, with ESC/POS receipt printing and customer-display support. Particularly useful for shops with sizes, colours and brands: each sellable variant has its own barcode and stock balance. Main workflows have English, Spanish and Catalan labels.
 
-[Download a release](https://github.com/albertpastrana/retail-pos/releases) · [What's new in 3.0.0](docs/release-notes-3.0.0-en.md) · [Project website](https://albertpastrana.github.io/retail-pos/) · [Operator guide](docs/user/en/index.md) · [Guia en català](docs/user/ca/index.md) · [Development guide](docs/development.md)
+[Download a release](https://github.com/albertpastrana/retail-pos/releases) · [What's new in 3.0.0](docs/release-notes-3.0.0-en.md) · [Project website](https://retail-pos-docs.netlify.app/) · [Operator guide](docs/user/en/index.md) · [Guia en català](docs/user/ca/index.md) · [Development guide](docs/development.md)
 
 ## What your shop can do
 
@@ -73,7 +73,7 @@ Shared terminals depend on the shop network and database server; they do not con
 
 - **Run the application:** choose a package for Windows, Linux or macOS from [Releases](https://github.com/albertpastrana/retail-pos/releases), including Apple Silicon macOS. Packages are portable and include Java 21, so a separate Java installation is not needed to run them. The release page identifies available versions and release candidates.
 - **Prepare the installation:** follow [Installation and maintenance](docs/operations/installation-and-maintenance.md) for database and application setup, and the [receipt-printer guide](escpos-printer.md) for printer connections.
-- **Learn the workflows:** the operator guides cover everyday counter situations in [English](docs/user/en/index.md) and [Catalan](docs/user/ca/index.md). The [documentation website](https://albertpastrana.github.io/retail-pos/docs/) also provides search, printable pages and complete-guide PDFs.
+- **Learn the workflows:** the operator guides cover everyday counter situations in [English](docs/user/en/index.md) and [Catalan](docs/user/ca/index.md). The [documentation website](https://retail-pos-docs.netlify.app/docs/) also provides search, printable pages and complete-guide PDFs.
 - **Work on the project:** the [development guide](docs/development.md) covers builds, tests, CI, database migrations, website development and release packaging. Planned work and decisions live in [tickets](tickets/README.md).
 
 ## From Openbravo POS to Retail POS
