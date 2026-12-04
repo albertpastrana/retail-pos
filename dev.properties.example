@@ -1,0 +1,14 @@
+# Local development only. Copy to dev.properties and run from the repository root.
+# This creates a separate embedded database under the ignored build directory.
+db.driver=org.apache.derby.iapi.jdbc.AutoloadedDriver
+db.URL=jdbc:derby:./build/devdb;create=true
+db.user=
+db.password=
+
+# Use on-screen devices, not a shop printer or customer display.
+machine.printer=screen
+machine.display=screen
+user.language=en
+user.country=GB
+update.check=false
+backup.daily=false
