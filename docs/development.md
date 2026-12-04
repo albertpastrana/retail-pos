@@ -118,7 +118,7 @@ Core application flows use typed component lookup and code-owned navigation and 
 
 ## Website and operator documentation
 
-The static site uses Astro and Starlight and is published with GitHub Pages. Its guides come from [English](user/en/index.md) and [Catalan](user/ca/index.md) Markdown sources. Navigation is generated from their index files; there is no separate website copy of the guides to edit.
+The production site is [retail-pos-docs.netlify.app](https://retail-pos-docs.netlify.app/), the hostname opened by the application's Help action. It uses Astro and Starlight. Its guides come from [English](user/en/index.md) and [Catalan](user/ca/index.md) Markdown sources. Navigation is generated from their index files; there is no separate website copy of the guides to edit.
 
 Run the following from `website/`, with Node.js 22 or later:
 
@@ -136,7 +136,25 @@ npm run build
 
 On Linux, use `npx playwright install --with-deps chromium` instead. The build produces the site, Pagefind search index and English/Catalan complete-guide PDFs, then checks links, search and representative browser flows. Output is in `website/dist/`, with PDFs at `downloads/documentation-en.pdf` and `downloads/documentation-ca.pdf`. `npm run build:pdf` regenerates the PDFs after a site build. Each guide page also supports browser printing.
 
-The default site is `https://albertpastrana.github.io/retail-pos/`, with guides under `/retail-pos/docs/`. Set `SITE_URL` for the origin and `SITE_BASE` for the path when building for another host. [The website workflow](../.github/workflows/website.yml) builds relevant pull requests and publishes from `main` through GitHub Pages Actions.
+### Publish the production site
+
+Build the Netlify production output from `website/` with the correct origin and root base path:
+
+```sh
+SITE_URL=https://retail-pos-docs.netlify.app SITE_BASE=/ npm run build
+```
+
+After the source change has passed review and merged into `main`, deploy that verified output to the existing Netlify project using an authenticated Netlify CLI:
+
+```sh
+netlify deploy --site 93147a57-f525-4129-9944-bf7aa6a5dbab --prod --dir dist --no-build
+```
+
+The CLI must be installed and authenticated; do not put its access token in source files or command examples. Verify the public homepage, release notes, English/Catalan guides, PDFs, search and canonical URLs after publication. The previous deployment can be restored from the same site's deployment history if required.
+
+The current Netlify project is published separately, not automatically from the GitHub Pages job. [The website workflow](../.github/workflows/website.yml) validates relevant pull requests and also publishes a secondary GitHub Pages deployment from `main`. That secondary URL inherits the account's personal-domain redirect and is not the production documentation address. A green Pages deployment alone does not establish that Netlify was updated.
+
+For that secondary GitHub Pages build, the existing defaults are `SITE_URL=https://albertpastrana.github.io` and `SITE_BASE=/retail-pos`, with guides under `/retail-pos/docs/`. Always supply the explicit Netlify values above when preparing production output.
 
 ## Packaging and releases
 
