@@ -138,16 +138,16 @@ On Linux, use `npx playwright install --with-deps chromium` instead. The build p
 
 ### Publish the production site
 
-Build the Netlify production output from `website/` with the correct origin and root base path:
+Publish Netlify production updates sequentially, with only one publisher at a time. After the source change has passed review and merged, start from a clean checkout of the latest `origin/main` and build from `website/` immediately before publication, using the correct origin and root base path:
 
 ```sh
 SITE_URL=https://retail-pos-docs.netlify.app SITE_BASE=/ npm run build
 ```
 
-After the source change has passed review and merged into `main`, deploy that verified output to the existing Netlify project using an authenticated Netlify CLI:
+Before deploying, fetch the remote refs and confirm that the checkout still matches `origin/main` and no other production publication has occurred since the build began. If main or the published deployment has advanced, discard the older output and rebuild from the latest merged main. Never replace a newer publication with an older build. Deploy the verified output using an authenticated Netlify CLI and record its source commit in the message:
 
 ```sh
-netlify deploy --site 93147a57-f525-4129-9944-bf7aa6a5dbab --prod --dir dist --no-build
+netlify deploy --site 93147a57-f525-4129-9944-bf7aa6a5dbab --prod --dir dist --no-build --message "Production docs from $(git rev-parse HEAD)"
 ```
 
 The CLI must be installed and authenticated; do not put its access token in source files or command examples. Verify the public homepage, release notes, English/Catalan guides, PDFs, search and canonical URLs after publication. The previous deployment can be restored from the same site's deployment history if required.
