@@ -46,9 +46,43 @@ changes since 3.0.0 for shop teams, rather than listing commits.
 - `git diff --check` passed. Only the default build version, release notes and
   this ticket are included. No Java, migrations or packaging code was changed.
 - Historical manual acceptance limitations listed above remain applicable.
-  Publication, archive checks and a native packaged-runtime smoke test follow
-  after the PR and tag workflow.
+  Publication, archive checks and a native packaged-runtime smoke test are
+  recorded below.
 - PR #188 passed all application and website-build checks. CodeRabbit completed
   review and identified one wording correction: the brand confirmation previews
   counts of affected records, not individual records. Verified BrandsPanel's
   confirmation and clarified that sentence without changing the release scope.
+
+## Shipped
+
+- PR https://github.com/albertpastrana/retail-pos/pull/188 was rebase-merged after
+  green checks. Annotated tag v3.1.0 points to main commit
+  923689f45ec8284557fd83a5f7924c33e43c73aa.
+- Final-head PR build passed:
+  https://github.com/albertpastrana/retail-pos/actions/runs/47688364369
+  The concurrent push build initially failed the previously observed
+  ReplenishmentModesLayoutTest selected-row visibility assertion. Its failed
+  lane passed on rerun without code changes:
+  https://github.com/albertpastrana/retail-pos/actions/runs/47688359842
+- CodeRabbit's single wording finding was addressed; the follow-up check was
+  neutral because the included hourly review allowance had been consumed.
+- Release integration, all four platform packages and publication passed:
+  https://github.com/albertpastrana/retail-pos/actions/runs/47689066795
+- Published stable release, also confirmed as the latest release:
+  https://github.com/albertpastrana/retail-pos/releases/tag/v3.1.0
+- Downloaded all four published archives and their SHA256 files. Verified each
+  checksum and recorded filename, archive layout, 3.1.0 metadata, Java 21
+  bytecode/runtime, database drivers/Flyway/FlatLaf, licensing, EN/ES/CA bundles,
+  V63 migration, executable permissions on Unix launchers/updater/java/helper,
+  and the intended runtime executable architecture. Windows ZIP CRCs passed.
+- Extracted the published macOS arm64 archive into a temporary directory. Its
+  bundled Temurin 21.0.13.1 runtime loaded StartPOS, Flyway, the three database
+  drivers and FlatLaf, then successfully launched a child Java process using
+  ProcessBuilder, exercising the packaged jspawnhelper permissions.
+- Linux, Windows and Intel macOS packages were built on their native CI runners
+  and inspected, but were not interactively launched on physical target systems.
+  No new full-POS keyboard/scanner/printer walkthrough, updater replacement or
+  rollback test was performed for this version-only/documentation change. The
+  pre-existing manual acceptance gaps in the related feature tickets remain open.
+- Key paths: build.gradle.kts and docs/release-notes-3.1.0-en.md. The original
+  worktree and all shop databases remain untouched.
