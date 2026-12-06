@@ -45,7 +45,8 @@ class CategoryPickerDialogTest {
 							com.formdev.flatlaf.FlatLightLaf.setup();
 						com.openbravo.pos.theme.RetailPOSTheme.applyFonts();
 						AppLocal.setLocale(Locale.forLanguageTag(language));
-						runDialog(session);
+						runDialog(session, false);
+						runDialog(session, true);
 					});
 				}
 		} finally {
@@ -56,15 +57,17 @@ class CategoryPickerDialogTest {
 		}
 	}
 
-	private static void runDialog(Session session) {
+	private static void runDialog(Session session, boolean reselectCurrent) {
 		JPanel parent = new JPanel();
 		CatalogImportDialog controller = new CatalogImportDialog(parent, null, new DataLogicSales(),
 				new TaxesLogic(List.of(new TaxInfo("vat", "VAT", "vat", new Date(0), null, null, 0.21, false, 0))),
 				new Date(), null, List.of(new TaxCategoryInfo("vat", "VAT")), "vat", new PriceRuleService(session),
 				TaxRegime.NORMAL, CatalogImportDialog.Copy.STOCK);
-		List<CategoryInfo> categories = List.of(new CategoryInfo("parent", "Samarretes", null, null),
+		List<CategoryInfo> categories = new ArrayList<>(List.of(new CategoryInfo("parent", "Samarretes", null, null),
 				new CategoryInfo("women", "Samarretes / Dona", "parent", null),
-				new CategoryInfo("leaf", "Samarretes / Dona / Màniga curta", "women", null));
+				new CategoryInfo("leaf", "Samarretes / Dona / Màniga curta", "women", null)));
+		for (int i = 0; i < 30; i++)
+			categories.add(new CategoryInfo("extra-" + i, "Samarretes / Extra " + i, "parent", null));
 		if (Boolean.getBoolean("pos.test.screenshots"))
 			productEditorSnapshots(categories);
 		List<ProductInfoExt> family = new ArrayList<>();
@@ -74,7 +77,7 @@ class CategoryPickerDialogTest {
 			product.setCode("barcode-" + i);
 			product.setReference("REF-" + i);
 			product.setName("Samarreta " + i);
-			product.setCategoryID("not-local");
+			product.setCategoryID(reselectCurrent ? i == 0 ? "leaf" : "women" : "not-local");
 			product.setTaxCategoryID("vat");
 			product.setPriceBuy(5);
 			product.setPriceSell(10);
@@ -107,7 +110,7 @@ class CategoryPickerDialogTest {
 					JButton confirm = components(dialog, JButton.class).stream()
 							.filter(button -> AppLocal.getIntString("button.createfamily").equals(button.getText()))
 							.findFirst().orElseThrow();
-					if (stage[0] == 0) {
+					if (stage[0] == 0 && !reselectCurrent) {
 						assertNull(picker.getSelectedItem());
 						stage[0] = 1;
 						confirm.doClick();
@@ -115,9 +118,35 @@ class CategoryPickerDialogTest {
 					}
 					JTable table = components(dialog, JTable.class).get(0);
 					table.getModel().setValueAt(false, 2, 0);
+					if (reselectCurrent) {
+						assertEquals("leaf", picker.getSelectedKey());
+						components(picker, JButton.class).get(0).doClick();
+						var searchField = CategoryPicker.class.getDeclaredField("search");
+						searchField.setAccessible(true);
+						JTextField search = (JTextField) searchField.get(picker);
+						search.getActionMap().get("picker.ENTER")
+								.actionPerformed(new java.awt.event.ActionEvent(search, 0, "ENTER"));
+						table.setRowSelectionInterval(1, 1);
+						assertEquals("leaf", picker.getSelectedKey());
+						table.setRowSelectionInterval(2, 2);
+						assertEquals("women", picker.getSelectedKey());
+						table.setRowSelectionInterval(0, 0);
+						timer.stop();
+						confirm.doClick();
+						return;
+					}
 					picker.setSelectedKey("parent");
 					dialog.validate();
 					assertTrue(components(picker, JButton.class).get(1).getHeight() >= 44);
+					Rectangle detailBounds = new Rectangle(0, 0, dialog.getContentPane().getWidth(),
+							dialog.getContentPane().getHeight());
+					for (JTextField field : components(dialog, JTextField.class))
+						if (field.isShowing()) {
+							Rectangle bounds = SwingUtilities.convertRectangle(field.getParent(), field.getBounds(),
+									dialog.getContentPane());
+							assertTrue(detailBounds.contains(bounds), "Import field must remain inside the dialog");
+							assertTrue(field.getHeight() >= 44, "Import field must retain its touch height");
+						}
 					if (Boolean.getBoolean("pos.test.screenshots")) {
 						snapshot(dialog, "fallback-" + Locale.getDefault().getLanguage());
 						components(picker, JButton.class).get(0).doClick();
@@ -169,7 +198,8 @@ class CategoryPickerDialogTest {
 				throw new AssertionError(failure.get());
 			assertNotNull(result);
 			assertEquals(2, result.size());
-			assertTrue(result.stream().allMatch(product -> "parent".equals(product.getCategoryID())));
+			assertTrue(result.stream()
+					.allMatch(product -> (reselectCurrent ? "leaf" : "parent").equals(product.getCategoryID())));
 		} catch (ReflectiveOperationException e) {
 			throw new AssertionError(e);
 		} finally {

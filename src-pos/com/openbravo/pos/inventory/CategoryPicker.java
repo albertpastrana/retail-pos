@@ -71,8 +71,11 @@ public final class CategoryPicker extends JPanel {
 		selected = next;
 		refreshField();
 		if (changed)
-			for (ActionListener listener : List.copyOf(listeners))
-				listener.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "category"));
+			notifySelection();
+	}
+	private void notifySelection() {
+		for (ActionListener listener : List.copyOf(listeners))
+			listener.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "category"));
 	}
 	public void addActionListener(ActionListener listener) {
 		listeners.add(listener);
@@ -105,9 +108,18 @@ public final class CategoryPicker extends JPanel {
 			JLabel label = new JLabel(tr("missing"));
 			label.setForeground(RetailPOSColors.warning());
 			warning.add(label);
+			JPanel choices = new JPanel();
+			choices.setLayout(new BoxLayout(choices, BoxLayout.Y_AXIS));
+			choices.setOpaque(false);
 			for (CategoryInfo child : model.children(selected)) {
 				JButton choice = button(CategoryPickerModel.title(child));
 				choice.setEnabled(isEnabled());
+				choice.addFocusListener(new FocusAdapter() {
+					@Override
+					public void focusGained(FocusEvent e) {
+						choice.scrollRectToVisible(new Rectangle(0, 0, choice.getWidth(), choice.getHeight()));
+					}
+				});
 				choice.addActionListener(e -> {
 					choose(child);
 					if (!model.isLeaf(child.getID())) {
@@ -116,8 +128,28 @@ public final class CategoryPicker extends JPanel {
 							navigate(child.getID());
 					}
 				});
-				warning.add(choice);
+				choices.add(choice);
 			}
+			// Reserve at most two touch rows; the remaining children stay scrollable.
+			JScrollPane scroll = new JScrollPane(choices, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+					JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED) {
+				@Override
+				public Dimension getPreferredSize() {
+					Dimension size = super.getPreferredSize();
+					return new Dimension(size.width,
+							Math.min(size.height, 2 * 48 + getHorizontalScrollBar().getPreferredSize().height));
+				}
+				@Override
+				public Dimension getMaximumSize() {
+					return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+				}
+			};
+			scroll.setBorder(null);
+			scroll.setOpaque(false);
+			scroll.getViewport().setOpaque(false);
+			scroll.getVerticalScrollBar().setUnitIncrement(48);
+			scroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+			warning.add(scroll);
 		}
 		warning.setVisible(incomplete);
 		revalidate();
@@ -125,7 +157,10 @@ public final class CategoryPicker extends JPanel {
 	}
 
 	private void choose(CategoryInfo category) {
+		boolean unchanged = Objects.equals(selected, category.getID());
 		setSelectedItem(category);
+		if (unchanged)
+			notifySelection();
 		RECENT.remove(category.getID());
 		RECENT.add(0, category.getID());
 		while (RECENT.size() > 3)
@@ -371,6 +406,12 @@ public final class CategoryPicker extends JPanel {
 			}
 		};
 		button.setAlignmentX(Component.LEFT_ALIGNMENT);
+		button.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "picker.click");
+		button.getActionMap().put("picker.click", new AbstractAction() {
+			public void actionPerformed(ActionEvent e) {
+				button.doClick();
+			}
+		});
 		return button;
 	}
 	private void resizePopup() {
