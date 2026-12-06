@@ -850,10 +850,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 
 	private SentenceList productListSentence(String where) {
-		return new StaticSentence(s,
-				new QBFBuilder("SELECT " + ProductInfoExt.infoColumns("P")
+		return new StaticSentence(s, new QBFBuilder(
+				"SELECT " + ProductInfoExt.infoColumns("P")
 						+ " FROM PRODUCTS P LEFT JOIN CATEGORIES CAT ON P.CATEGORY = CAT.ID WHERE " + where
-						+ " ORDER BY P.REFERENCE", new String[]{"P.NAME", "P.CATEGORY", "P.BRAND", "P.FAMILY"}),
+						+ " ORDER BY P.REFERENCE",
+				new String[]{"P.NAME", "P.CATEGORY", "P.BRAND",
+						SearchTerms.fields("P.NAME", "P.REFERENCE", "P.BRAND", "P.FAMILY", "P.CODE", "CAT.NAME")}),
 				new SerializerWriteBasic(new Datas[]{Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING,
 						Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING}),
 				ProductInfoExt.getSerializerRead());
@@ -1388,10 +1390,14 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						+ s.DB.CHAR_NULL() + ", " + s.DB.CHAR_NULL()
 						+ ", PRODUCTS.STOCKCOST, PRODUCTS.STOCKVOLUME, CASE WHEN C.PRODUCT IS NULL THEN " + s.DB.FALSE()
 						+ " ELSE " + s.DB.TRUE() + " END, C.CATORDER, PRODUCTS.ATTRIBUTES "
-						+ ", PRODUCTS.ISVOUCHER, PRODUCTS.FAMILY, PRODUCTS.BRAND " + "FROM PRODUCTS, PRODUCTS_CAT C "
-						+ "WHERE ?(QBF_FILTER) AND PRODUCTS.ID = C.PRODUCT " + "ORDER BY PRODUCTS.REFERENCE",
+						+ ", PRODUCTS.ISVOUCHER, PRODUCTS.FAMILY, PRODUCTS.BRAND "
+						+ "FROM PRODUCTS JOIN PRODUCTS_CAT C ON PRODUCTS.ID = C.PRODUCT "
+						+ "LEFT JOIN CATEGORIES CAT ON PRODUCTS.CATEGORY = CAT.ID "
+						+ "WHERE ?(QBF_FILTER) ORDER BY PRODUCTS.REFERENCE",
 				new String[]{"PRODUCTS.NAME", "PRODUCTS.PRICEBUY", "PRODUCTS.PRICESELL", "PRODUCTS.CATEGORY",
-						"PRODUCTS.CODE", "PRODUCTS.BRAND", "PRODUCTS.REFERENCE", "PRODUCTS.FAMILY"}),
+						"PRODUCTS.CODE", "PRODUCTS.BRAND", "PRODUCTS.REFERENCE",
+						SearchTerms.fields("PRODUCTS.NAME", "PRODUCTS.REFERENCE", "PRODUCTS.BRAND", "PRODUCTS.FAMILY",
+								"PRODUCTS.CODE", "CAT.NAME")}),
 				new SerializerWriteBasic(new Datas[]{Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.DOUBLE,
 						Datas.OBJECT, Datas.DOUBLE, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING,
 						Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING}),

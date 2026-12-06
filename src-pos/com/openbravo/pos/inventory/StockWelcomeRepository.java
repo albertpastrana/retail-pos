@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import com.openbravo.data.loader.SearchTerms;
 
 /** Read-only catalogue and replenishment facts for the stock landing screen. */
 final class StockWelcomeRepository {
@@ -44,9 +45,11 @@ final class StockWelcomeRepository {
 	}
 
 	List<Product> search(String text) throws SQLException {
-		String[] terms = SearchTerms.split(text);
-		String referenceFilter = containsFilter("P.REFERENCE", terms);
-		String nameFilter = containsFilter("P.NAME", terms);
+		String searchText = text == null ? "" : text.trim();
+		List<Object> parameters = new ArrayList<>();
+		String textFilter = SearchTerms.containsAnyExpression(
+				new String[]{"P.NAME", "P.REFERENCE", "P.BRAND", "P.FAMILY", "P.CODE", "C.NAME", "CP.NAME"}, searchText,
+				parameters);
 		String sql = "SELECT P.ID, P.NAME, P.REFERENCE, P.CODE, P.PRICESELL, P.SALE_PERCENT, "
 				+ "C.NAME AS CATEGORY_NAME, CP.NAME AS CATEGORY_PARENT, TC.NAME AS TAX_NAME, "
 				+ "(SELECT MAX(T.RATE) FROM TAXES T WHERE T.CATEGORY=P.TAXCAT "
@@ -59,16 +62,17 @@ final class StockWelcomeRepository {
 				+ "E.STATUS, E.CUSTOMER_NAME, E.CREATED_AT AS REPLENISHMENT_CREATED FROM PRODUCTS P "
 				+ "JOIN CATEGORIES C ON C.ID=P.CATEGORY LEFT JOIN CATEGORIES CP ON CP.ID=C.PARENTID "
 				+ "JOIN TAXCATEGORIES TC ON TC.ID=P.TAXCAT " + "LEFT JOIN PRICE_RULES R ON R.BRAND=P.BRAND "
-				+ "LEFT JOIN REPLENISHMENT_ENTRIES E ON E.OPEN_PRODUCT_ID=P.ID " + "WHERE UPPER(P.CODE)=UPPER(?) OR "
-				+ referenceFilter + " OR " + nameFilter + " "
+				+ "LEFT JOIN REPLENISHMENT_ENTRIES E ON E.OPEN_PRODUCT_ID=P.ID "
+				+ "WHERE (? = '' OR UPPER(P.CODE)=UPPER(?)" + (textFilter == null ? "" : " OR " + textFilter) + ") "
 				+ "ORDER BY CASE WHEN UPPER(P.CODE)=UPPER(?) THEN 0 ELSE 1 END, P.NAME";
 		List<Product> products = new ArrayList<>();
 		try (PreparedStatement statement = connection.prepareStatement(sql)) {
-			statement.setString(1, text);
-			int parameter = 2;
-			parameter = setLikeTerms(statement, parameter, terms);
-			parameter = setLikeTerms(statement, parameter, terms);
-			statement.setString(parameter, text);
+			statement.setString(1, searchText);
+			statement.setString(2, searchText);
+			int parameter = 3;
+			for (Object value : parameters)
+				statement.setObject(parameter++, value);
+			statement.setString(parameter, searchText);
 			statement.setMaxRows(6);
 			try (ResultSet rows = statement.executeQuery()) {
 				while (rows.next()) {
@@ -98,24 +102,6 @@ final class StockWelcomeRepository {
 			}
 		}
 		return products;
-	}
-
-	private static String containsFilter(String field, String[] terms) {
-		if (terms.length == 0)
-			return "1=1";
-		StringBuilder filter = new StringBuilder();
-		for (int i = 0; i < terms.length; i++) {
-			if (filter.length() > 0)
-				filter.append(" AND ");
-			filter.append("UPPER(").append(field).append(") LIKE UPPER(?)");
-		}
-		return filter.toString();
-	}
-
-	private static int setLikeTerms(PreparedStatement statement, int parameter, String[] terms) throws SQLException {
-		for (String term : terms)
-			statement.setString(parameter++, "%" + term + "%");
-		return parameter;
 	}
 
 	Queue queue() throws SQLException {

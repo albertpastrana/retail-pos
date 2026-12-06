@@ -123,6 +123,33 @@ public abstract class QBFCompareEnum {
 			return expression.toString();
 		}
 	};
+	public final static QBFCompareEnum COMP_CONTAINS_ANY = new QBFCompareEnum(14, "qbf.contains") {
+		public String getExpression(String sField, String sSQLValue) {
+			if (sSQLValue == null || "NULL".equals(sSQLValue) || sSQLValue.length() < 2)
+				return null;
+			String text = sSQLValue.substring(1, sSQLValue.length() - 1);
+			StringBuilder expression = new StringBuilder();
+			for (String term : SearchTerms.split(text)) {
+				if (expression.length() > 0)
+					expression.append(" AND ");
+				expression.append('(');
+				for (String field : SearchTerms.fields(sField)) {
+					if (expression.charAt(expression.length() - 1) != '(')
+						expression.append(" OR ");
+					String escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+					expression.append(likeIgnoreCase(field, "'%" + escaped + "%'")).append(" ESCAPE '!'");
+				}
+				expression.append(')');
+			}
+			return expression.length() == 0 ? null : expression.toString();
+		}
+
+		@Override
+		String getParameterizedExpression(String field, Object value, List<Object> parameters) {
+			return SearchTerms.containsAnyExpression(SearchTerms.fields(field), value == null ? null : value.toString(),
+					parameters);
+		}
+	};
 
 	// LIKE is case-sensitive in Derby and PostgreSQL, so a search for
 	// cheese would never find Cheese. UPPER on both sides works on every engine.
