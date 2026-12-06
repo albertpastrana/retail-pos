@@ -34,8 +34,11 @@ class ProductSearchIT {
 			String prefix = UUID.randomUUID().toString();
 			String quoted = prefix + "-O'Brien";
 			String payload = prefix + "'OR'1'='1";
+			String backslash = prefix + "-A\\B!";
 			insertProduct(session, prefix + "-a", quoted, prefix + "'Blue shirt", "00" + prefix, 12.5);
 			insertProduct(session, prefix + "-b", payload, prefix + " Green shirt", prefix + "-code", 20.0);
+			insertProduct(session, prefix + "-c", backslash, prefix + " Backslash shirt", prefix + "-slash", 20.0);
+			insertProduct(session, prefix + "-d", prefix + "-AB!", prefix + " Plain shirt", prefix + "-plain", 20.0);
 			try (PreparedStatement insert = session.getConnection()
 					.prepareStatement("INSERT INTO BARCODE_TABLE(PID, CODE) VALUES (?, ?)")) {
 				insert.setString(1, prefix + "-a");
@@ -47,6 +50,16 @@ class ProductSearchIT {
 			SentenceList catalogue = sales.getProductCatQBF();
 			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, quoted)).containsExactly(quoted);
 			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, payload)).containsExactly(payload);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, backslash)).containsExactly(backslash);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_STARTSWITH, backslash)).containsExactly(backslash);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, prefix + "-A\\"))
+					.containsExactly(backslash);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_STARTSWITH, prefix + "-A\\"))
+					.containsExactly(backslash);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, prefix + "-A_B!"))
+					.containsExactly(backslash);
+			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, prefix + "-A%B!"))
+					.containsExactlyInAnyOrder(backslash, prefix + "-AB!");
 			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, "' OR 1=1 --")).isEmpty();
 			assertThat(references(catalogue, 6, QBFCompareEnum.COMP_CONTAINS, "'")).contains(quoted, payload);
 			assertThat(references(catalogue, 0, QBFCompareEnum.COMP_CONTAINS, "SHIRT " + prefix + "'blue"))

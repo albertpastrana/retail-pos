@@ -60,5 +60,11 @@ worktree based on origin/main.
   timestamp binding. All three production QBF call sites are covered.
 - Regression checks live in ProductSearchIT and ProductFilterTest, with the
   new engine checks assigned to the existing Gradle test lanes.
-- Implemented and verified on `fix/parameterized-product-search`; commit, pull
-  request and deployment remain pending.
+- PR: https://github.com/albertpastrana/retail-pos/pull/185.
+- After rebasing onto current main, all CI lanes passed with 299 assigned tests.
+- CodeRabbit identified a PostgreSQL LIKE backslash regression. Contains/prefix
+  queries now use explicit `ESCAPE '!'` and double literal exclamation marks in
+  bound patterns, preserving `%` and `_` wildcard behaviour. Regression cases
+  distinguish stored backslashes from unescaped text, including a trailing
+  backslash and literal exclamation marks, on all three engines.
+- Deployment remains pending.
