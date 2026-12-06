@@ -14,11 +14,15 @@ import java.util.Set;
 /** Database boundary for product sales. */
 public final class ProductSalesRepository {
 
-	private static final String SALES_SQL = "SELECT L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, "
-			+ "SUM(L.UNITS), SUM(L.UNITS * L.PRICE), COUNT(*) " + "FROM TICKETLINES L "
+	private static final String SALES_SQL = "SELECT L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, P.FAMILY, "
+			+ "SUM(L.UNITS), SUM(L.UNITS * L.PRICE) + SUM(CASE WHEN X.BASE IS NULL OR X.BASE = 0 THEN 0 "
+			+ "ELSE L.UNITS * L.PRICE * X.AMOUNT / X.BASE END), COUNT(*) " + "FROM TICKETLINES L "
 			+ "JOIN TICKETS T ON T.ID = L.TICKET " + "JOIN RECEIPTS R ON R.ID = T.ID "
-			+ "LEFT JOIN PRODUCTS P ON P.ID = L.PRODUCT " + "WHERE R.DATENEW >= ? AND R.DATENEW < ? "
-			+ "AND T.TICKETTYPE IN (0, 1) " + "GROUP BY L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND "
+			+ "LEFT JOIN PRODUCTS P ON P.ID = L.PRODUCT "
+			+ "LEFT JOIN (SELECT RECEIPT, TAXID, SUM(BASE) AS BASE, SUM(AMOUNT) AS AMOUNT FROM TAXLINES "
+			+ "GROUP BY RECEIPT, TAXID) X ON X.RECEIPT = T.ID AND X.TAXID = L.TAXID "
+			+ "WHERE R.DATENEW >= ? AND R.DATENEW < ? " + "AND T.TICKETTYPE IN (0, 1) "
+			+ "GROUP BY L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, P.FAMILY "
 			+ "ORDER BY SUM(L.UNITS * L.PRICE) DESC, P.NAME";
 
 	public Map<String, Category> categories(Connection connection) throws SQLException {
@@ -65,8 +69,8 @@ public final class ProductSalesRepository {
 				while (result.next()) {
 					rows.add(new ProductSalesRow(result.getString(1), valueOrEmpty(result.getString(2)),
 							valueOrEmpty(result.getString(3)), "", result.getString(4),
-							valueOrEmpty(result.getString(5)), result.getString(1) == null, result.getDouble(6),
-							result.getDouble(7), result.getLong(8)));
+							valueOrEmpty(result.getString(5)), valueOrEmpty(result.getString(6)),
+							result.getString(1) == null, result.getDouble(7), result.getDouble(8), result.getLong(9)));
 				}
 			}
 		}

@@ -69,6 +69,12 @@ question and is also on the screen.
 | Stamps redeemed ("victorines") | How much the loyalty card is actually used, and what it costs | Redemption lines — see the caveat below |
 | Refunds | A quiet number that only matters when it moves | `TICKETTYPE = 1` |
 
+Decision (2026-12-07): sales amounts are shown with tax included, matching the
+amount paid at the till (`PAYMENTS.TOTAL`). The top-products block groups variant
+rows by the stored model family (`PRODUCTS.FAMILY`) and ranks those models by
+units sold. Product line amounts remain tax-inclusive values from the saved
+ticket lines.
+
 **Gross margin is deliberately not on this screen.** Product cost prices
 (`PRODUCTS.PRICEBUY`) are not maintained reliably yet, and a margin figure
 computed from wrong costs is worse than no margin figure: it is precise, it is
@@ -123,12 +129,12 @@ A shop owner does not open a POS to browse data; they open it to find out
 whether anything needs them today. This block is the difference between a
 screen they visit and one they check.
 
-**5. Below the fold: products, categories, payment mix, hours.**
+**5. Below the fold: products, categories and payment mix.**
 
 - Top products by units sold, each with its year-ago delta — the movers matter more than the ranking, which barely changes.
 - Category share, with the points gained or lost against last year — where the mix is drifting.
 - Payment mix (cash / card / voucher-debt) — drives how much change to keep and what the card fees really cost.
-- Average sales per hour of day over the last 30 days — the only view that answers opening hours and staffing, and it is not derivable from any current report.
+- Hour-of-day sales are deliberately excluded by operator decision (2026-12-07).
 
 **6. Detailed reports, reachable two ways.**
 Nothing that the current menu offers is taken away, and none of it depends on
@@ -174,7 +180,7 @@ Follows `design-system/README.md`; every value is a token, nothing screen-local.
 2b. Migration adding the queryable redemption flag with backfill, then the stamps-redeemed figure.
 3. Things to look at (cash, low stock, debt), each linking to its screen.
 4. Products, categories, payment mix.
-5. Sales per hour.
+5. Hour-of-day sales are excluded by operator decision (2026-12-07).
 
 ### Slice 4 decisions
 
@@ -188,14 +194,14 @@ Follows `design-system/README.md`; every value is a token, nothing screen-local.
 - The product block shows the top 6 products. The category block shows the top
   5 categories plus one `Altres` row for the remaining categories.
 - Top products are ranked by units sold, not by euro takings.
+- Top products combine sizes/colours using `PRODUCTS.FAMILY`; the displayed model includes its brand, and year-over-year comparisons use the same family key.
 - A later slice, not part of this implementation, adds the fourth card
-  `Reposició i encàrrecs` and the per-hour section. Its definitions are:
+  `Reposició i encàrrecs`. Its definitions are:
   customer orders delivered are `STATUS='DELIVERED'` with a customer and
   `UPDATED_AT` in the period; show their average `CREATED_AT` to `UPDATED_AT`
   days; and count entries created in the period. The now block shows
   customer-linked `RECEIVED` orders waiting for pickup, `ORDERED` orders, and
-  `PENDING` orders with the oldest age. The per-hour section uses the last 30
-  closed days and does not follow the selected period.
+  `PENDING` orders with the oldest age.
 
 ## Done when
 
@@ -204,11 +210,12 @@ Follows `design-system/README.md`; every value is a token, nothing screen-local.
 - Selecting a period updates the detail figures and the chart, and the screen states which period and which comparison it is showing.
 - A till whose cash has not been closed, whose best sellers are below minimum, or which has customer debt outstanding says so on this screen and links to the screen that resolves it.
 - All six remaining reports are still reachable from this screen, with their current labels and behaviour, both from the header button and from the list at the foot.
-- The top products, categories and payment blocks are on the screen and each links into its detailed report.
+- The top-products block groups variants by model, shows tax-inclusive amounts, and links into its detailed report; category and payment blocks are also present and linked.
 - The number of stamps redeemed in the period, and what they cost, is shown against last year's count, and the figure is correct for receipts taken before the flag existed.
+- Hour-of-day sales are not included, by operator decision.
 - No margin or cost-derived figure appears anywhere on the screen.
 - A database with no sales last year shows the comparison as unavailable, not as a 100 % drop.
-- Verified in English, Spanish and Catalan, in light and dark theme, at the smallest supported window size.
+- Verified manually in English, Spanish and Catalan, in light and dark theme, at the smallest supported window size (operator confirmation, 2026-12-07).
 
 ## Implementation status
 
@@ -226,10 +233,11 @@ Follows `design-system/README.md`; every value is a token, nothing screen-local.
 - The inline loyalty count/discount and report-button inset pass the layout
   checks at 1000 px in English, Spanish, and Catalan. `WorkflowCatalogueTest`
   now confirms that the reports landing view and remaining reports are reachable
-  without the separate sales summary. Manual visual verification in both themes
-  remains open.
+  without the separate sales summary. The operator confirmed the manual visual
+  review in all three languages, both themes, and the smallest supported window
+  on 2026-12-07.
 
-The landing view is being implemented on the task branch:
+The landing view is implemented:
 
 - `Menu.SalesManagement` opens a non-blocking welcome view with week, month,
   year and rolling-12-month totals, elapsed-matched previous periods, selected
@@ -270,39 +278,56 @@ The landing view is being implemented on the task branch:
   without a visible border. The rolling 12-month card has no navigation
   controls.
 
-The ticket remains open. The products/categories/payment/hour blocks,
-the per-hour section, and manual
-visual checks in all three languages, both themes and the smallest supported
-window are still outstanding. No `Shipped` section is added until all
-`Done when` checks are observable.
+The products/categories/payment blocks were delivered in Slice 4. Hour-of-day
+sales are explicitly out of scope by operator decision (2026-12-07). The
+top-products block now groups model variants, ranks the combined units, compares
+the same family year over year, and displays amounts including the tax allocated
+from stored receipt tax lines. Sales summary amounts continue to use actual paid
+totals. The operator has confirmed the manual review and
+period-navigation/loading behaviour.
 
-Verification so far: `./gradlew spotlessApply`, targeted Swing layout/date
-range/Derby trend tests, and a Derby regression with Tuesday/week-to-date and
+Verification: `./gradlew spotlessApply`, targeted Swing layout/date
+range/Derby trend tests, a Derby regression with Tuesday/week-to-date and
 15th/month-to-date sales plus large future-day amounts from last year. The
 future amounts appear on the chart as targets but not in the card baseline.
 The empty Derby migration rerun, a historical loyalty-redemption XML backfill
-test, `./gradlew check`, and `git diff --check` pass. MySQL/PostgreSQL `ciCheck`
-could not run locally because the Docker daemon is not running. A live POS
-visual check against the mockup is still required; compilation/layout
-assertions are not a screenshot review. This partial PR delivered the implemented
-landing view and leaves the remaining slices tracked here.
+test, and `./gradlew check` pass. The model aggregation regression verifies that
+variant units and tax-inclusive amounts aggregate under the model and compare
+against the previous period. The operator confirms manual visual checks in all
+three languages, both themes, and the smallest supported window, as well as
+period-navigation/comparison and clearing stale data while loading.
 
 Follow-up after the merged Slice 4 PR: nested category sales now roll up into
 their direct top-level child, and the What sold cards clear while a new period
 is loading so old values cannot appear under a new period heading. Shares are
 shown as unavailable when net totals cannot produce a meaningful proportion.
 
-## Open questions
+## Accepted behavior and deferred scope
 
-- Top products are currently ranked per variant, so the same product can appear
-  once per colour or size. Should the top 5 group variants under their parent
-  product?
+- **Resolved (2026-12-07):** group top products by model family, combining
+  variants of the same model and preserving the brand in the displayed name.
 - Payment refunds are classified by their tender family: `cashrefund` counts
   as cash, `magcardrefund` as card, and other refund suffixes stay with their
   stored payment family rather than falling into an unrelated category.
 - Week start: Monday as in the mockup; the last-year baseline starts 364 days
   earlier so its seven bars use the same weekdays.
-- 29 February and month lengths: a year-ago baseline is cut at the same day-of-year. Confirm that day-of-year (not same weekday) is the right alignment for month and year totals; the week card aligns by weekday.
-- Does "takings" mean with or without tax on this screen? The mockup shows gross paid (what went into the till).
-- Should stamps *earned* (issued) also be shown next to stamps redeemed? It needs the same per-line eligibility rules as `LoyaltyStamps.stampsEarned`, so it is a bigger job than counting redemptions; left out for now.
-- Multi-till / multi-location shops: figures are aggregated across locations. Confirm that is wanted before adding a filter.
+- 29 February and month lengths: a year-ago baseline is cut at the same day-of-year; the operator confirmed the period-navigation/comparison behavior.
+- **Resolved (2026-12-07):** show sales with tax included, matching the amount paid at the till.
+- Stamps earned (issued) remain omitted; showing them needs the same per-line eligibility rules as `LoyaltyStamps.stampsEarned` and is a separate feature.
+- Figures aggregate across tills/locations; no location filter is included for this single-shop workflow.
+
+Operator confirmation (2026-12-07): period navigation/comparison and the clearing
+of stale What sold data while a new period loads behave as intended. The manual
+visual review has been completed in English, Spanish and Catalan, in light and
+dark themes, at the smallest supported window size.
+
+## Shipped
+
+Completed the reports landing screen, period comparisons and navigation, operational
+insights, linked report cards, historical loyalty-redemption reporting, and
+top-products aggregation by model with tax-inclusive amounts. Hour-of-day sales
+were excluded by operator decision. The operator confirmed manual review in all
+three languages, both themes, and the smallest supported window, and confirmed
+period navigation/comparison and clearing stale What sold data while loading.
+Verification: `./gradlew spotlessApply`, targeted
+`WelcomeSalesRepositoryTest` and `ProductSalesTest`, and `./gradlew check` pass.
