@@ -16,8 +16,9 @@ must not create an empty successor session.
 - Create the session and its first receipt in one transaction. Serialize opening
   and closing through the terminal row; publish application state after commit.
 - Opening time is the first persisted operation time; allocate sequence on creation.
-  Under the terminal lock, reject an operation captured before the last closing
-  time rather than posting it with an overlapping timestamp to a later session.
+  Assign receipt and closing times while holding the terminal lock. A timestamp
+  captured before acquiring the lock is not persisted as the operation time.
+  Clamp operation time to the last persisted close if MySQL rounded it up.
 - A movement reversal is bound to the displayed session. Reject a stale reversal
   before creating anything; reload the movement list and clear its selection.
 - Closing clears the terminal's active session atomically, retaining history.
@@ -77,16 +78,24 @@ Pending:
 
 - MySQL/PostgreSQL cases passed in PR #183 CI for the initial implementation.
   Local Docker remains unavailable. Review fixes add a useAffectedRows=true case
-  and stale-operation/reversal assertions on all three engines.
+  and stale-reversal/same-second timestamp assertions on all three engines.
 - Manual running-POS acceptance: startup with no session, cancelled payment,
   first sale/refund/debt repayment, cash in/out, close and next operation; keyboard,
   focus, resized/translated screens, and partial/closing receipt printing.
 - PR: https://github.com/albertpastrana/retail-pos/pull/183. Initial CI passed all
   lanes. After the quota reset, CodeRabbit completed its full review. Its three
-  findings are addressed: session-bound reversals, rejection of timestamps before
-  a prior close, and terminal existence verification independent of MySQL update
+  findings are addressed: session-bound reversals, timestamps assigned under the
+  lock (including MySQL whole-second precision), and terminal existence verification independent of MySQL update
   counts (retain the write lock and check existence in a separate read).
 - Final CI and follow-up review of the fixes are pending.
+
+CI follow-up: the initial timestamp-rejection approach caused false rejections
+when MySQL rounded a close into the next second. CodeRabbit also identified that
+rounding down could admit an older captured timestamp. Replaced that approach
+with the common under-lock timestamp rule above, covering sales/refunds, debt
+payments, vouchers, stock history and cash movements. Added same-second and
+rounded-up-boundary regression assertions. Transient Maven HTTP 429 failures and
+an unrelated replenishment scrolling test failure were also observed in CI.
 
 The original source worktree has unrelated modified/untracked documentation,
 catalog data, configuration, keys and tickets. None were copied or modified.

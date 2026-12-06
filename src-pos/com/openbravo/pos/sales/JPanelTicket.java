@@ -1309,6 +1309,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						}.execute();
 						cash.applyTo(m_App);
 						ticket.setActiveCash(cash.getId());
+						ticket.setDate(cash.getOperationTime());
 					} catch (BasicException eData) {
 						failureReason = "persistence_failed";
 						LOGGER.log(Level.SEVERE, "event=" + (refund ? "refund" : "ticket")

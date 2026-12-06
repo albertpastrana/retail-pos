@@ -507,12 +507,10 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 				AppLocal.getIntString("confirm.closecash"), false);
 		if (res == JOptionPane.YES_OPTION) {
 
-			Date dNow = new Date();
-
 			try {
 				String cashId = m_App.getActiveCashIndex();
-				com.openbravo.pos.forms.CashSession.close(m_App.getSession(), m_App.getProperties().getHost(), cashId,
-						dNow);
+				Date dNow = com.openbravo.pos.forms.CashSession.close(m_App.getSession(),
+						m_App.getProperties().getHost(), cashId);
 				m_App.setActiveCash(null, 0, null, null);
 
 				// ponemos la fecha de fin
