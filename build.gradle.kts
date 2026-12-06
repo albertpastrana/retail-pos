@@ -288,13 +288,10 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
-<<<<<<< HEAD
 	"com.openbravo.pos.forms.ProductSearchIT.derby",
-=======
 	"com.openbravo.pos.inventory.CategoryOrderUiTest",
 	"com.openbravo.pos.forms.CategoryOrderIT.derby",
 	"com.openbravo.pos.forms.CategoryOrderIT.upgradesExistingCategoriesAndRepeatingMigrationPreservesTheirOrder",
->>>>>>> 2e2cf661 (Save global category order with direct drag and drop)
 	"com.openbravo.pos.forms.OnDemandCashIT.derby",
 	"com.openbravo.pos.forms.OnDemandCashIT.closingAndMovementViewsHandleUnopenedAndMovementOnlySessions",
 	"com.openbravo.pos.inventory.BrandEditingUiTest",
@@ -336,13 +333,10 @@ val derbyTestPatterns = listOf(
 )
 
 val externalDatabaseTestPatterns = listOf(
-<<<<<<< HEAD
 	"com.openbravo.pos.forms.ProductSearchIT.mysql",
 	"com.openbravo.pos.forms.ProductSearchIT.postgres",
-=======
 	"com.openbravo.pos.forms.CategoryOrderIT.mysql",
 	"com.openbravo.pos.forms.CategoryOrderIT.postgres",
->>>>>>> 2e2cf661 (Save global category order with direct drag and drop)
 	"com.openbravo.pos.forms.OnDemandCashIT.mysql",
 	"com.openbravo.pos.forms.OnDemandCashIT.mysqlAffectedRows",
 	"com.openbravo.pos.forms.OnDemandCashIT.postgres",
