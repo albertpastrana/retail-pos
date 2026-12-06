@@ -54,10 +54,11 @@ class ProductFilterTest {
 		Object[] filter = new Object[]{QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_IN, "pijames,hivern",
 				QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null};
 
-		String sql = builder.getSQL(new SerializerWriteBasic(new Datas[]{Datas.OBJECT, Datas.STRING, Datas.OBJECT,
-				Datas.STRING, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING}), filter);
+		QBFBuilder.Query query = builder.build(new SerializerWriteBasic(new Datas[]{Datas.OBJECT, Datas.STRING,
+				Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING, Datas.OBJECT, Datas.STRING}), filter);
 
-		assertThat(sql).contains("P.CATEGORY IN ('pijames', 'hivern')");
+		assertThat(query.sql()).contains("P.CATEGORY IN (?, ?)");
+		assertThat(query.parameters()).containsExactly("pijames", "hivern");
 	}
 
 	@Test

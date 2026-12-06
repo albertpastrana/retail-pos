@@ -76,12 +76,28 @@ public class StaticSentence extends JDBCSentence {
 		long started = System.currentTimeMillis();
 		int sqlLength = 0;
 		try {
-			m_Stmt = m_s.getConnection().createStatement();
+			boolean hasResults;
+			if (m_sentence instanceof QBFBuilder builder) {
+				QBFBuilder.Query query = builder.build(m_SerWrite, params);
+				sqlLength = query.sql().length();
+				PreparedStatement statement = m_s.getConnection().prepareStatement(query.sql());
+				m_Stmt = statement;
+				for (int i = 0; i < query.parameters().size(); i++) {
+					Object value = query.parameters().get(i);
+					if (value instanceof java.util.Date date)
+						statement.setTimestamp(i + 1, new Timestamp(date.getTime()));
+					else
+						statement.setObject(i + 1, value);
+				}
+				hasResults = statement.execute();
+			} else {
+				String sentence = m_sentence.getSQL(m_SerWrite, params);
+				sqlLength = sentence == null ? 0 : sentence.length();
+				m_Stmt = m_s.getConnection().createStatement();
+				hasResults = m_Stmt.execute(sentence);
+			}
 
-			String sentence = m_sentence.getSQL(m_SerWrite, params);
-			sqlLength = sentence == null ? 0 : sentence.length();
-
-			if (m_Stmt.execute(sentence)) {
+			if (hasResults) {
 				return new JDBCDataResultSet(m_Stmt.getResultSet(), m_SerRead);
 			} else {
 				int iUC = m_Stmt.getUpdateCount();
