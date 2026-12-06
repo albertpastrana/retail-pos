@@ -25,15 +25,11 @@ import com.openbravo.pos.forms.AppLocal;
 import java.awt.*;
 import javax.swing.*;
 import java.util.Date;
-import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.table.*;
-import com.openbravo.data.loader.StaticSentence;
-import com.openbravo.data.loader.SerializerWriteBasic;
 import com.openbravo.format.Formats;
 import com.openbravo.basic.BasicException;
-import com.openbravo.data.loader.Datas;
 import com.openbravo.data.gui.MessageInf;
 import com.openbravo.data.gui.JConfirmationDialog;
 import com.openbravo.data.gui.TableRendererBasic;
@@ -114,6 +110,7 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 	}
 
 	private void loadData() throws BasicException {
+		m_App.refreshActiveCash();
 
 		// Reset
 		m_jSequence.setText(null);
@@ -131,6 +128,11 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 
 		m_jTicketTable.setModel(new DefaultTableModel());
 		m_jsalestable.setModel(new DefaultTableModel());
+		m_PaymentsToClose = null;
+		if (m_App.getActiveCashIndex() == null) {
+			m_jSequence.setText(AppLocal.getIntString("Label.CashNotOpened"));
+			return;
+		}
 
 		// LoadData
 		m_PaymentsToClose = PaymentsModel.loadInstance(m_App);
@@ -491,6 +493,9 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void m_jCloseCashActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jCloseCashActionPerformed
+		if (m_App.getActiveCashIndex() == null || m_PaymentsToClose == null) {
+			return;
+		}
 		LOGGER.info("event=cash_close_start cashId=" + m_App.getActiveCashIndex() + " sequence="
 				+ m_App.getActiveCashSequence());
 		if (!SupervisorAuthorization.authorize(this, m_App, AppLocal.getIntString("message.authorizedcash"))) {
@@ -505,26 +510,10 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 			Date dNow = new Date();
 
 			try {
-				// Cerramos la caja si esta pendiente de cerrar.
-				if (m_App.getActiveCashDateEnd() == null) {
-					new StaticSentence(m_App.getSession(),
-							"UPDATE CLOSEDCASH SET DATEEND = ? WHERE HOST = ? AND MONEY = ?",
-							new SerializerWriteBasic(new Datas[]{Datas.TIMESTAMP, Datas.STRING, Datas.STRING}))
-							.exec(new Object[]{dNow, m_App.getProperties().getHost(), m_App.getActiveCashIndex()});
-				}
-			} catch (BasicException e) {
-				LOGGER.log(Level.SEVERE, "event=cash_close_failed phase=close_previous_cash", e);
-				MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"),
-						e);
-				msg.show(this);
-			}
-
-			try {
-				String cashId = UUID.randomUUID().toString();
-				int sequence = m_App.getActiveCashSequence() + 1;
-				com.openbravo.pos.forms.TerminalConfiguration.createCash(m_App.getSession(), m_dlSystem,
-						m_App.getProperties().getHost(), cashId, sequence, dNow);
-				m_App.setActiveCash(cashId, sequence, dNow, null);
+				String cashId = m_App.getActiveCashIndex();
+				com.openbravo.pos.forms.CashSession.close(m_App.getSession(), m_App.getProperties().getHost(), cashId,
+						dNow);
+				m_App.setActiveCash(null, 0, null, null);
 
 				// ponemos la fecha de fin
 				m_PaymentsToClose.setDateEnd(dNow);
@@ -537,10 +526,9 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 						AppLocal.getIntString("message.title"), JOptionPane.INFORMATION_MESSAGE);
 
 				DatabaseBackup.runDailyBackupIfDue(m_App.getProperties());
-				LOGGER.info("event=cash_close_success cashId=" + m_App.getActiveCashIndex() + " sequence="
-						+ m_App.getActiveCashSequence());
-			} catch (BasicException | java.sql.SQLException e) {
-				LOGGER.log(Level.SEVERE, "event=cash_close_failed phase=create_next_cash", e);
+				LOGGER.info("event=cash_close_success cashId=" + cashId);
+			} catch (BasicException e) {
+				LOGGER.log(Level.SEVERE, "event=cash_close_failed phase=close_cash", e);
 				MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"),
 						e);
 				msg.show(this);

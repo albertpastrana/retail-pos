@@ -205,21 +205,10 @@ public class JRootApp extends JPanel implements AppView {
 					localLoyalty.getProperty("loyalty.redemption_value"));
 		}
 
-		// creamos la caja activa si esta no existe
+		// Resume only. The first committed receipt opens a session on demand.
 		try {
-			String sActiveCashIndex = TerminalConfiguration.activeCash(session, m_props.getHost());
-			Object[] valcash = sActiveCashIndex == null ? null : m_dlSystem.findActiveCash(sActiveCashIndex);
-			if (valcash == null || !m_props.getHost().equals(valcash[0])) {
-				// no la encuentro o no es de mi host por tanto creo una...
-				String cashId = UUID.randomUUID().toString();
-				int sequence = m_dlSystem.getSequenceCash(m_props.getHost()) + 1;
-				Date start = new Date();
-				TerminalConfiguration.createCash(session, m_dlSystem, m_props.getHost(), cashId, sequence, start);
-				setActiveCash(cashId, sequence, start, null);
-			} else {
-				setActiveCash(sActiveCashIndex, (Integer) valcash[1], (Date) valcash[2], (Date) valcash[3]);
-			}
-		} catch (BasicException | java.sql.SQLException e) {
+			refreshActiveCash();
+		} catch (BasicException e) {
 			LOGGER.log(Level.SEVERE, "event=pos_initialization_cash_failed", e);
 			// Casco. Sin caja no hay pos
 			MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"), e);
@@ -472,16 +461,17 @@ public class JRootApp extends JPanel implements AppView {
 	}
 
 	private void updateCashStatus() {
-		if (m_props == null || m_dActiveCashDateStart == null) {
+		if (m_props == null) {
 			return;
 		}
 		String terminalId = m_props.getHost();
-		renderCashStatus(terminalId.substring(0, Math.min(8, terminalId.length())), m_dActiveCashDateEnd == null);
+		renderCashStatus(terminalId.substring(0, Math.min(8, terminalId.length())),
+				m_sActiveCashIndex != null && m_dActiveCashDateEnd == null);
 	}
 
 	void renderCashStatus(String till, boolean open) {
 		tillLabel.setText(AppLocal.getIntString("Label.Till") + " " + till + "  \u00b7  "
-				+ AppLocal.getIntString(open ? "Label.CashOpen" : "Label.CashClosed"));
+				+ AppLocal.getIntString(open ? "Label.CashOpen" : "Label.CashNotOpened"));
 		m_jSalesMode.setText(salesModeText(open));
 		m_jSalesMode.setToolTipText(AppLocal.getIntString(open ? "Label.SalesModeHint" : "Label.SalesNewSessionHint"));
 		sizeModeButtons();

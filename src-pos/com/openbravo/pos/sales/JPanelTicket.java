@@ -1297,14 +1297,18 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 							LOGGER.info("event=refund_persistence_start ticket=" + ticket.getId() + " total="
 									+ ticket.getTotal());
 						}
-						new Transaction<Object>(m_App.getSession()) {
+						com.openbravo.pos.forms.CashSession cash = new Transaction<com.openbravo.pos.forms.CashSession>(
+								m_App.getSession()) {
 							@Override
-							protected Object transact() throws BasicException {
-								dlSales.saveTicket(ticket, m_App.getInventoryLocation());
+							protected com.openbravo.pos.forms.CashSession transact() throws BasicException {
+								com.openbravo.pos.forms.CashSession active = dlSales.saveTicket(ticket,
+										m_App.getInventoryLocation(), m_App.getProperties().getHost());
 								m_ticketsbag.completePayment();
-								return null;
+								return active;
 							}
 						}.execute();
+						cash.applyTo(m_App);
+						ticket.setActiveCash(cash.getId());
 					} catch (BasicException eData) {
 						failureReason = "persistence_failed";
 						LOGGER.log(Level.SEVERE, "event=" + (refund ? "refund" : "ticket")
