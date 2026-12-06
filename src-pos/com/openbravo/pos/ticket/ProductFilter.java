@@ -50,8 +50,6 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	private SentenceList m_sentcat;
 	private ComboBoxValModel m_CategoryModel;
 	private List<CategoryInfo> categories;
-	private SentenceList m_sentbrand;
-	private ComboBoxValModel m_BrandModel;
 	private javax.swing.Timer filterTimer;
 
 	protected EventListenerList listeners = new EventListenerList();
@@ -79,15 +77,8 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 			}
 		};
 		m_jBarcode.getDocument().addDocumentListener(textChanged);
-		m_jReference.getDocument().addDocumentListener(textChanged);
-		m_jName.getDocument().addDocumentListener(textChanged);
-		m_jFamily.getDocument().addDocumentListener(textChanged);
+		m_jSearch.getDocument().addDocumentListener(textChanged);
 		m_jCategory.addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent e) {
-				fireFilterApplied();
-			}
-		});
-		m_jBrand.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				fireFilterApplied();
 			}
@@ -126,8 +117,6 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 		// El modelo de categorias
 		m_sentcat = dlSales.getCategoriesList();
 		m_CategoryModel = new ComboBoxValModel();
-		m_sentbrand = dlSales.getBrandsList();
-		m_BrandModel = new ComboBoxValModel();
 
 	}
 
@@ -139,20 +128,13 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 		m_CategoryModel = new ComboBoxValModel(catlist);
 		m_jCategory.setModel(m_CategoryModel);
 
-		List brandlist = m_sentbrand.list();
-		brandlist.add(0, null);
-		m_BrandModel = new ComboBoxValModel(brandlist);
-		m_jBrand.setModel(m_BrandModel);
 		reset();
 	}
 
 	public void reset() {
 		m_jBarcode.setText(null);
-		m_jReference.setText(null);
-		m_jName.setText(null);
-		m_jFamily.setText(null);
+		m_jSearch.setText(null);
 		m_jCategory.setSelectedItem(null);
-		m_jBrand.setSelectedItem(null);
 	}
 
 	public SerializerWrite getSerializerWrite() {
@@ -180,25 +162,17 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	public Object createValue() throws BasicException {
 
 		if (getBarcode().equals("")) {
-			String sName = m_jName.getText();
-			Object nameCompare = (sName == null || sName.equals(""))
+			String search = m_jSearch.getText();
+			Object searchCompare = search == null || search.trim().isEmpty()
 					? QBFCompareEnum.COMP_NONE
-					: QBFCompareEnum.COMP_CONTAINS;
-			String sReference = m_jReference.getText();
-			Object referenceCompare = (sReference == null || sReference.equals(""))
-					? QBFCompareEnum.COMP_NONE
-					: QBFCompareEnum.COMP_CONTAINS;
-			String sFamily = m_jFamily.getText();
-			Object familyCompare = (sFamily == null || sFamily.equals(""))
-					? QBFCompareEnum.COMP_NONE
-					: QBFCompareEnum.COMP_CONTAINS;
+					: QBFCompareEnum.COMP_CONTAINS_ANY;
 			// Filtro por formulario
 			String category = categoryFilterValue();
-			return new Object[]{nameCompare, sName, QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null,
-					category == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_IN, category,
+			return new Object[]{QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null,
 					QBFCompareEnum.COMP_NONE, null,
-					m_BrandModel.getSelectedItem() == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_EQUALS,
-					m_BrandModel.getSelectedItem(), referenceCompare, sReference, familyCompare, sFamily};
+					category == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_IN, category,
+					QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null,
+					searchCompare, search};
 		} else {
 			// Filtro por codigo de barras.
 			return new Object[]{QBFCompareEnum.COMP_NONE, null, QBFCompareEnum.COMP_NONE, null,
@@ -242,30 +216,20 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	// <editor-fold defaultstate="collapsed" desc="Generated
 	// Code">//GEN-BEGIN:initComponents
 	private void initComponents() {
-		jPanel1 = new javax.swing.JPanel(new java.awt.GridLayout(2, 3, 8, 8));
+		jPanel1 = new javax.swing.JPanel(new java.awt.GridLayout(1, 3, 8, 8));
 		jLabel5 = new javax.swing.JLabel(AppLocal.getIntString("label.prodbarcode"));
 		jLabel1 = new javax.swing.JLabel(AppLocal.getIntString("label.prodcategory"));
-		jLabel2 = new javax.swing.JLabel(AppLocal.getIntString("label.prodname"));
-		jLabel6 = new javax.swing.JLabel(AppLocal.getIntString("label.prodbrand"));
-		jLabel7 = new javax.swing.JLabel(AppLocal.getIntString("label.prodref"));
+		jLabel2 = new javax.swing.JLabel(AppLocal.getIntString("reports.product.search"));
 		m_jBarcode = new javax.swing.JTextField();
-		m_jReference = new javax.swing.JTextField();
-		m_jName = new javax.swing.JTextField();
+		m_jSearch = new javax.swing.JTextField();
 		m_jCategory = new javax.swing.JComboBox();
-		m_jBrand = new javax.swing.JComboBox();
-		m_jFamily = new javax.swing.JTextField();
 		setPlaceholder(m_jBarcode, "label.prodbarcode");
-		setPlaceholder(m_jReference, "label.prodref");
-		setPlaceholder(m_jName, "label.prodname");
-		setPlaceholder(m_jFamily, "label.prodfamily");
+		setPlaceholder(m_jSearch, "product.search.anyHint");
 
 		jPanel1.setBorder(javax.swing.BorderFactory.createTitledBorder(AppLocal.getIntString("label.productfilters")));
-		jPanel1.add(buildCell(jLabel2, m_jName));
+		jPanel1.add(buildCell(jLabel2, m_jSearch));
 		jPanel1.add(buildCell(jLabel1, m_jCategory));
-		jPanel1.add(buildCell(jLabel6, m_jBrand));
-		jPanel1.add(buildCell(jLabel7, m_jReference));
 		jPanel1.add(buildCell(jLabel5, m_jBarcode));
-		jPanel1.add(buildCell(new javax.swing.JLabel(AppLocal.getIntString("label.prodfamily")), m_jFamily));
 
 		setLayout(new BorderLayout(0, 6));
 		add(jPanel1, BorderLayout.CENTER);
@@ -287,15 +251,10 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	private javax.swing.JLabel jLabel1;
 	private javax.swing.JLabel jLabel2;
 	private javax.swing.JLabel jLabel5;
-	private javax.swing.JLabel jLabel6;
-	private javax.swing.JLabel jLabel7;
 	private javax.swing.JPanel jPanel1;
 	private javax.swing.JTextField m_jBarcode;
-	private javax.swing.JComboBox m_jBrand;
 	private javax.swing.JComboBox m_jCategory;
-	private javax.swing.JTextField m_jName;
-	private javax.swing.JTextField m_jReference;
-	private javax.swing.JTextField m_jFamily;
+	private javax.swing.JTextField m_jSearch;
 	// End of variables declaration//GEN-END:variables
 
 }

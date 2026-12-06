@@ -37,14 +37,12 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	}
 
 	public void activate() {
-		m_jtxtName.setText(null);
+		m_jtxtSearch.setText(null);
 		m_jCategory.setSelectedIndex(0);
-		m_jtxtBrand.setText(null);
-		m_jtxtFamily.setText(null);
 
 		java.awt.EventQueue.invokeLater(new Runnable() {
 			public void run() {
-				m_jtxtName.requestFocus();
+				m_jtxtSearch.requestFocus();
 			}
 		});
 	}
@@ -56,9 +54,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	public void addActionListener(ActionListener listener) {
 		final javax.swing.Timer timer = new javax.swing.Timer(300, listener);
 		timer.setRepeats(false);
-		addDebouncedSearchListener(m_jtxtName, timer);
-		addDebouncedSearchListener(m_jtxtBrand, timer);
-		addDebouncedSearchListener(m_jtxtFamily, timer);
+		addDebouncedSearchListener(m_jtxtSearch, timer);
 		m_jCategory.addActionListener(event -> timer.restart());
 	}
 
@@ -94,7 +90,11 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	public Object createValue() throws BasicException {
 
 		Object[] afilter = new Object[8];
-		putStringFilter(afilter, 0, m_jtxtName);
+		String text = m_jtxtSearch.getText();
+		afilter[0] = QBFCompareEnum.COMP_NONE;
+		afilter[1] = null;
+		afilter[4] = QBFCompareEnum.COMP_NONE;
+		afilter[5] = null;
 		Object category = m_jCategory.getSelectedItem();
 		if (category instanceof CategoryInfo) {
 			afilter[2] = QBFCompareEnum.COMP_IN;
@@ -103,21 +103,15 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 			afilter[2] = QBFCompareEnum.COMP_NONE;
 			afilter[3] = null;
 		}
-		putStringFilter(afilter, 4, m_jtxtBrand);
-		putStringFilter(afilter, 6, m_jtxtFamily);
+		if (text == null || text.trim().isEmpty()) {
+			afilter[6] = QBFCompareEnum.COMP_NONE;
+			afilter[7] = null;
+		} else {
+			afilter[6] = QBFCompareEnum.COMP_CONTAINS_ANY;
+			afilter[7] = text;
+		}
 
 		return afilter;
-	}
-
-	private void putStringFilter(Object[] afilter, int index, javax.swing.JTextField value) {
-		String text = value.getText();
-		if (text == null || text.equals("")) {
-			afilter[index] = QBFCompareEnum.COMP_NONE;
-			afilter[index + 1] = null;
-		} else {
-			afilter[index] = QBFCompareEnum.COMP_CONTAINS;
-			afilter[index + 1] = text;
-		}
 	}
 
 	/**
@@ -130,23 +124,15 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	private void initComponents() {
 
 		jLabel5 = new javax.swing.JLabel();
-		m_jtxtName = new javax.swing.JTextField();
+		m_jtxtSearch = new javax.swing.JTextField();
 		jLabel2 = new javax.swing.JLabel();
 		m_jCategory = new javax.swing.JComboBox<>();
-		jLabel6 = new javax.swing.JLabel();
-		m_jtxtBrand = new javax.swing.JTextField();
-		jLabel7 = new javax.swing.JLabel();
-		m_jtxtFamily = new javax.swing.JTextField();
-		setPlaceholder(m_jtxtName, "label.prodname");
-		setPlaceholder(m_jtxtBrand, "label.prodbrand");
-		setPlaceholder(m_jtxtFamily, "label.prodfamily");
+		setPlaceholder(m_jtxtSearch, "product.search.anyHint");
 
 		setLayout(new java.awt.GridBagLayout());
 
-		jLabel5.setText(AppLocal.getIntString("label.prodname")); // NOI18N
+		jLabel5.setText(AppLocal.getIntString("reports.product.search")); // NOI18N
 		jLabel2.setText(AppLocal.getIntString("label.prodcategory")); // NOI18N
-		jLabel6.setText(AppLocal.getIntString("label.prodbrand")); // NOI18N
-		jLabel7.setText(AppLocal.getIntString("label.prodfamily")); // NOI18N
 
 		java.awt.GridBagConstraints labelConstraints = new java.awt.GridBagConstraints();
 		labelConstraints.anchor = java.awt.GridBagConstraints.LINE_START;
@@ -159,10 +145,8 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		fieldConstraints.weightx = 1.0;
 		fieldConstraints.insets = new java.awt.Insets(5, 0, 5, 20);
 
-		addFilterRow(jLabel5, m_jtxtName, 0, labelConstraints, fieldConstraints);
+		addFilterRow(jLabel5, m_jtxtSearch, 0, labelConstraints, fieldConstraints);
 		addFilterRow(jLabel2, m_jCategory, 1, labelConstraints, fieldConstraints);
-		addFilterRow(jLabel6, m_jtxtBrand, 2, labelConstraints, fieldConstraints);
-		addFilterRow(jLabel7, m_jtxtFamily, 3, labelConstraints, fieldConstraints);
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void addFilterRow(javax.swing.JLabel label, javax.swing.JComponent field, int row,
@@ -185,11 +169,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	// Variables declaration - do not modify//GEN-BEGIN:variables
 	private javax.swing.JLabel jLabel2;
 	private javax.swing.JLabel jLabel5;
-	private javax.swing.JLabel jLabel6;
-	private javax.swing.JLabel jLabel7;
-	private javax.swing.JTextField m_jtxtBrand;
-	private javax.swing.JTextField m_jtxtFamily;
-	private javax.swing.JTextField m_jtxtName;
+	private javax.swing.JTextField m_jtxtSearch;
 	private javax.swing.JComboBox<Object> m_jCategory;
 	// End of variables declaration//GEN-END:variables
 
