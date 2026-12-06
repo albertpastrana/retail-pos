@@ -753,19 +753,60 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 	// Catalogo de productos
 	public final List<CategoryInfo> getRootCategories() throws BasicException {
-		return new PreparedSentence(s, "SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID IS NULL ORDER BY NAME",
-				null, CategoryInfo.getSerializerRead()).list();
+		return new PreparedSentence(s,
+				"SELECT ID, NAME, IMAGE FROM CATEGORIES WHERE PARENTID IS NULL ORDER BY " + CATEGORY_ORDER, null,
+				CategoryInfo.getSerializerRead()).list();
 	}
 
 	public final List<CategoryInfo> getSubcategories(String category) throws BasicException {
 		return new PreparedSentence(s,
-				"SELECT ID, NAME, PARENTID, IMAGE FROM CATEGORIES WHERE PARENTID = ? ORDER BY NAME",
+				"SELECT ID, NAME, PARENTID, IMAGE FROM CATEGORIES WHERE PARENTID = ? ORDER BY " + CATEGORY_ORDER,
 				SerializerWriteString.INSTANCE, CategoryInfo.getSerializerReadParented()).list(category);
 	}
 
 	public final CategoryInfo getCatalogCategory(String id) throws BasicException {
 		return (CategoryInfo) new PreparedSentence(s, "SELECT ID, NAME, PARENTID, IMAGE FROM CATEGORIES WHERE ID = ?",
 				SerializerWriteString.INSTANCE, CategoryInfo.getSerializerReadParented()).find(id);
+	}
+
+	private static final String CATEGORY_ORDER = "CASE WHEN SORT_ORDER IS NULL THEN 1 ELSE 0 END, SORT_ORDER, NAME, ID";
+
+	/** The same ordering feeds the management tree and every terminal's catalog. */
+	public final List<String> getCategoryDisplayOrder() throws BasicException {
+		return new PreparedSentence(s, "SELECT ID FROM CATEGORIES ORDER BY " + CATEGORY_ORDER, null,
+				SerializerReadString.INSTANCE).list();
+	}
+
+	/** Move within the current sibling group, preserving concurrent additions. */
+	public final void moveCategory(String id, String targetId, boolean after) throws BasicException {
+		new Transaction<Void>(s) {
+			protected Void transact() throws BasicException {
+				CategoryInfo source = getCatalogCategory(id);
+				CategoryInfo target = getCatalogCategory(targetId);
+				if (source == null || target == null
+						|| !java.util.Objects.equals(source.getParentID(), target.getParentID()))
+					throw new BasicException(AppLocal.getIntString("category.orderfailed"));
+				if (id.equals(targetId))
+					return null;
+				List<CategoryInfo> siblings = source.getParentID() == null
+						? getRootCategories()
+						: getSubcategories(source.getParentID());
+				List<String> ids = new ArrayList<>();
+				for (CategoryInfo sibling : siblings)
+					ids.add(sibling.getID());
+				List<String> previous = new ArrayList<>(ids);
+				ids.remove(id);
+				ids.add(ids.indexOf(targetId) + (after ? 1 : 0), id);
+				if (ids.equals(previous))
+					return null;
+				SentenceExec update = new PreparedSentence(s, "UPDATE CATEGORIES SET SORT_ORDER = ? WHERE ID = ?",
+						new SerializerWriteBasic(new Datas[]{Datas.INT, Datas.STRING}));
+				for (int i = 0; i < ids.size(); i++)
+					if (update.exec(new Object[]{i, ids.get(i)}) != 1)
+						throw new BasicException(AppLocal.getIntString("category.orderfailed"));
+				return null;
+			}
+		}.execute();
 	}
 
 	public List<ProductInfoExt> getProductCatalog(String category) throws BasicException {

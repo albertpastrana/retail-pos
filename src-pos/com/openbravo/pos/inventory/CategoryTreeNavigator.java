@@ -10,11 +10,15 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
+import java.awt.GraphicsEnvironment;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +33,11 @@ import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.ListModel;
 import javax.swing.UIManager;
+import javax.swing.AbstractAction;
+import javax.swing.DropMode;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
+import javax.swing.TransferHandler;
 import javax.swing.event.ListDataEvent;
 import javax.swing.event.ListDataListener;
 import javax.swing.event.TreeSelectionEvent;
@@ -48,6 +57,7 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 	private int matchCount;
 	private int totalCount;
 	private final JLabel results = new JLabel();
+	private final JLabel orderHint = new JLabel();
 
 	CategoryTreeNavigator(BrowsableEditableData data, DataLogicSales sales) {
 		this.data = data;
@@ -57,6 +67,13 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 		tree.setShowsRootHandles(true);
 		tree.setRowHeight(24);
 		tree.setCellRenderer(new CategoryTreeCellRenderer());
+		tree.getSelectionModel().setSelectionMode(javax.swing.tree.TreeSelectionModel.SINGLE_TREE_SELECTION);
+		tree.setDropMode(DropMode.INSERT);
+		tree.setTransferHandler(new CategoryOrderTransferHandler());
+		if (!GraphicsEnvironment.isHeadless())
+			tree.setDragEnabled(true);
+		installMoveKey(KeyEvent.VK_UP, -1);
+		installMoveKey(KeyEvent.VK_DOWN, 1);
 		tree.getSelectionModel().addTreeSelectionListener(this);
 		data.addBrowseListener(this);
 		data.getListModel().addListDataListener(new ListDataListener() {
@@ -113,6 +130,10 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 		JPanel controls = new JPanel(new BorderLayout(0, 6));
 		controls.add(searchLine, BorderLayout.NORTH);
 		controls.add(resultLine, BorderLayout.CENTER);
+		orderHint.setText(AppLocal.getIntString("category.orderhint"));
+		orderHint.setToolTipText(AppLocal.getIntString("category.orderkeyboard"));
+		tree.setToolTipText(AppLocal.getIntString("category.orderkeyboard"));
+		controls.add(orderHint, BorderLayout.SOUTH);
 		setLayout(new BorderLayout(0, 6));
 		add(controls, BorderLayout.NORTH);
 		add(new JScrollPane(tree), BorderLayout.CENTER);
@@ -122,6 +143,7 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 	public void setFilter(String value) {
 		filter = normalize(value);
 		filterTerms = filter.isEmpty() ? new String[0] : filter.split("\\s+");
+		orderHint.setText(AppLocal.getIntString(filter.isEmpty() ? "category.orderhint" : "category.orderfiltered"));
 		rebuild();
 	}
 
@@ -144,6 +166,15 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 	}
 
 	private void rebuild() {
+		Set<String> expanded = new HashSet<>();
+		for (int row = 0; row < tree.getRowCount(); row++) {
+			TreePath path = tree.getPathForRow(row);
+			if (tree.isExpanded(path)) {
+				CategoryNode node = categoryNode(path);
+				if (node != null)
+					expanded.add(node.id());
+			}
+		}
 		List<CategoryNode> categories = new ArrayList<CategoryNode>();
 		Map<String, CategoryNode> byId = new HashMap<String, CategoryNode>();
 		ListModel<?> model = data.getListModel();
@@ -151,6 +182,15 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 			CategoryNode node = new CategoryNode((Object[]) model.getElementAt(i), i, sales);
 			categories.add(node);
 			byId.put(node.id(), node);
+		}
+		try {
+			List<String> order = sales.getCategoryDisplayOrder();
+			Map<String, Integer> ranks = new HashMap<>();
+			for (int i = 0; i < order.size(); i++)
+				ranks.put(order.get(i), i);
+			categories.sort(Comparator.comparingInt(node -> ranks.getOrDefault(node.id(), Integer.MAX_VALUE)));
+		} catch (BasicException e) {
+			new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("category.orderloadfailed"), e).show(this);
 		}
 		totalCount = categories.size();
 		matchCount = 0;
@@ -168,7 +208,17 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 		for (CategoryNode node : categories)
 			if (node.parentId() == null || !byId.containsKey(node.parentId()))
 				addNode(root, node);
-		tree.setModel(new DefaultTreeModel(root));
+		updating = true;
+		try {
+			tree.setModel(new DefaultTreeModel(root));
+			for (String id : expanded) {
+				TreePath path = findPath(root, id, new ArrayList<>());
+				if (path != null)
+					tree.expandPath(path);
+			}
+		} finally {
+			updating = false;
+		}
 		if (!filter.isEmpty())
 			expandAll();
 		updateIndex(data.getIndex(), model.getSize());
@@ -179,11 +229,6 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 		if (filter.isEmpty() || matches(node) || hasMatchingChild(node)) {
 			DefaultMutableTreeNode treeNode = new DefaultMutableTreeNode(node);
 			parent.add(treeNode);
-			Collections.sort(node.children, new Comparator<CategoryNode>() {
-				public int compare(CategoryNode left, CategoryNode right) {
-					return left.name().compareToIgnoreCase(right.name());
-				}
-			});
 			for (CategoryNode child : node.children)
 				addNode(treeNode, child);
 		}
@@ -262,6 +307,124 @@ final class CategoryTreeNavigator extends JPanel implements CategoryNavigator, B
 				updateIndex(data.getIndex(), data.getListModel().getSize());
 		} catch (BasicException e) {
 			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nomove"), e).show(this);
+		}
+	}
+
+	private static CategoryNode categoryNode(TreePath path) {
+		if (path == null)
+			return null;
+		Object value = ((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject();
+		return value instanceof CategoryNode ? (CategoryNode) value : null;
+	}
+
+	private void installMoveKey(int key, int direction) {
+		String action = "move-category-" + direction;
+		tree.getInputMap().put(KeyStroke.getKeyStroke(key, InputEvent.ALT_DOWN_MASK), action);
+		tree.getActionMap().put(action, new AbstractAction() {
+			public void actionPerformed(ActionEvent event) {
+				TreePath path = tree.getSelectionPath();
+				if (!filter.isEmpty() || categoryNode(path) == null || !data.canUpdateData() || data.isAdjusting())
+					return;
+				DefaultMutableTreeNode node = (DefaultMutableTreeNode) path.getLastPathComponent();
+				DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
+				int target = parent.getIndex(node) + direction;
+				if (target >= 0 && target < parent.getChildCount())
+					moveNode(node, parent, target + (direction > 0 ? 1 : 0), false);
+			}
+		});
+	}
+
+	private boolean moveNode(DefaultMutableTreeNode node, DefaultMutableTreeNode parent, int insertion,
+			boolean dropping) {
+		int previous = parent.getIndex(node);
+		int destination = insertion > previous ? insertion - 1 : insertion;
+		if (destination == previous)
+			return false;
+		DefaultMutableTreeNode target = (DefaultMutableTreeNode) parent
+				.getChildAt(insertion == parent.getChildCount() ? insertion - 1 : insertion);
+		try {
+			sales.moveCategory(((CategoryNode) node.getUserObject()).id(), ((CategoryNode) target.getUserObject()).id(),
+					insertion == parent.getChildCount());
+		} catch (BasicException e) {
+			new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("category.orderfailed"), e).show(this);
+			return false;
+		}
+		// Swing clears its drop-line path after importData returns. Keep that model
+		// alive until cleanup finishes, otherwise BasicTreeUI paints a stale path.
+		if (dropping)
+			javax.swing.SwingUtilities.invokeLater(this::rebuild);
+		else
+			rebuild();
+		return true;
+	}
+
+	private final class CategoryOrderTransferHandler extends TransferHandler {
+		private final DataFlavor flavor = new DataFlavor(
+				DataFlavor.javaJVMLocalObjectMimeType + ";class=javax.swing.tree.DefaultMutableTreeNode",
+				"Category order");
+		private DefaultMutableTreeNode source;
+
+		@Override
+		public int getSourceActions(JComponent component) {
+			return MOVE;
+		}
+
+		@Override
+		protected Transferable createTransferable(JComponent component) {
+			TreePath path = tree.getSelectionPath();
+			CategoryNode node = categoryNode(path);
+			if (!filter.isEmpty() || node == null || data.isAdjusting() || !data.canUpdateData()
+					|| data.getIndex() != node.index)
+				return null;
+			source = (DefaultMutableTreeNode) path.getLastPathComponent();
+			DefaultMutableTreeNode dragged = source;
+			return new Transferable() {
+				public DataFlavor[] getTransferDataFlavors() {
+					return new DataFlavor[]{flavor};
+				}
+				public boolean isDataFlavorSupported(DataFlavor requested) {
+					return flavor.equals(requested);
+				}
+				public Object getTransferData(DataFlavor requested)
+						throws java.awt.datatransfer.UnsupportedFlavorException {
+					if (!isDataFlavorSupported(requested))
+						throw new java.awt.datatransfer.UnsupportedFlavorException(requested);
+					return dragged;
+				}
+			};
+		}
+
+		@Override
+		public boolean canImport(TransferSupport support) {
+			if (!support.isDrop() || support.getComponent() != tree || !support.isDataFlavorSupported(flavor)
+					|| source == null || !filter.isEmpty() || !data.canUpdateData()
+					|| source.getRoot() != tree.getModel().getRoot())
+				return false;
+			try {
+				if (support.getTransferable().getTransferData(flavor) != source)
+					return false;
+			} catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException e) {
+				return false;
+			}
+			JTree.DropLocation drop = (JTree.DropLocation) support.getDropLocation();
+			if (drop.getPath() == null || drop.getChildIndex() < 0
+					|| drop.getPath().getLastPathComponent() != source.getParent())
+				return false;
+			int index = ((DefaultMutableTreeNode) source.getParent()).getIndex(source);
+			return drop.getChildIndex() != index && drop.getChildIndex() != index + 1;
+		}
+
+		@Override
+		public boolean importData(TransferSupport support) {
+			if (!canImport(support))
+				return false;
+			JTree.DropLocation drop = (JTree.DropLocation) support.getDropLocation();
+			return moveNode(source, (DefaultMutableTreeNode) source.getParent(), drop.getChildIndex(), true);
+		}
+
+		@Override
+		protected void exportDone(JComponent component, Transferable transferable, int action) {
+			source = null;
 		}
 	}
 
