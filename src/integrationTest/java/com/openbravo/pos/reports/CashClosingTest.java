@@ -171,7 +171,7 @@ public class CashClosingTest {
 							((javax.swing.DefaultListModel<CashClosingRow>) list.get(view)).addElement(row);
 							String tillId = "8c61c366-b4fb-499b-b36c-a74aae9b5f31";
 							show.invoke(view, new CashClosingRow("support-id", tillId, 44, row.getDateStart(),
-									row.getDateEnd(), 3, 195, -15), populated);
+									row.getDateEnd(), 1, 195, -15), populated);
 							for (int width : new int[]{1000, 1440}) {
 								if (frame != null) {
 									frame.setSize(width + 16, 840);
@@ -193,6 +193,12 @@ public class CashClosingTest {
 								assertNull(find(view, c -> c instanceof javax.swing.JButton b
 										&& b.getText().equals(JPanelCashClosing.text("export"))));
 								var detail = (javax.swing.JPanel) getField(view, "detail");
+								assertNull(
+										find(detail, c -> c instanceof javax.swing.JLabel l && l.getText().equals("1")),
+										"Detail must not use the stale session-list receipt count");
+								org.junit.jupiter.api.Assertions
+										.assertNotNull(find(detail, c -> c instanceof javax.swing.JLabel l
+												&& l.getText().equals(JPanelCashClosing.money(60))));
 								var print = find(detail, c -> c instanceof javax.swing.JButton b
 										&& b.getText().equals(JPanelCashClosing.text("print")));
 								var receipts = find(detail, c -> c instanceof javax.swing.JButton b
@@ -403,6 +409,7 @@ public class CashClosingTest {
 					view[0].init(fixture.app());
 					setField(view[0], "start", java.time.LocalDate.of(2026, 12, 3));
 					setField(view[0], "end", java.time.LocalDate.of(2026, 12, 3));
+					setField(view[0], "activePreset", 4);
 					view[0].activate();
 				} catch (Exception e) {
 					throw new RuntimeException(e);
@@ -449,6 +456,117 @@ public class CashClosingTest {
 				}
 			});
 		}
+	}
+
+	@Test
+	public void debtRepaymentsIncreaseDrawerCashWithoutInventingSalesOrRefunds() throws Exception {
+		try (var fixture = new ModelFixture()) {
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute("INSERT INTO RECEIPTS VALUES ('debt', 'support-id', TIMESTAMP('2026-12-03 12:00:00'))");
+				sql.execute("INSERT INTO TICKETS VALUES ('debt', 2, 4)");
+				sql.execute(
+						"INSERT INTO PAYMENTS VALUES ('debt', 'cash', 100, NULL), ('debt', 'debtpaid', -100, NULL)");
+			}
+			var payments = fixture.payments();
+			assertEquals(180, payments.getTotal(), 0.000001);
+			assertEquals(180, payments.getSalesPaymentsTotal(), 0.000001);
+			assertEquals(3, payments.getReceiptCount());
+			var sales = payments.getSalesPaymentLines().stream()
+					.collect(java.util.stream.Collectors.toMap(
+							com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getType,
+							com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getValue));
+			assertEquals(125, sales.get("cash"), 0.000001);
+			org.junit.jupiter.api.Assertions.assertFalse(sales.containsKey("debtpaid"));
+			assertEquals(-15,
+					payments.getSalesPaymentLines().stream().filter(p -> p.getValue() < 0)
+							.mapToDouble(com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getValue).sum(),
+					0.000001);
+			assertEquals(225,
+					payments.getPaymentLines().stream().filter(p -> "cash".equals(p.getType()))
+							.mapToDouble(com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getValue).sum(),
+					0.000001);
+			assertEquals(180.0 / 242.0 * 42, payments.getSalesTaxes(), 0.000001);
+			var row = new CashClosingRepository().load(fixture.session.getConnection(),
+					new SalesSummaryParameters(day("2026-12-03"), day("2026-12-04"))).get(0);
+			assertEquals(195, row.getGrossPayments(), 0.000001);
+			assertEquals(-15, row.getRefunds(), 0.000001);
+			assertEquals(3, row.getReceiptCount());
+			assertEquals(125, row.getPayments().get("cash"), 0.000001);
+			org.junit.jupiter.api.Assertions.assertFalse(row.getPayments().containsKey("debtpaid"));
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute(
+						"INSERT INTO RECEIPTS VALUES ('even-exchange', 'support-id', TIMESTAMP('2026-12-03 12:05:00'))");
+				sql.execute("INSERT INTO TICKETS VALUES ('even-exchange', 0, 5)");
+				sql.execute("INSERT INTO TICKETLINES VALUES ('even-exchange', 1, 0)");
+			}
+			var updated = fixture.payments();
+			assertEquals(4, updated.getReceiptCount());
+			assertEquals(180, updated.getSalesPaymentsTotal(), 0.000001);
+		}
+	}
+
+	@Test
+	public void refundOnlySessionsKeepCategoryAndOverallTaxesConsistent() throws Exception {
+		try (var fixture = new ModelFixture()) {
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute("DELETE FROM PAYMENTS");
+				sql.execute("DELETE FROM TICKETLINES");
+				sql.execute("DELETE FROM TAXLINES");
+				sql.execute("DELETE FROM TICKETS WHERE ID <> 'r1'");
+				sql.execute("DELETE FROM RECEIPTS WHERE ID <> 'r1'");
+				sql.execute("UPDATE TICKETS SET TICKETTYPE = 1 WHERE ID = 'r1'");
+				sql.execute("INSERT INTO PAYMENTS VALUES ('r1', 'cashrefund', -121, NULL)");
+				sql.execute("INSERT INTO TICKETLINES VALUES ('r1', -1, 100)");
+				sql.execute("INSERT INTO TAXLINES VALUES ('r1', 'tax', -100, -21)");
+			}
+			var payments = fixture.payments();
+			assertEquals(-121, payments.getSalesPaymentsTotal(), 0.000001);
+			assertEquals(1, payments.getReceiptCount());
+			assertEquals(-100, payments.getSalesBase(), 0.000001);
+			assertEquals(-21, payments.getSalesTaxes(), 0.000001);
+			assertEquals(payments.getSalesBase(), payments.getSaleLines().get(0).getBase(), 0.000001);
+			assertEquals(payments.getSalesTaxes(), payments.getSaleLines().get(0).getTaxes(), 0.000001);
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute("UPDATE TICKETLINES SET UNITS = 0");
+				sql.execute("UPDATE TAXLINES SET BASE = 0, AMOUNT = 0");
+			}
+			var zeroGross = fixture.payments();
+			assertEquals(-121, zeroGross.getSalesBase(), 0.000001);
+			assertEquals(0, zeroGross.getSalesTaxes(), 0.000001);
+			assertEquals(0, zeroGross.getSaleLines().get(0).getTaxes(), 0.000001);
+		}
+	}
+
+	@Test
+	public void reopeningRefreshesRelativePresetsAndPreservesCustomDates() throws Exception {
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			try {
+				JPanelCashClosing view = new JPanelCashClosing();
+				var today = java.time.LocalDate.now();
+				for (int preset = 0; preset < 4; preset++) {
+					setField(view, "activePreset", preset);
+					setField(view, "start", today.minusYears(1));
+					setField(view, "end", today.minusYears(1));
+					view.activate();
+					assertEquals(preset == 1 ? today.minusDays(1) : today, getField(view, "end"));
+					var expected = switch (preset) {
+						case 1 -> today.minusDays(1);
+						case 2 -> today.minusDays(today.getDayOfWeek().getValue() - 1);
+						case 3 -> today.withDayOfMonth(1);
+						default -> today;
+					};
+					assertEquals(expected, getField(view, "start"));
+				}
+				setField(view, "activePreset", 4);
+				setField(view, "start", today.minusDays(10));
+				setField(view, "end", today.minusDays(7));
+				view.activate();
+				assertEquals(today.minusDays(10), getField(view, "start"));
+				assertEquals(today.minusDays(7), getField(view, "end"));
+			} catch (Exception e) {
+				throw new RuntimeException(e);
+			}
+		});
 	}
 
 	private static java.awt.Component find(java.awt.Container root,
