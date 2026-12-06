@@ -16,15 +16,7 @@ public final class PriceRuleService {
 
 	public static final double DEFAULT_TAX_RATE = 0.21;
 	private static final double PRICE_TOLERANCE = 0.011;
-	private static final java.util.concurrent.atomic.AtomicLong CACHE_VERSION = new java.util.concurrent.atomic.AtomicLong();
-	private long cacheVersion = CACHE_VERSION.get();
-
-	static void invalidateCaches() {
-		CACHE_VERSION.incrementAndGet();
-	}
-
 	private final Session session;
-	private final Map<String, PriceRule> rulesByBrand = new HashMap<String, PriceRule>();
 
 	public PriceRuleService(Session session) {
 		this.session = session;
@@ -44,24 +36,21 @@ public final class PriceRuleService {
 	}
 
 	public PriceRule findForBrand(String brand) throws SQLException {
-		long version = CACHE_VERSION.get();
-		if (cacheVersion != version) {
-			rulesByBrand.clear();
-			cacheVersion = version;
-		}
+		// Rules are shared between tills. An in-process cache cannot observe a
+		// rename, merge or rule edit committed by another JVM.
 		Connection connection = session.getConnection();
-		String normalizedBrand = brand == null || brand.trim().isEmpty() ? null : brand.trim();
-		if (rulesByBrand.containsKey(normalizedBrand)) {
-			return rulesByBrand.get(normalizedBrand);
-		}
+		String normalizedBrand = brand == null || brand.isBlank() ? null : brand.strip();
 		PriceRule rule = null;
 		if (normalizedBrand != null) {
 			try (PreparedStatement statement = connection
 					.prepareStatement("SELECT ID, BRAND, MARKUP_PERCENT, ROUNDING FROM PRICE_RULES WHERE BRAND = ?")) {
 				statement.setString(1, normalizedBrand);
 				try (ResultSet results = statement.executeQuery()) {
-					if (results.next()) {
-						rule = readRule(results);
+					while (results.next()) {
+						if (normalizedBrand.equals(results.getString(2))) {
+							rule = readRule(results);
+							break;
+						}
 					}
 				}
 			}
@@ -73,7 +62,6 @@ public final class PriceRuleService {
 				rule = results.next() ? readRule(results) : new PriceRule("DEFAULT", null, 47.5, PriceRule.ROUND_CHARM);
 			}
 		}
-		rulesByBrand.put(normalizedBrand, rule);
 		return rule;
 	}
 
@@ -162,22 +150,23 @@ public final class PriceRuleService {
 				insert.executeUpdate();
 			}
 		}
-		rulesByBrand.clear();
 	}
 
 	public int countProductsUsingOldRule(String brand, PriceRule oldRule) throws SQLException {
 		int count = 0;
 		TaxRegime regime = getTaxRegime();
 		Map<String, Double> taxRates = findCurrentTaxRates();
-		String sql = "SELECT PRICEBUY, PRICESELL, TAXCAT FROM PRODUCTS WHERE PRICEBUY > 0" + (brand == null
-				? " AND (BRAND IS NULL OR BRAND NOT IN " + "(SELECT BRAND FROM PRICE_RULES WHERE BRAND IS NOT NULL))"
-				: " AND BRAND = ?");
+		java.util.Set<String> ruleBrands = explicitRuleBrands(brand);
+		String sql = "SELECT PRICEBUY, PRICESELL, TAXCAT, BRAND FROM PRODUCTS WHERE PRICEBUY > 0"
+				+ (brand == null ? "" : " AND BRAND = ?");
 		try (PreparedStatement statement = session.getConnection().prepareStatement(sql)) {
 			if (brand != null) {
 				statement.setString(1, brand);
 			}
 			try (ResultSet results = statement.executeQuery()) {
 				while (results.next()) {
+					if (!inRuleScope(results.getString(4), brand, ruleBrands))
+						continue;
 					double taxRate = taxRate(taxRates, results.getString(3));
 					if (matchesRule(results.getDouble(1), results.getDouble(2), taxRate, oldRule, regime)) {
 						count++;
@@ -194,12 +183,11 @@ public final class PriceRuleService {
 		int changed = 0;
 		TaxRegime regime = getTaxRegime();
 		Map<String, Double> taxRates = findCurrentTaxRates();
+		java.util.Set<String> ruleBrands = explicitRuleBrands(brand);
 		connection.setAutoCommit(false);
 		try {
-			String sql = "SELECT ID, PRICEBUY, PRICESELL, TAXCAT FROM PRODUCTS WHERE PRICEBUY > 0" + (brand == null
-					? " AND (BRAND IS NULL OR BRAND NOT IN "
-							+ "(SELECT BRAND FROM PRICE_RULES WHERE BRAND IS NOT NULL))"
-					: " AND BRAND = ?");
+			String sql = "SELECT ID, PRICEBUY, PRICESELL, TAXCAT, BRAND FROM PRODUCTS WHERE PRICEBUY > 0"
+					+ (brand == null ? "" : " AND BRAND = ?");
 			try (PreparedStatement select = connection.prepareStatement(sql);
 					PreparedStatement update = connection
 							.prepareStatement("UPDATE PRODUCTS SET PRICESELL = ? WHERE ID = ?")) {
@@ -208,6 +196,8 @@ public final class PriceRuleService {
 				}
 				try (ResultSet results = select.executeQuery()) {
 					while (results.next()) {
+						if (!inRuleScope(results.getString(5), brand, ruleBrands))
+							continue;
 						double buy = results.getDouble(2);
 						double taxRate = taxRate(taxRates, results.getString(4));
 						if (matchesRule(buy, results.getDouble(3), taxRate, oldRule, regime)) {
@@ -228,6 +218,21 @@ public final class PriceRuleService {
 		} finally {
 			connection.setAutoCommit(oldAutoCommit);
 		}
+	}
+
+	private java.util.Set<String> explicitRuleBrands(String requestedBrand) throws SQLException {
+		java.util.Set<String> brands = new java.util.HashSet<>();
+		if (requestedBrand == null) {
+			for (PriceRule rule : findAll())
+				if (rule.getBrand() != null)
+					brands.add(rule.getBrand());
+		}
+		return brands;
+	}
+
+	private static boolean inRuleScope(String productBrand, String requestedBrand, java.util.Set<String> ruleBrands) {
+		String normalized = productBrand == null || productBrand.isBlank() ? null : productBrand.strip();
+		return requestedBrand == null ? !ruleBrands.contains(normalized) : requestedBrand.equals(normalized);
 	}
 
 	public static double calculateGross(double factoryPrice, PriceRule rule) {
