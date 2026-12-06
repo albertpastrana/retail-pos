@@ -63,7 +63,6 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger
 			.getLogger(ProductsEditor.class.getName());
 	private SentenceList m_sentcat;
-	private ComboBoxValModel m_CategoryModel;
 
 	private SentenceList taxcatsent;
 	private ComboBoxValModel taxcatmodel;
@@ -121,7 +120,6 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 
 		// The categories model
 		m_sentcat = dlSales.getCategoriesList();
-		m_CategoryModel = new ComboBoxValModel();
 
 		// The taxes model
 		taxcatsent = dlSales.getTaxCategoriesList();
@@ -250,8 +248,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		// Load the taxes logic
 		taxeslogic = new TaxesLogic(taxsent.list());
 
-		m_CategoryModel = new ComboBoxValModel(m_sentcat.list());
-		m_jCategory.setModel(m_CategoryModel);
+		m_jCategory.setCategories(m_sentcat.list());
 
 		taxcatmodel = new ComboBoxValModel(taxcatsent.list());
 		m_jTax.setModel(taxcatmodel);
@@ -278,7 +275,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setText(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
-		m_CategoryModel.setSelectedKey(null);
+		m_jCategory.setSelectedKey(null);
 		taxcatmodel.setSelectedKey(null);
 		productAttributes.load(null);
 		m_jPriceBuy.setText(null);
@@ -345,7 +342,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setText(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
-		m_CategoryModel.setSelectedKey(null);
+		m_jCategory.setSelectedKey(null);
 		taxcatmodel.setSelectedKey(null);
 		m_jPriceBuy.setText(null);
 		m_jPriceBuyWholesale.setText(null);
@@ -416,7 +413,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jPriceBuyWholesale.setText(Formats.CURRENCY.formatValue(findPriceBuyWholesale(m_id)));
 		m_purchaseCost = findPurchaseCost(m_id);
 		setPriceSell(myprod[6]);
-		m_CategoryModel.setSelectedKey(myprod[7]);
+		m_jCategory.setSelectedKey(myprod[7]);
 		taxcatmodel.setSelectedKey(myprod[8]);
 		productAttributes.load((String) m_id);
 		m_jImage.setImage(findImage(m_id));
@@ -464,7 +461,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 
 	ProductBatchDraft captureBatchDraft(Object[] original) throws BasicException {
 		Double editedNet = (Double) pricesell;
-		String editedCategory = (String) m_CategoryModel.getSelectedKey();
+		String editedCategory = m_jCategory.getSelectedKey();
 		boolean priceChanged = !java.util.Objects.equals(original[6], editedNet);
 		Double gross = priceChanged ? ProductPriceMath.parsePositiveCurrency(m_jPriceSellTax.getText(), false) : null;
 		if (priceChanged && (gross == null || editedNet == null)) {
@@ -475,14 +472,14 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	void restoreBatchFields(Object[] original) {
-		m_CategoryModel.setSelectedKey(original[7]);
+		m_jCategory.setSelectedKey(original[7]);
 		setPriceSell(original[6]);
 		calculatePriceSellTax();
 	}
 
 	void restoreDraftFields(ProductBatchDraft draft) {
 		if (draft.categoryChanged)
-			m_CategoryModel.setSelectedKey(draft.category);
+			m_jCategory.setSelectedKey(draft.category);
 		if (draft.priceChanged) {
 			setPriceSell(ProductPriceMath.netFromGross(draft.gross, taxRate()));
 			calculatePriceSellTax();
@@ -522,7 +519,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jPriceBuyWholesale.setText(Formats.CURRENCY.formatValue(findPriceBuyWholesale(m_id)));
 		m_purchaseCost = findPurchaseCost(m_id);
 		setPriceSell(myprod[6]);
-		m_CategoryModel.setSelectedKey(myprod[7]);
+		m_jCategory.setSelectedKey(myprod[7]);
 		taxcatmodel.setSelectedKey(myprod[8]);
 		productAttributes.load((String) m_id);
 		m_jImage.setImage(findImage(m_id));
@@ -583,7 +580,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		myprod[4] = Boolean.valueOf(m_jComment.isSelected());
 		myprod[5] = Formats.CURRENCY.parseValue(m_jPriceBuy.getText());
 		myprod[6] = pricesell;
-		myprod[7] = m_CategoryModel.getSelectedKey();
+		myprod[7] = m_jCategory.getSelectedKey();
 		myprod[8] = taxcatmodel.getSelectedKey();
 		myprod[9] = null;
 		myprod[10] = m_jImage.getImage();
@@ -999,7 +996,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jImage = new com.openbravo.data.gui.JImageEditor();
 		m_jImage.setPreferredSize(new Dimension(200, 180));
 
-		m_jCategory = new javax.swing.JComboBox();
+		m_jCategory = new CategoryPicker();
 		m_jTax = new javax.swing.JComboBox();
 		m_jPriceBuy = ProductFormLayout.numberField(true);
 		m_jPriceSecondary = ProductFormLayout.numberField(false);
@@ -1337,7 +1334,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private javax.swing.JLabel jLabelWholesaleMarginTax;
 	private javax.swing.JTabbedPane jTabbedPane1;
 	private javax.swing.JTextField m_jCatalogOrder;
-	private javax.swing.JComboBox m_jCategory;
+	private CategoryPicker m_jCategory;
 	private javax.swing.JTextField m_jCode;
 	private javax.swing.JCheckBox m_jComment;
 	private com.openbravo.data.gui.JImageEditor m_jImage;

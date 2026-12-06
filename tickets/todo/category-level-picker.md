@@ -1,0 +1,224 @@
+# Pick categories level by level
+
+Captured: 2026-12-06
+
+## Implementation notes
+
+Implementation uses the `category-level-picker` branch in a separate worktree
+because the original worktree contains unrelated local changes. Another existing
+in-progress runtime-validation ticket belongs to that unrelated work.
+
+Related: `tickets/done/fallback-category-validation.md`,
+`tickets/done/category-filter-includes-descendants.md`
+
+## Goal
+
+Assigning a category to a product is quick on a touch screen and steers the
+user to the most specific category (a leaf), at any depth of the category tree.
+The product editor and the fallback import dialog use the same picker.
+
+## Context
+
+### Current behaviour
+
+Two screens assign a category with a plain `JComboBox`:
+
+- `ProductsEditor`: `m_jCategory` on the General tab, with a
+  `ComboBoxValModel` keyed by category ID.
+- `CatalogImportDialog`: `createImportCategoryCombo` builds `editor.category`,
+  a `JComboBox<CategoryInfo>` whose first item is `null`.
+
+Both load `dlSales.getCategoriesList()`. `CategoryPathList` renames each
+category to its full path, such as "Samarretes Dona / Màniga curta". The combo
+shows every category and subcategory in one long list with 24 px rows. Picking
+the parent costs exactly the same as picking the subcategory, so nothing steers
+users towards the subcategory. The tree is stored through
+`CATEGORIES.PARENTID` and can be any depth.
+
+### Designs
+
+The designs are in `tickets/todo/category-level-picker/`. Each one is a static
+`.html` file with a `.png` export. They use the Retail POS tokens. The category
+names are examples.
+
+| File | Shows |
+| --- | --- |
+| `Avui.html` / `.png` | The current combo, for reference |
+| `Editor.html` / `.png` | The picker open in `ProductsEditor`, at the "Samarretes › Dona" level |
+| `Passos.html` / `.png` | Navigating down three levels, plus the closed field when incomplete and when complete |
+| `Cerca.html` / `.png` | Search results showing the full path |
+
+The fallback dialog keeps its current layout. Only its category combo is
+replaced by the same picker.
+
+### Behaviour
+
+Build one reusable component, for example `CategoryPicker` in
+`com.openbravo.pos.inventory`, and use it on both screens.
+
+**Closed field.** A button-like field that shows the full path:
+"Samarretes › Dona › Màniga curta".
+
+- A leaf shows as complete.
+- A category that still has children shows "Samarretes › Tria'n una".
+  Underneath, show the warning line "Falta subcategoria. Tria'n una:". Follow it
+  with one touch-sized button per child. Pressing a child selects it. If that
+  child also has children, the popup opens at the child's level.
+- No category shows the existing `label.nullcategory`.
+
+**Popup.** An undecorated popup or `JDialog` anchored under the field, from top
+to bottom:
+
+1. A search field: "Cerca a totes les categories".
+2. A path bar: a 44 px "up one level" button, then crumbs ("Totes › Samarretes
+   › Dona"). Every crumb except the current level can be clicked.
+3. One `JList` with only the children of the current level, in 52 px rows.
+   Rows that have children show "N ›" and open that level. Pressing a leaf
+   selects it and closes the popup.
+4. Below a level that is not the root and has children, a quiet underlined
+   link: "Posar-lo a «{current}» sense subcategoria". It selects the current
+   level and closes the popup.
+5. At the root only, up to three "Recents" buttons. Keep them in memory for the
+   session; do not persist them.
+6. A footer with keyboard hints.
+
+When a category is already selected, reopening the popup starts at that
+category's parent level, not at the root.
+
+**Keyboard.** ↑ and ↓ move. → or Enter opens a level. Enter selects a leaf.
+← goes up a level, and so does Backspace when the search field is empty. Esc
+clears the search and then closes the popup. Typing anywhere moves focus to the
+search field.
+
+**Search.** Match on the full path, ignoring case and accents ("maniga" finds
+"Màniga"). List leaf results first, with the parent path as secondary text.
+After them, list matching categories that have children. Pressing one of those
+opens its level instead of selecting it. Reuse the paths `CategoryPathList`
+already builds; do not write new SQL.
+
+### Decisions
+
+- Choosing a parent without a subcategory remains possible but is discouraged:
+  it shows the warning, it never blocks saving, and the required-category
+  validation does not change.
+- No schema or migration changes.
+- The component keeps selecting by category ID, as the combos do now.
+- `CatalogImportDialog` must keep applying the chosen category to every marked
+  variant (`categoryChangeListener`). A fallback category that does not exist
+  locally must still leave the field empty (`findImportCategory`).
+- `ProductsEditor` must keep marking the form as dirty, and must keep enabling
+  and disabling the field in the same states as `m_jCategory` today.
+- Use standard Swing layout managers, `pack()` and preferred sizes. Document
+  any fixed geometry. Take every colour from `RetailPOSColors`, keeping the
+  light and dark themes in sync. Touch targets must be at least 44 px.
+
+### Strings (en / es / ca)
+
+Add these to `locales/pos_messages.properties`, `_es` and `_ca`:
+
+| English | Spanish | Catalan |
+| --- | --- | --- |
+| Search all categories | Buscar en todas las categorías | Cerca a totes les categories |
+| All | Todas | Totes |
+| Up one level | Subir de nivel | Nivell amunt |
+| Recent | Recientes | Recents |
+| Put it in "{0}" without a subcategory | Ponerlo en «{0}» sin subcategoría | Posar-lo a «{0}» sense subcategoria |
+| Choose one | Elige una | Tria'n una |
+| Subcategory missing. Choose one: | Falta subcategoría. Elige una: | Falta subcategoria. Tria'n una: |
+
+### Not in scope
+
+- Changing how categories are created or reordered.
+- Persisting recent categories between sessions.
+- Category filters in reports or product search.
+
+## Done when
+
+- The product editor and the fallback import dialog both use the new picker,
+  and the old category combos are gone from both screens.
+- Two-level and three-level trees can both be navigated by touch, and by
+  keyboard alone.
+- Choosing a parent that has children shows the warning and the child
+  buttons, and saving still works.
+- Search finds a category by any part of its path, with or without accents.
+- Fallback import still applies the chosen category to every marked variant,
+  and still requires a category.
+- Tests cover:
+  - building the tree from `PARENTID`, including orphans and cycles;
+  - accent-insensitive search ordering;
+  - the level the popup reopens at;
+  - leaf detection.
+- Both screens have been checked by hand in English, Spanish and Catalan:
+  focus, keyboard, resizing, and labels not truncated. The ticket records
+  exactly what was checked.
+
+## Implementation and verification (2026-12-06)
+
+Implemented on branch `category-level-picker`, based on `origin/main` at
+`558b77ff`, in a separate worktree.
+Returned to `todo/` at handoff because the final hands-on acceptance check is
+still outstanding; this is not a completed ticket.
+
+- `CategoryPicker` replaces the category combos in `ProductsEditor` and
+  `CatalogImportDialog`. It retains ID-based selection, dirty notifications,
+  record-state enabling, required-category validation and marked-variant updates.
+- `CategoryPickerModel` uses the existing path-labelled categories and `PARENTID`.
+  Orphans and nodes whose parent chain encounters a cycle are promoted to roots,
+  making malformed data reachable without changing stored data or adding SQL.
+- Search is case/accent insensitive and orders leaves before parents. Popup
+  navigation, parent escape link, warning/child buttons and three session-only
+  recent selections are implemented. English, Spanish and Catalan strings added.
+- Intentional logical geometry: minimum 44px button width, 48px button/search
+  height, 52px list rows and a five-row scrolling viewport. Popup width is
+  content-derived and bounded by the display. The SVG field chevron uses
+  `PosIcons`; explicit colours come from `RetailPOSColors`.
+
+Passed:
+
+```sh
+./gradlew spotlessApply
+./gradlew fastTest check verifyTestLaneCoverage
+JAVA_TOOL_OPTIONS="-Dpos.test.screenshots=true -Dpos.test.robot=true" ./gradlew integrationTest --tests com.openbravo.pos.inventory.CategoryPickerTest --tests com.openbravo.pos.inventory.CategoryPickerDialogTest --tests com.openbravo.pos.inventory.CatalogVariantModelTest
+git diff --check
+```
+
+The focused run passes all 18 tests without skips. The fast lane reports 193
+tests, zero failures and one skipped opt-in Robot test; that Robot test was then
+run successfully in the focused desktop run above. Nine new tests cover tree
+construction (orphans/cycles), search order, reopening level, leaves, parent
+selection/dirty state/enabling, popup actions, physical keyboard input and the
+real modal import flow. The import-flow test runs English/Spanish/Catalan with
+light/dark themes, rejects an initially missing local category, accepts a parent,
+updates both marked variants and leaves the unmarked variant unchanged.
+
+Automated desktop/screenshot checks, not a hands-on cashier acceptance test:
+
+- Robot opens the picker with Enter, descends three levels with Right/Enter,
+  moves/selects a leaf, redirects typing from the list to search, deletes search
+  text, goes up with empty-search Backspace, clears search with the first Escape
+  and closes with the second Escape.
+- Rendered `ProductsEditor` General at 1024x768 with a selected parent/warning
+  and at 1280x800 with a three-level leaf; rendered its reopened popup at the
+  leaf's parent level. Generated all six language/theme combinations.
+- Rendered the actual fallback variant import dialog at its packed size with
+  a selected parent and child button, plus its popup, in all six combinations.
+  An assertion checks that the laid-out child button is at least 44px high.
+- Visually inspected generated product-editor captures in Catalan/light,
+  Spanish/dark and English/light; fallback captures in Catalan/light,
+  Spanish/light and English/dark; and reopened popups in Catalan/light and dark.
+  Category paths, translated warning/action labels and child controls are visible
+  in those captures. Fixed a BoxLayout maximum-size issue that had reduced child
+  buttons below the touch target, and replaced an unsupported font glyph with
+  the shared SVG chevron.
+- Generated images are under `build/category-picker-screenshots/` (not tracked).
+
+### Remaining acceptance
+
+Check both concrete screens interactively in English, Spanish and Catalan:
+touch/mouse navigation of two- and three-level trees, tab/focus behaviour,
+keyboard-only use inside each host screen, interactive resizing and supported
+display scales. Review the visual result before moving this ticket to `done/`.
+Full local `ciCheck` has not been run. On 2026-12-06 the user requested publishing
+a pull request, waiting for green CI and CodeRabbit review, then integrating into
+`main` with rebase. That publication does not mark the remaining hands-on
+acceptance checks as completed.

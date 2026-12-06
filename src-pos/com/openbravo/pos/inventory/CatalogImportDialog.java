@@ -778,7 +778,7 @@ public final class CatalogImportDialog {
 	}
 
 	private ProductInfoExt buildEditedProduct(ProductInfoExt availableProduct, ProductInfoExt catalogProduct,
-			JTextField reference, JTextField name, JComboBox<CategoryInfo> category, ProductPriceFields prices,
+			JTextField reference, JTextField name, CategoryPicker category, ProductPriceFields prices,
 			JTextField stock) {
 		Double buy = ProductPriceMath.parsePositiveCurrency(prices.buy.getText(), true);
 		Double sell = prices.pricesell;
@@ -862,13 +862,10 @@ public final class CatalogImportDialog {
 				});
 	}
 
-	private JComboBox<CategoryInfo> createImportCategoryCombo(ProductInfoExt catalogProduct) throws BasicException {
-		JComboBox<CategoryInfo> category = new JComboBox<CategoryInfo>();
-		category.addItem(null);
+	private CategoryPicker createImportCategoryPicker(ProductInfoExt catalogProduct) throws BasicException {
+		CategoryPicker category = new CategoryPicker();
 		List<CategoryInfo> availableCategories = getImportCategories();
-		for (CategoryInfo availableCategory : availableCategories) {
-			category.addItem(availableCategory);
-		}
+		category.setCategories(availableCategories);
 		CategoryInfo selectedCategory = findImportCategory(availableCategories, catalogProduct);
 		category.setSelectedItem(selectedCategory);
 		return category;
@@ -930,7 +927,7 @@ public final class CatalogImportDialog {
 	private final class VariantImportEditor {
 		private final JTextField name = new JTextField(24);
 		private final JTextField reference = new JTextField(16);
-		private final JComboBox<CategoryInfo> category;
+		private final CategoryPicker category;
 		private final ProductPriceFields prices;
 		private final JTextField stock = ProductFormLayout.numberField(true);
 		private JPanel panel;
@@ -951,7 +948,7 @@ public final class CatalogImportDialog {
 		private boolean stockInvalid;
 
 		private VariantImportEditor(VariantImportState initial) throws BasicException {
-			category = createImportCategoryCombo(initial.product);
+			category = createImportCategoryPicker(initial.product);
 			prices = createImportPrices(initial.product);
 			DocumentListener changed = new DocumentListener() {
 				@Override
@@ -1042,14 +1039,7 @@ public final class CatalogImportDialog {
 		}
 
 		private void selectCategory(String categoryId) {
-			for (int i = 0; i < category.getItemCount(); i++) {
-				CategoryInfo candidate = category.getItemAt(i);
-				if (candidate != null && candidate.getID().equals(categoryId)) {
-					category.setSelectedIndex(i);
-					return;
-				}
-			}
-			category.setSelectedItem(null);
+			category.setSelectedKey(categoryId);
 		}
 
 		private void selectTax(String taxId) {
@@ -1138,7 +1128,6 @@ public final class CatalogImportDialog {
 			header.add(editIdentity, BorderLayout.SOUTH);
 
 			JPanel fields = new JPanel(new GridBagLayout());
-			category.setPreferredSize(new Dimension(350, 48));
 			prices.sellTax.setPreferredSize(new Dimension(150, 48));
 			prices.sellTax.setFont(prices.sellTax.getFont().deriveFont(Font.BOLD, 26f));
 			prices.sellTax.putClientProperty("JTextField.placeholderText", ProductPriceMath.formatCurrency(0.0));
