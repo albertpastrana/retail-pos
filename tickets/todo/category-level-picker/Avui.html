@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<title>Combo de categoria actual</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+.o{height:24px;padding:0 10px;display:flex;align-items:center;font-size:14px;color:#241c14;white-space:nowrap}
+</style>
+</head>
+<body>
+<div style="width:760px;height:800px;box-sizing:border-box;background:#f5f1ea;font-family:Manrope,'Segoe UI',system-ui,sans-serif;color:#241c14;padding:32px;display:flex;flex-direction:column;gap:8px">
+  <span style="font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#6b6154">Avui · JComboBox amb rutes (CategoryPathList)</span>
+  <div style="display:grid;grid-template-columns:170px minmax(0, 1fr);column-gap:12px;align-items:start;margin-top:8px">
+    <span style="font-size:15px;height:40px;display:flex;align-items:center">Categoria</span>
+    <div style="width:420px;display:flex;flex-direction:column">
+      <div style="height:40px;box-sizing:border-box;border:1px solid #96896f;border-radius:6px;background:#fffdf9;padding:0 10px;display:flex;align-items:center;font-size:15px">
+        <span style="flex-grow:1">(Sense categoria)</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+      <div style="border:1px solid #96896f;background:#fffdf9;display:flex;flex-direction:column;padding:2px 0;position:relative">
+        <span class="o" style="background:#ece5d6">(Sense categoria)</span>
+        <span class="o">Complements</span>
+        <span class="o">Complements / Barrets</span>
+        <span class="o">Complements / Bosses</span>
+        <span class="o">Complements / Bufandes</span>
+        <span class="o">Nadó</span>
+        <span class="o">Nadó / 0-6 mesos</span>
+        <span class="o">Nadó / 6-12 mesos</span>
+        <span class="o">Nadó / 12-24 mesos</span>
+        <span class="o">Nadó / Pijames</span>
+        <span class="o">Pantalons</span>
+        <span class="o">Pantalons / Curts</span>
+        <span class="o">Pantalons / Texans</span>
+        <span class="o">Pantalons / Xandalls</span>
+        <span class="o">Regals</span>
+        <span class="o">Roba interior</span>
+        <span class="o">Roba interior / Calces</span>
+        <span class="o">Roba interior / Calçotets</span>
+        <span class="o">Roba interior / Mitjons</span>
+        <span class="o">Roba interior / Sostens</span>
+        <span class="o">Samarretes Dona</span>
+        <span class="o">Samarretes Dona / Màniga curta</span>
+        <span class="o" style="color:#6b6154">…</span>
+        <div style="position:absolute;right:2px;top:4px;width:8px;height:120px;border-radius:999px;background:#96896f"></div>
+      </div>
+    </div>
+  </div>
+  <ul style="margin:12px 0 0;padding-left:20px;font-size:15px;line-height:22px;color:#241c14;display:flex;flex-direction:column;gap:4px">
+    <li>Una sola llista llarga: pares i fills barrejats, cal fer scroll.</li>
+    <li>Triar «Samarretes Dona» o «Samarretes Dona / Màniga curta» costa el mateix: res no empeny cap a la subcategoria.</li>
+    <li>Files de 24 px: petites per a pantalla tàctil.</li>
+  </ul>
+</div>
+</body>
+</html>

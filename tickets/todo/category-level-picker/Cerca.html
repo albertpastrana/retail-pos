@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<title>Cerca amb ruta completa</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+.col-h{font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#6b6154;padding:0 12px}
+.row{min-height:56px;box-sizing:border-box;border-radius:10px;padding:6px 12px;display:flex;align-items:center;gap:12px;font-family:inherit;font-size:17px;font-weight:500;color:#241c14;border:2px solid transparent;background:transparent;width:100%;text-align:left;cursor:pointer}
+.row .t{flex-grow:1;display:flex;flex-direction:column}
+.row .p{font-size:13px;line-height:18px;color:#6b6154}
+.row .c{font-family:"IBM Plex Mono",monospace;font-size:13px;color:#6b6154}
+.row mark{background:transparent;color:#241c14;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+kbd{font-family:"IBM Plex Mono",monospace;font-size:12px;border:1px solid #96896f;border-radius:4px;padding:1px 5px;background:#fffdf9;color:#241c14}
+</style>
+</head>
+<body>
+<div style="width:760px;height:600px;box-sizing:border-box;background:#f5f1ea;font-family:Manrope,'Segoe UI',system-ui,sans-serif;color:#241c14;padding:20px">
+  <div role="dialog" aria-label="Triar categoria" style="height:100%;box-sizing:border-box;background:#fffdf9;border:1px solid #96896f;border-radius:16px;box-shadow:0 12px 32px rgba(36,28,20,0.18);display:flex;flex-direction:column;overflow:hidden">
+    <div style="padding:16px;border-bottom:1px solid #ece5d6">
+      <label style="height:48px;box-sizing:border-box;border:2px solid #6b5f47;border-radius:6px;background:#fffdf9;padding:0 12px;display:flex;align-items:center;gap:8px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <span style="font-size:17px;font-weight:500;flex-grow:1">dona<span style="display:inline-block;width:2px;height:20px;background:#241c14;vertical-align:-4px;margin-left:1px"></span></span>
+        <span style="font-size:13px;color:#6b6154">7 resultats</span>
+      </label>
+    </div>
+    <div style="padding:12px;display:flex;flex-direction:column;gap:2px;flex-grow:1">
+      <span class="col-h" style="padding-bottom:6px">Categories finals</span>
+      <button class="row" style="border-color:#6b5f47;background:#ece5d6"><span class="t"><span>Màniga curta</span><span class="p">Samarretes › <mark>Dona</mark></span></span><span style="font-size:13px;color:#6b6154">Intro</span></button>
+      <button class="row"><span class="t"><span>Màniga llarga</span><span class="p">Samarretes › <mark>Dona</mark></span></span></button>
+      <button class="row"><span class="t"><span>Calces</span><span class="p">Roba interior › <mark>Dona</mark></span></span></button>
+      <span style="padding:2px 12px;font-size:13px;color:#6b6154">i 2 més…</span>
+      <span class="col-h" style="padding:14px 12px 6px">Grups (obren el nivell)</span>
+      <button class="row"><span class="t"><span><mark>Dona</mark></span><span class="p">Samarretes</span></span><span class="c">3 ›</span></button>
+      <button class="row"><span class="t"><span><mark>Dona</mark></span><span class="p">Roba interior</span></span><span class="c">2 ›</span></button>
+    </div>
+    <div style="padding:10px 16px;border-top:1px solid #ece5d6;display:flex;gap:16px;font-size:13px;color:#6b6154;align-items:center">
+      <span>Es cerca a tota la ruta, sense accents.</span>
+      <span style="flex-grow:1"></span>
+      <span><kbd>Intro</kbd> triar</span>
+      <span><kbd>Esc</kbd> esborrar</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
