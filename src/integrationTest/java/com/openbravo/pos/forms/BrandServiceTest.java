@@ -99,6 +99,60 @@ public class BrandServiceTest {
 				System.getProperty("pos.postgres.password"));
 	}
 
+	@Test
+	void bulkRepricingReadsRuleMembershipInsideSerializableTransaction() throws Exception {
+		String url = "jdbc:derby:memory:brandScope" + UUID.randomUUID() + ";create=true";
+		migrate(url);
+		Session observer = new Session(url, null, null);
+		Session guarded = new Session(url, null, null) {
+			@Override
+			public Connection getConnection() throws SQLException {
+				Connection actual = super.getConnection();
+				return (Connection) java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(),
+						new Class[]{Connection.class}, (proxy, method, args) -> {
+							if (method.getName().equals("prepareStatement") && args[0].toString()
+									.startsWith("SELECT ID, BRAND, MARKUP_PERCENT, ROUNDING FROM PRICE_RULES")) {
+								assertFalse(actual.getAutoCommit(),
+										"Rule membership must be read inside the update transaction");
+								assertEquals(Connection.TRANSACTION_SERIALIZABLE, actual.getTransactionIsolation());
+							}
+							try {
+								return method.invoke(actual, args);
+							} catch (java.lang.reflect.InvocationTargetException error) {
+								throw error.getCause();
+							}
+						});
+			}
+		};
+		try {
+			seed(observer.getConnection(), "scope-explicit", "Explicit", 25);
+			product(observer.getConnection(), "scope-default", null);
+			PriceRuleService rules = new PriceRuleService(observer);
+			PriceRule old = rules.findForBrand(null);
+			double price = PriceRuleService.calculateGross(5, 0, old, rules.getTaxRegime());
+			try (PreparedStatement update = observer.getConnection()
+					.prepareStatement("UPDATE PRODUCTS SET PRICESELL = ? WHERE ID = ?")) {
+				for (String id : new String[]{"scope-explicit", "scope-default"}) {
+					update.setDouble(1, price);
+					update.setString(2, id);
+					update.executeUpdate();
+				}
+			}
+			PriceRule replacement = new PriceRule(old.getId(), null, 65, PriceRule.ROUND_NONE);
+			assertEquals(1, rules.countProductsUsingOldRule(null, old));
+			assertEquals(1, new PriceRuleService(guarded).repriceProductsUsingOldRule(null, old, replacement));
+			assertEquals(price,
+					((Number) value(observer.getConnection(), "PRODUCTS", "ID", "scope-explicit", "PRICESELL"))
+							.doubleValue());
+			assertEquals(PriceRuleService.calculateGross(5, 0, replacement, rules.getTaxRegime()),
+					((Number) value(observer.getConnection(), "PRODUCTS", "ID", "scope-default", "PRICESELL"))
+							.doubleValue());
+		} finally {
+			guarded.close();
+			observer.close();
+		}
+	}
+
 	public static void migrate(String url) throws Exception {
 		DatabaseMigrator.migrate(url, null, null);
 	}
@@ -249,7 +303,10 @@ public class BrandServiceTest {
 			assertTrue(actor.get().hasPermission(BrandService.PERMISSION));
 			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, " "));
 			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, "\u2003"));
+			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, "\u00A0"));
+			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, "\u2007\u202F"));
 			assertInvalidFamilyLengths(connection, service, prefix);
+			assertLegacyUnicodeRuleIdentity(connection, cachedRules, prefix);
 		} finally {
 			for (String table : new String[]{"PRODUCTS", "PRICE_RULES", "CATALOG_FALLBACK_PRODUCTS",
 					"CATALOG_FALLBACK_PRICES"}) {
@@ -262,6 +319,31 @@ public class BrandServiceTest {
 			}
 			session.close();
 		}
+	}
+
+	private static void assertLegacyUnicodeRuleIdentity(Connection connection, PriceRuleService rules, String prefix)
+			throws SQLException {
+		String brand = "\u2003" + prefix + "-Legacy\u2003";
+		String id = prefix + "-legacy";
+		seed(connection, id, brand, 25);
+		PriceRule oldRule = rules.findForBrand(brand);
+		assertEquals(id, oldRule.getId(), "Imported Unicode padding remains part of the stored rule identity");
+		assertNull(rules.findForBrand(brand.strip()).getBrand());
+		double price = PriceRuleService.calculateGross(5, 0, oldRule, rules.getTaxRegime());
+		try (PreparedStatement update = connection.prepareStatement("UPDATE PRODUCTS SET PRICESELL = ? WHERE ID = ?")) {
+			update.setDouble(1, price);
+			update.setString(2, id);
+			update.executeUpdate();
+		}
+		assertEquals(1, rules.countProductsUsingOldRule(brand, oldRule));
+		int isolation = connection.getTransactionIsolation();
+		assertEquals(1,
+				rules.repriceProductsUsingOldRule(brand, oldRule, new PriceRule(id, brand, 35, PriceRule.ROUND_NONE)));
+		assertEquals(isolation, connection.getTransactionIsolation());
+		assertEquals(
+				PriceRuleService.calculateGross(5, 0, new PriceRule(id, brand, 35, PriceRule.ROUND_NONE),
+						rules.getTaxRegime()),
+				((Number) value(connection, "PRODUCTS", "ID", id, "PRICESELL")).doubleValue());
 	}
 
 	private static void assertInvalidFamilyLengths(Connection connection, BrandService service, String prefix)

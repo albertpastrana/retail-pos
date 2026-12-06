@@ -55,6 +55,24 @@ CodeRabbit follow-up decisions:
 - Apply the same exact-spelling policy to bulk price-rule counts and updates.
 - Add brand-renaming search terms to the home workflow entry.
 
+Second review decisions:
+
+- Preserve the existing ASCII `trim()` policy for stored pricing identities,
+  matching catalogue imports and rule creation. Unicode padding in legacy brand
+  names remains part of their exact spelling; do not strip it only at read time.
+  Newly edited/renamed input can still remove boundary Unicode whitespace.
+- Bulk repricing reads explicit-rule membership after beginning a serializable
+  transaction, preventing a concurrent rename from mixing old rules/new products.
+- Reject NBSP-only and other Unicode-space-only rename targets as blank names.
+
+Second-review fixes pass full local `./gradlew ciCheck` on fresh Compose
+databases (304 registered methods). The database tests now preserve legacy
+Unicode-padded rule identities through lookup/count/reprice. A dedicated test
+guards the JDBC rule-membership read to require an active serializable update
+transaction and verifies that explicit-rule products remain excluded while
+default-rule products are updated. NBSP/figure-space/narrow-NBSP-only targets
+are rejected before confirmation.
+
 All seven initial CodeRabbit findings have corresponding fixes. Full local
 `./gradlew ciCheck` passes on fresh Compose databases after these fixes (303
 registered test methods). Added checks cover another connection saving a rule,
