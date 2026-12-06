@@ -1541,10 +1541,18 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 
 	public final CashSession savePaymentMovement(Object[] movement, String terminal) throws BasicException {
+		return savePaymentMovement(movement, terminal, null);
+	}
+
+	/**
+	 * Reversals must still belong to the session displayed when they were selected.
+	 */
+	public final CashSession savePaymentMovement(Object[] movement, String terminal, String expectedCash)
+			throws BasicException {
 		return new Transaction<CashSession>(s) {
 			@Override
 			protected CashSession transact() throws BasicException {
-				CashSession cash = CashSession.require(s, terminal, (Date) movement[2]);
+				CashSession cash = CashSession.require(s, terminal, (Date) movement[2], expectedCash);
 				Object[] values = movement.clone();
 				values[1] = cash.getId();
 				getPaymentMovementInsert().exec(values);

@@ -325,6 +325,7 @@ val derbyTestPatterns = listOf(
 
 val externalDatabaseTestPatterns = listOf(
 	"com.openbravo.pos.forms.OnDemandCashIT.mysql",
+	"com.openbravo.pos.forms.OnDemandCashIT.mysqlAffectedRows",
 	"com.openbravo.pos.forms.OnDemandCashIT.postgres",
 	"com.openbravo.pos.forms.AdHocSqlMigrationImporterIT.importsSignedMigrationOnConfiguredDatabaseServers",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.migratesEmptyMysql",
@@ -360,8 +361,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 286 || uncovered.isNotEmpty()) {
-			error("Expected 286 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 287 || uncovered.isNotEmpty()) {
+			error("Expected 287 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

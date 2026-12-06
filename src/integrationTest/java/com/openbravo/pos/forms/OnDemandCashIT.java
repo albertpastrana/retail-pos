@@ -119,6 +119,13 @@ class OnDemandCashIT {
 	}
 
 	@Test
+	void mysqlAffectedRows() throws Exception {
+		String url = System.getProperty("pos.mysql.url", "jdbc:mysql://127.0.0.1:13306/pos");
+		verify(url + (url.contains("?") ? "&" : "?") + "useAffectedRows=true",
+				System.getProperty("pos.mysql.user", "root"), System.getProperty("pos.mysql.password", "pos"));
+	}
+
+	@Test
 	void postgres() throws Exception {
 		verify(System.getProperty("pos.postgres.url", "jdbc:postgresql://127.0.0.1:15432/pos"),
 				System.getProperty("pos.postgres.user", "pos"), System.getProperty("pos.postgres.password", "pos"));
@@ -228,9 +235,47 @@ class OnDemandCashIT {
 			assertThrows(BasicException.class, () -> CashSession.close(session, terminal, "stale-id", new Date()));
 			assertEquals(next.getId(), CashSession.find(session, terminal).getId());
 			concurrentOpening(session, url, user, password);
+			staleOperations(session, sales);
 		} finally {
 			session.close();
 		}
+	}
+
+	private void staleOperations(Session session, DataLogicSales sales) throws Exception {
+		String terminal = register(session);
+		CashSession first = sales.savePaymentMovement(movement("cashin"), terminal);
+		CashSession.close(session, terminal, first.getId(), new Date());
+		Object[] reversal = movement("cashout");
+		assertThrows(CashSession.ChangedException.class,
+				() -> sales.savePaymentMovement(reversal, terminal, first.getId()));
+		assertNull(receiptCash(session, (String) reversal[0]));
+		assertNull(CashSession.find(session, terminal));
+		assertEquals(1, sessions(session, terminal));
+
+		// A captured operation cannot move across a close with its old timestamp,
+		// whether there is no session yet or another operation already opened one.
+		Object[] staleMovement = movement("cashin");
+		staleMovement[2] = new Date(0L);
+		TicketInfo staleSale = ticket(TicketInfo.RECEIPT_NORMAL);
+		staleSale.setDate(new Date(0L));
+		assertThrows(CashSession.ChangedException.class, () -> sales.savePaymentMovement(staleMovement, terminal));
+		assertThrows(CashSession.ChangedException.class, () -> sales.saveTicket(staleSale, "0", terminal));
+		assertNull(CashSession.find(session, terminal));
+		assertEquals(1, sessions(session, terminal));
+
+		CashSession second = sales.savePaymentMovement(movement("cashin"), terminal);
+		assertThrows(CashSession.ChangedException.class,
+				() -> sales.savePaymentMovement(reversal, terminal, first.getId()));
+		assertThrows(CashSession.ChangedException.class, () -> sales.savePaymentMovement(staleMovement, terminal));
+		assertThrows(CashSession.ChangedException.class, () -> sales.saveTicket(staleSale, "0", terminal));
+		assertEquals(10.0, sales.getCashTotal(second.getId()));
+		assertEquals(2, sessions(session, terminal));
+		assertEquals(second.getId(), sales.savePaymentMovement(reversal, terminal, second.getId()).getId());
+		assertEquals(0.0, sales.getCashTotal(second.getId()));
+		assertEquals(10.0, sales.getCashTotal(first.getId()));
+		BasicException missing = assertThrows(BasicException.class,
+				() -> sales.savePaymentMovement(movement("cashin"), UUID.randomUUID().toString()));
+		assertEquals("Terminal is not registered", missing.getMessage());
 	}
 
 	private void concurrentOpening(Session observer, String url, String user, String password) throws Exception {
