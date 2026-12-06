@@ -2,7 +2,7 @@
 
 Captured: 2026-12-06
 
-Related: `tickets/todo/edit-product-brand.md`
+Related: `tickets/done/edit-product-brand.md`
 
 ## Goal
 
@@ -123,3 +123,33 @@ inspect resulting products in sales search, replenishment and reports. The
 automated control/dialog checks and screenshot inspection do not claim a manual
 full-application walkthrough. PR publication and CI/CodeRabbit review were
 requested after implementation; review outcomes will be recorded here.
+
+## Shipped
+
+Interactive acceptance was completed in the full application against a disposable
+Derby database, as Manager, in Catalan. The navigation, search, row selection,
+name input, rule-choice combo and confirmations were driven with OS-level mouse
+and keyboard events, with database reads used to verify persistence afterward.
+
+- Opened Brands from the application's home/catalogue navigation. Searching for
+  `Masana` showed two products. Preview reported two products, one fallback
+  product and one fallback price. Enter on the default Cancel left every row
+  unchanged. Confirming renamed them to `Massana`; both product variants and
+  the fallback variant now share `Massana|A100`, and prices remain 17.00.
+- Tried `Origen prova` → `Desti prova`, each with its own rule. Cancel preserved
+  the two brands and the 35%/NONE and 55%/95 rules. A second attempt selected
+  the source rule with the keyboard, displayed the irreversible-merge warning,
+  and confirmed. Both products now use `Desti prova`; the surviving rule is
+  the explicitly selected 35%/NONE source rule. Both sale prices remain 17.00.
+- Fixed Rename button sizing to derive its width from the current font/caption
+  instead of retaining a constructor-time width. Inspected full-application
+  screenshots at 1280×800 and 1024×768; translated actions fit.
+- Existing database checks cover Derby/MySQL/PostgreSQL, both rule choices,
+  rollback, exact spellings, permissions and rule changes from another till.
+  English/Spanish/Catalan light/dark Swing checks pass, including the new
+  application-font-scaling caption assertion.
+- All 12 previous CodeRabbit review threads were resolved. The final review's
+  optional combined-failure test-matrix suggestion is not a functional blocker.
+  PR #184 carries CI verification for this final visual acceptance adjustment.
+
+Only synthetic local test data was changed; no store database was used.
