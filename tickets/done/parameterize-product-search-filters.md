@@ -68,3 +68,12 @@ worktree based on origin/main.
   distinguish stored backslashes from unescaped text, including a trailing
   backslash and literal exclamation marks, on all three engines.
 - Deployment remains pending.
+
+## Pull request review
+
+- CodeRabbit completed its review of the query change and confirmed the
+  backslash fix at `92d1c71`; its only actionable review thread is resolved.
+- All CI jobs passed at `92d1c71` after retrying a Maven Central HTTP 429
+  dependency-download failure.
+- Incorporated the subsequent brand-workflow changes from main; the test-lane
+  count now combines main's 304 tests with the three product-search engine tests.
