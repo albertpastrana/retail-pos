@@ -42,6 +42,9 @@ public class PaymentsModel {
 	private Integer m_iPayments;
 	private Double m_dPaymentsTotal;
 	private java.util.List<PaymentsLine> m_lpayments;
+	private int receiptCount;
+	private double salesPaymentsTotal;
+	private java.util.List<PaymentsLine> salesPaymentLines;
 
 	private final static String[] PAYMENTHEADERS = {"Label.Payment", "label.totalcash"};
 
@@ -62,6 +65,7 @@ public class PaymentsModel {
 		p.m_iPayments = new Integer(0);
 		p.m_dPaymentsTotal = new Double(0.0);
 		p.m_lpayments = new ArrayList<PaymentsLine>();
+		p.salesPaymentLines = new ArrayList<PaymentsLine>();
 
 		p.m_iSales = null;
 		p.m_dSalesBase = null;
@@ -95,11 +99,14 @@ public class PaymentsModel {
 		// Keep manual movements in the count so a float-only session can close,
 		// but exclude them from takings. Internal voucher movements remain excluded.
 		Object[] valtickets = (Object[]) new StaticSentence(app.getSession(),
-				"SELECT COUNT(*), SUM(CASE WHEN PAYMENTS.PAYMENT IN ('cashin', 'cashout') THEN 0 ELSE PAYMENTS.TOTAL END) "
-						+ "FROM PAYMENTS, RECEIPTS " + "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
-						+ "AND PAYMENTS.PAYMENT NOT IN ('paperin', 'paperout')",
-				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.INT, Datas.DOUBLE}))
-				.find(money);
+				"SELECT COUNT(P.PAYMENT), SUM(CASE WHEN P.PAYMENT IN ('cashin', 'cashout') THEN 0 ELSE P.TOTAL END), "
+						+ "COUNT(DISTINCT CASE WHEN T.TICKETTYPE IN (0, 1) THEN T.ID ELSE NULL END), "
+						+ "SUM(CASE WHEN T.TICKETTYPE IN (0, 1) AND P.PAYMENT NOT IN ('cashin', 'cashout') THEN P.TOTAL ELSE 0 END) "
+						+ "FROM RECEIPTS R LEFT JOIN TICKETS T ON T.ID = R.ID "
+						+ "LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT NOT IN ('paperin', 'paperout') "
+						+ "WHERE R.MONEY = ?",
+				SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.DOUBLE, Datas.INT, Datas.DOUBLE})).find(money);
 
 		if (valtickets == null) {
 			p.m_iPayments = new Integer(0);
@@ -107,6 +114,8 @@ public class PaymentsModel {
 		} else {
 			p.m_iPayments = (Integer) valtickets[0];
 			p.m_dPaymentsTotal = valtickets[1] == null ? new Double(0.0) : (Double) valtickets[1];
+			p.receiptCount = (Integer) valtickets[2];
+			p.salesPaymentsTotal = valtickets[3] == null ? 0.0 : (Double) valtickets[3];
 		}
 
 		List l = new StaticSentence(app.getSession(),
@@ -125,6 +134,13 @@ public class PaymentsModel {
 		} else {
 			p.m_lpayments = l;
 		}
+		p.salesPaymentLines = new StaticSentence(app.getSession(),
+				"SELECT P.PAYMENT, SUM(P.TOTAL), P.PAYMENTLABEL FROM PAYMENTS P "
+						+ "JOIN RECEIPTS R ON R.ID = P.RECEIPT JOIN TICKETS T ON T.ID = R.ID "
+						+ "WHERE R.MONEY = ? AND T.TICKETTYPE IN (0, 1) "
+						+ "AND P.PAYMENT NOT IN ('paperin', 'paperout', 'cashin', 'cashout') "
+						+ "GROUP BY P.PAYMENT, P.PAYMENTLABEL",
+				SerializerWriteString.INSTANCE, new SerializerReadClass(PaymentsModel.PaymentsLine.class)).list(money);
 
 		// Sales
 		Object[] recsales = (Object[]) new StaticSentence(app.getSession(),
@@ -164,15 +180,16 @@ public class PaymentsModel {
 
 		// Billing is money in (cash/card), not ticket lines paid with a voucher.
 		Object[] recbilling = (Object[]) new StaticSentence(app.getSession(),
-				"SELECT SUM(PAYMENTS.TOTAL) FROM PAYMENTS, RECEIPTS "
-						+ "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
+				"SELECT SUM(PAYMENTS.TOTAL) FROM PAYMENTS, RECEIPTS, TICKETS "
+						+ "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND TICKETS.ID = RECEIPTS.ID "
+						+ "AND TICKETS.TICKETTYPE IN (0, 1) AND RECEIPTS.MONEY = ? "
 						+ "AND PAYMENTS.PAYMENT IN ('cash', 'magcard', 'cheque', 'externalvoucher', 'cashrefund', 'magcardrefund', 'chequerefund')",
 				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.DOUBLE})).find(money);
 		double moneyIn = (recbilling == null || recbilling[0] == null) ? 0.0 : ((Double) recbilling[0]).doubleValue();
 		double origBase = p.m_dSalesBase == null ? 0.0 : p.m_dSalesBase.doubleValue();
 		double origTax = p.m_dSalesTaxes == null ? 0.0 : p.m_dSalesTaxes.doubleValue();
 		double origGross = origBase + origTax;
-		if (origGross <= 0.0) {
+		if (origGross == 0.0) {
 			p.m_dSalesBase = new Double(moneyIn);
 			p.m_dSalesTaxes = new Double(0.0);
 		} else {
@@ -193,6 +210,19 @@ public class PaymentsModel {
 
 	public double getTotal() {
 		return m_dPaymentsTotal.doubleValue();
+	}
+
+	/** Sales receipt count and total captured by the same aggregate query. */
+	public int getReceiptCount() {
+		return receiptCount;
+	}
+
+	public double getSalesPaymentsTotal() {
+		return salesPaymentsTotal;
+	}
+
+	public java.util.List<PaymentsLine> getSalesPaymentLines() {
+		return salesPaymentLines;
 	}
 
 	public String getHost() {

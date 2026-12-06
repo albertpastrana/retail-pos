@@ -136,6 +136,10 @@ public final class JPanelCashClosing extends JPanel implements JPanelView, BeanF
 	@Override
 	public void activate() throws BasicException {
 		showEmpty.setSelected(false);
+		if (activePreset < 4) {
+			applyRelativePreset(activePreset);
+			showRange();
+		}
 		loadRows();
 	}
 	@Override
@@ -155,21 +159,25 @@ public final class JPanelCashClosing extends JPanel implements JPanelView, BeanF
 			start = selection[0];
 			end = selection[1];
 		} else {
-			start = LocalDate.now();
-			end = start;
-			if (pick == 1) {
-				start = start.minusDays(1);
-				end = start;
-			}
-			if (pick == 2)
-				start = start.minusDays(start.getDayOfWeek().getValue() - 1);
-			if (pick == 3)
-				start = start.withDayOfMonth(1);
+			applyRelativePreset(pick);
 		}
 		activePreset = pick;
 		presets[pick].setSelected(true);
 		showRange();
 		loadRows();
+	}
+
+	private void applyRelativePreset(int pick) {
+		start = LocalDate.now();
+		end = start;
+		if (pick == 1) {
+			start = start.minusDays(1);
+			end = start;
+		}
+		if (pick == 2)
+			start = start.minusDays(start.getDayOfWeek().getValue() - 1);
+		if (pick == 3)
+			start = start.withDayOfMonth(1);
 	}
 
 	private int activePreset;
@@ -353,19 +361,19 @@ public final class JPanelCashClosing extends JPanel implements JPanelView, BeanF
 		content.add(support);
 		content.add(Box.createVerticalStrut(16));
 		Cards metrics = new Cards(4, 180);
-		double net = payments.getTotal();
-		double refunds = payments.getPaymentLines().stream().filter(p -> !nonSales(p.getType()) && p.getValue() < 0)
+		double net = payments.getSalesPaymentsTotal();
+		int receiptCount = payments.getReceiptCount();
+		double refunds = payments.getSalesPaymentLines().stream().filter(p -> p.getValue() < 0)
 				.mapToDouble(PaymentsModel.PaymentsLine::getValue).sum();
 		metrics.add(metric(text("net"), money(net), "", false));
-		metrics.add(metric(text("receipts"), Integer.toString(row.getReceiptCount()), "", false));
-		metrics.add(metric(text("average"), money(row.getReceiptCount() == 0 ? 0 : net / row.getReceiptCount()), "",
-				false));
+		metrics.add(metric(text("receipts"), Integer.toString(receiptCount), "", false));
+		metrics.add(metric(text("average"), money(receiptCount == 0 ? 0 : net / receiptCount), "", false));
 		metrics.add(metric(text("refunds"), money(refunds), "", refunds != 0));
 		content.add(metrics);
 		content.add(Box.createVerticalStrut(16));
 		JPanel paymentSection = section("payments");
 		double collected = 0;
-		for (PaymentsModel.PaymentsLine payment : payments.getPaymentLines()) {
+		for (PaymentsModel.PaymentsLine payment : payments.getSalesPaymentLines()) {
 			if (!nonSales(payment.getType()) && payment.getValue() > 0) {
 				collected += payment.getValue();
 				paymentSection.add(line(payment.printType(),
@@ -373,7 +381,7 @@ public final class JPanelCashClosing extends JPanel implements JPanelView, BeanF
 			}
 		}
 		paymentSection.add(line(text("collected"), money(collected), false));
-		for (PaymentsModel.PaymentsLine payment : payments.getPaymentLines()) {
+		for (PaymentsModel.PaymentsLine payment : payments.getSalesPaymentLines()) {
 			if (!nonSales(payment.getType()) && payment.getValue() < 0) {
 				paymentSection
 						.add(line(text("refunds") + " · " + payment.printType(), money(payment.getValue()), true));

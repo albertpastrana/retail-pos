@@ -3,7 +3,6 @@
 Captured: 2026-12-06
 
 Related: `tickets/todo/date-range-picker.md`,
-`tickets/todo/reports-welcome-custom-range.md`,
 `tickets/in-progress/rebuild-management-reports.md`
 
 ## Goal
@@ -96,6 +95,30 @@ Passed locally:
   review using the original dev-pg.properties; no production database used.
 - git diff --check.
 
-CI and CodeRabbit are pending. Physical printer delivery and a comprehensive
+Initial CI passed all jobs, including MySQL/PostgreSQL. One existing replenishment
+layout test failed in one run, passed in the concurrent run of the same head and
+passed on rerun; no unrelated test was disabled or changed.
+
+CodeRabbit completed its review of ec6d55f4 after the service quota reset. Its six
+findings were checked and addressed:
+
+- Sales aggregates/payment-method rows exclude type-2 debt repayments; repayment
+  cash remains in drawer totals. Billing tax scaling also excludes repayments.
+- Negative gross (refund-only sessions) uses the same proportional base/tax
+  calculation as positive gross; zero gross keeps the non-dividing fallback.
+- Detail receipt count and sales total now come from the same aggregate read,
+  including zero-payment receipts, rather than combining a fresh total with a
+  stale list count.
+- Relative presets are recalculated on entry; custom dates are preserved.
+- A successful receipt preview clears a previous preview error status.
+- Removed the related-ticket reference that was only present as an untracked
+  local ticket and was not available in the repository.
+
+Added regressions for repayments, negative/zero gross tax and preset reentry;
+layout coverage also uses a stale list count to verify the fresh detail average.
+Spotless, focused CashClosingTest/ExchangePersistenceIT and lane coverage pass
+with 290 uniquely assigned tests. Follow-up CI/review are pending.
+
+Physical printer delivery and a comprehensive
 manual keyboard/error-state walkthrough have not been claimed as verified.
 No schema, role or printer-template migration is included.

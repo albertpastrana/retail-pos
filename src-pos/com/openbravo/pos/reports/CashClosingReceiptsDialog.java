@@ -139,6 +139,7 @@ final class CashClosingReceiptsDialog extends JDialog {
 					return;
 				try {
 					new TicketParser(preview, app.getBean(DataLogicSystem.class)).printTicket(get());
+					status.setText(JPanelCashClosing.text("viewReceipts"));
 				} catch (Exception e) {
 					failed(e);
 				}

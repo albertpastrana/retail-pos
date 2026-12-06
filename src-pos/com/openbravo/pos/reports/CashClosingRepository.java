@@ -13,9 +13,10 @@ import java.util.List;
 public final class CashClosingRepository {
 
 	private static final String CLOSINGS_SQL = "SELECT C.MONEY, C.HOST, C.HOSTSEQUENCE, C.DATESTART, C.DATEEND, "
-			+ "COUNT(DISTINCT T.ID), " + "COALESCE(SUM(CASE WHEN P.TOTAL > 0 THEN P.TOTAL ELSE 0 END), 0), "
-			+ "COALESCE(SUM(CASE WHEN P.TOTAL < 0 THEN P.TOTAL ELSE 0 END), 0) " + "FROM CLOSEDCASH C "
-			+ "LEFT JOIN RECEIPTS R ON R.MONEY = C.MONEY "
+			+ "COUNT(DISTINCT T.ID), "
+			+ "COALESCE(SUM(CASE WHEN T.ID IS NOT NULL AND P.TOTAL > 0 THEN P.TOTAL ELSE 0 END), 0), "
+			+ "COALESCE(SUM(CASE WHEN T.ID IS NOT NULL AND P.TOTAL < 0 THEN P.TOTAL ELSE 0 END), 0) "
+			+ "FROM CLOSEDCASH C " + "LEFT JOIN RECEIPTS R ON R.MONEY = C.MONEY "
 			+ "LEFT JOIN TICKETS T ON T.ID = R.ID AND T.TICKETTYPE IN (0, 1) "
 			+ "LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID "
 			+ "AND P.PAYMENT NOT IN ('paperin', 'paperout', 'cashin', 'cashout') "
@@ -48,6 +49,7 @@ public final class CashClosingRepository {
 		}
 		String sql = "SELECT C.MONEY, P.PAYMENT, SUM(P.TOTAL) FROM CLOSEDCASH C "
 				+ "JOIN RECEIPTS R ON R.MONEY = C.MONEY JOIN PAYMENTS P ON P.RECEIPT = R.ID "
+				+ "JOIN TICKETS T ON T.ID = R.ID AND T.TICKETTYPE IN (0, 1) "
 				+ "WHERE ((C.DATEEND >= ? AND C.DATEEND < ?) OR C.DATEEND IS NULL) "
 				+ "AND P.PAYMENT NOT IN ('paperin', 'paperout', 'cashin', 'cashout') GROUP BY C.MONEY, P.PAYMENT";
 		try (PreparedStatement statement = connection.prepareStatement(sql)) {
