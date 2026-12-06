@@ -62,6 +62,7 @@ class SalesCatalogLayoutTest {
 				sql.execute("INSERT INTO CATEGORIES VALUES ('root', 'Women', NULL, NULL)");
 				sql.execute("INSERT INTO CATEGORIES VALUES ('middle', 'Clothing', 'root', NULL)");
 				sql.execute("INSERT INTO CATEGORIES VALUES ('leaf', 'Classic', 'middle', NULL)");
+				sql.execute("ALTER TABLE CATEGORIES ADD COLUMN SORT_ORDER INTEGER");
 			}
 			DataLogicSales sales = new DataLogicSales();
 			sales.init(session);
