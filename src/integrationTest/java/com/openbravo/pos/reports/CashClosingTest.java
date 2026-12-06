@@ -342,7 +342,8 @@ public class CashClosingTest {
 	public void detailUsesTheClosingReceiptPaymentAndTaxModel() throws Exception {
 		try (var fixture = new ModelFixture()) {
 			var model = fixture.payments();
-			assertEquals(180, model.getTotal(), 0.000001);
+			assertEquals(230, model.getTotal(), 0.000001); // operational payments include the 50 cash movement balance
+			assertEquals(180, model.getSalesPaymentsTotal(), 0.000001);
 			assertEquals(8, model.getPayments()); // manual movements still allow the till to close
 			assertEquals(3, model.getSales());
 			assertEquals(180.0 / 242.0 * 42, model.getSalesTaxes(), 0.000001);
@@ -358,7 +359,7 @@ public class CashClosingTest {
 					0.000001);
 			var row = new CashClosingRepository().load(fixture.session.getConnection(),
 					new SalesSummaryParameters(day("2026-12-03"), day("2026-12-04"))).get(0);
-			assertEquals(model.getTotal(), row.getNetPayments(), 0.000001);
+			assertEquals(model.getSalesPaymentsTotal(), row.getNetPayments(), 0.000001);
 			assertEquals(3, row.getReceiptCount());
 			var receipts = new CashClosingRepository().loadReceipts(fixture.session.getConnection(), "support-id");
 			assertEquals(List.of(3, 2, 1), receipts.stream().map(CashClosingRepository.Receipt::number).toList());
@@ -468,7 +469,7 @@ public class CashClosingTest {
 						"INSERT INTO PAYMENTS VALUES ('debt', 'cash', 100, NULL), ('debt', 'debtpaid', -100, NULL)");
 			}
 			var payments = fixture.payments();
-			assertEquals(180, payments.getTotal(), 0.000001);
+			assertEquals(230, payments.getTotal(), 0.000001);
 			assertEquals(180, payments.getSalesPaymentsTotal(), 0.000001);
 			assertEquals(3, payments.getReceiptCount());
 			var sales = payments.getSalesPaymentLines().stream()

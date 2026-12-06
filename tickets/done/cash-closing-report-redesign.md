@@ -50,8 +50,9 @@ or a Load button.
   attributing the session to its first cashier; recording it needs separate work.
 - cashin/cashout are manual drawer movements; paperin/paperout redeem/issue
   internal gift vouchers. Expected cash is cash + cashrefund + cashin + cashout.
-  Sales exclude all four non-sales codes. PaymentsModel's total excludes manual
-  movements while retaining their count so a float-only session can still close.
+  Sales exclude all four non-sales codes. PaymentsModel exposes a separate sales
+  total, while its operational total/count still includes manual cash movements
+  so the existing closing screen and float-only sessions retain their behavior.
 - The range-picker ticket has not landed; this report supplies a reusable range
   dialog without changing other reports' current selectors.
 - Work is isolated on cash-closing-report-redesign because the original worktree
@@ -126,6 +127,13 @@ rendering regression that feeds malformed XML, verifies the error status, then
 renders a valid preview and verifies recovery in English/Spanish/Catalan. The
 test dismisses only test-JVM warning dialogs and makes no physical print calls.
 The focused regression and lane coverage pass with 291 assigned tests.
+The operator authorized rebasing the published task branch with force-with-lease
+after main gained on-demand till sessions. The combined suite has 296 assigned
+tests; the new on-demand behavior is retained rather than reverting main.
+The combined on-demand UI test exposed the distinction between operational
+payments and sales takings: preserved getTotal() including manual cash movements
+and use getSalesPaymentsTotal() for this report. The fixture therefore expects
+230 operational payments versus 180 sales, with unchanged drawer/tax figures.
 
 Physical printer delivery and a comprehensive
 manual keyboard/error-state walkthrough have not been claimed as verified.
