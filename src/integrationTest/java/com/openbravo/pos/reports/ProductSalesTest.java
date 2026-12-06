@@ -573,19 +573,22 @@ public class ProductSalesTest {
 			statement.executeUpdate(
 					"CREATE TABLE CATEGORIES (ID VARCHAR(255), NAME VARCHAR(255), PARENTID VARCHAR(255))");
 			statement.executeUpdate(
-					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255))");
+					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255), FAMILY VARCHAR(255))");
 			statement.executeUpdate(
-					"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), PRODUCT VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE)");
+					"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), PRODUCT VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE, TAXID VARCHAR(255))");
+			statement.executeUpdate(
+					"CREATE TABLE TAXLINES (ID VARCHAR(255), RECEIPT VARCHAR(255), TAXID VARCHAR(255), BASE DOUBLE, AMOUNT DOUBLE)");
 			statement.executeUpdate("CREATE TABLE TICKETS (ID VARCHAR(255), TICKETTYPE INTEGER)");
 			statement.executeUpdate("CREATE TABLE RECEIPTS (ID VARCHAR(255), DATENEW TIMESTAMP)");
 			statement.executeUpdate(
 					"INSERT INTO CATEGORIES VALUES ('root', 'Pyjamas', NULL), ('child', 'Cotton', 'root')");
-			statement.executeUpdate("INSERT INTO PRODUCTS VALUES ('p', 'P-1', 'Cotton pyjamas', 'child', 'Acme')");
+			statement.executeUpdate(
+					"INSERT INTO PRODUCTS VALUES ('p', 'P-1', 'Cotton pyjamas', 'child', 'Acme', 'Acme|P-1')");
 			statement.executeUpdate("INSERT INTO TICKETS VALUES ('t', 0), ('later', 0), ('refund', 1)");
 			statement.executeUpdate(
 					"INSERT INTO RECEIPTS VALUES ('t', '2026-10-25 14:00:00'), ('later', '2026-10-26 00:00:00'), ('refund', '2026-10-25 16:00:00')");
 			statement.executeUpdate(
-					"INSERT INTO TICKETLINES VALUES ('t', 'p', 2, 15), ('t', NULL, 2, 3), ('t', NULL, 1, 4), ('later', 'p', 100, 15), ('refund', 'p', -1, 15)");
+					"INSERT INTO TICKETLINES VALUES ('t', 'p', 2, 15, 'vat'), ('t', NULL, 2, 3, 'vat'), ('t', NULL, 1, 4, 'vat'), ('later', 'p', 100, 15, 'vat'), ('refund', 'p', -1, 15, 'vat')");
 			ProductSalesRepository repository = new ProductSalesRepository();
 			Date start = Date.from(LocalDate.of(2026, 10, 25).atStartOfDay(ZoneId.systemDefault()).toInstant());
 			Date end = Date.from(LocalDate.of(2026, 10, 26).atStartOfDay(ZoneId.systemDefault()).toInstant());
