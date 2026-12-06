@@ -192,8 +192,8 @@ public abstract class QBFCompareEnum {
 			for (String term : terms) {
 				if (expression.length() > 0)
 					expression.append(" AND ");
-				expression.append(likeIgnoreCase(field, "?"));
-				parameters.add((this == COMP_CONTAINS ? "%" : "") + term + "%");
+				expression.append(likeIgnoreCase(field, "?")).append(" ESCAPE '!'");
+				parameters.add((this == COMP_CONTAINS ? "%" : "") + term.replace("!", "!!") + "%");
 			}
 			return expression.toString();
 		}
