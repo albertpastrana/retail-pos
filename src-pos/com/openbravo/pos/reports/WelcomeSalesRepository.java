@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -22,18 +23,20 @@ public final class WelcomeSalesRepository {
 		Map<String, ProductSalesRepository.Category> categories = products.categories(connection);
 		List<ProductSalesRow> currentProducts = products.load(connection, current);
 		List<ProductSalesRow> previousProducts = products.load(connection, previous);
-		Map<String, Double> previousByProduct = new HashMap<>();
-		for (ProductSalesRow row : previousProducts) {
-			if (row.getProductId() != null) {
-				previousByProduct.put(row.getProductId(), row.getAmount());
-			}
-		}
+		Map<String, ProductTotals> previousByModel = productTotals(previousProducts);
 		List<ProductInsight> topProducts = new ArrayList<>();
-		for (ProductSalesRow row : currentProducts) {
-			if (!row.isManual() && row.getProductId() != null) {
-				topProducts.add(new ProductInsight(row, previousByProduct.get(row.getProductId()),
-						ProductSalesRepository.categoryPath(row.getCategoryId(), categories)));
-			}
+		for (Map.Entry<String, ProductTotals> entry : productTotals(currentProducts).entrySet()) {
+			ProductTotals totals = entry.getValue();
+			ProductSalesRow row = totals.representative;
+			ProductTotals old = previousByModel.get(entry.getKey());
+			String brand = row.getBrand();
+			String model = modelName(row);
+			String displayName = brand == null || brand.isEmpty() ? model : brand + " " + model;
+			ProductSalesRow aggregate = new ProductSalesRow(row.getProductId(), row.getReference(), displayName,
+					row.getCategoryName(), row.getCategoryId(), brand, false, totals.units, totals.amount,
+					totals.lineCount);
+			topProducts.add(new ProductInsight(aggregate, old == null ? null : old.amount,
+					ProductSalesRepository.categoryPath(row.getCategoryId(), categories)));
 		}
 		topProducts.sort(Comparator.comparingDouble((ProductInsight row) -> row.row.getUnits()).reversed()
 				.thenComparing(row -> row.row.getProductName()));
@@ -42,6 +45,48 @@ public final class WelcomeSalesRepository {
 		}
 		return new WelcomeSalesData(topProducts, categorySales(currentProducts, previousProducts, categories),
 				paymentSales(payments.load(connection, current), payments.load(connection, previous)));
+	}
+
+	private Map<String, ProductTotals> productTotals(List<ProductSalesRow> rows) {
+		Map<String, ProductTotals> totals = new LinkedHashMap<>();
+		for (ProductSalesRow row : rows) {
+			if (row.isManual() || row.getProductId() == null) {
+				continue;
+			}
+			String key = row.getFamily() == null || row.getFamily().trim().isEmpty()
+					? "product:" + row.getProductId()
+					: "family:" + row.getFamily();
+			totals.computeIfAbsent(key, ignored -> new ProductTotals(row)).add(row);
+		}
+		return totals;
+	}
+
+	private String modelName(ProductSalesRow row) {
+		String family = row.getFamily();
+		if (family == null || family.trim().isEmpty()) {
+			return row.getProductName();
+		}
+		int separator = family.indexOf('|');
+		return separator >= 0 && separator + 1 < family.length()
+				? family.substring(separator + 1)
+				: row.getProductName();
+	}
+
+	private static final class ProductTotals {
+		final ProductSalesRow representative;
+		double units;
+		double amount;
+		long lineCount;
+
+		ProductTotals(ProductSalesRow representative) {
+			this.representative = representative;
+		}
+
+		void add(ProductSalesRow row) {
+			units += row.getUnits();
+			amount += row.getAmount();
+			lineCount += row.getLineCount();
+		}
 	}
 
 	private List<CategoryInsight> categorySales(List<ProductSalesRow> current, List<ProductSalesRow> previous,
