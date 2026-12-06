@@ -426,6 +426,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(Formats.STRING.formatValue(myprod[2]));
 		m_jName.setText(Formats.STRING.formatValue(myprod[3]));
 		m_jFamily.setText(Formats.STRING.formatValue(myprod[17]));
+		m_jFamily.setToolTipText(m_jFamily.getText());
 		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
@@ -534,6 +535,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(Formats.STRING.formatValue(myprod[2]));
 		m_jName.setText(Formats.STRING.formatValue(myprod[3]));
 		m_jFamily.setText(Formats.STRING.formatValue(myprod[17]));
+		m_jFamily.setToolTipText(m_jFamily.getText());
 		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
@@ -638,6 +640,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private void updateFamilyPreview() {
 		if (!reportlock) {
 			m_jFamily.setText(CatalogVariantModel.family(m_jRef.getText(), brandValue()));
+			m_jFamily.setToolTipText(m_jFamily.getText());
 		}
 	}
 
@@ -1126,8 +1129,23 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		title.weightx = 1.0;
 		header.add(m_jTitle, title);
 		ProductFormLayout.addRow(header, 1, AppLocal.getIntString("label.prodref"), m_jRef);
-		ProductFormLayout.addRow(header, 2, AppLocal.getIntString("label.prodbrand"),
-				ProductFormLayout.inline(m_jBrand, new JLabel(AppLocal.getIntString("label.prodfamily")), m_jFamily));
+		JPanel brandFamily = new JPanel(new GridBagLayout());
+		// Both text fields may shrink in the split editor, but must never wrap out
+		// of the header row. Long family keys remain available in the tooltip.
+		m_jBrand.setMinimumSize(new Dimension(0, m_jBrand.getMinimumSize().height));
+		GridBagConstraints identity = new GridBagConstraints();
+		identity.fill = GridBagConstraints.HORIZONTAL;
+		identity.weightx = 1.0;
+		brandFamily.add(m_jBrand, identity);
+		identity.gridx = 1;
+		identity.weightx = 0;
+		identity.insets = new Insets(0, 8, 0, 8);
+		brandFamily.add(new JLabel(AppLocal.getIntString("label.prodfamily")), identity);
+		identity.gridx = 2;
+		identity.weightx = 1.0;
+		identity.insets = new Insets(0, 0, 0, 0);
+		brandFamily.add(m_jFamily, identity);
+		ProductFormLayout.addRow(header, 2, AppLocal.getIntString("label.prodbrand"), brandFamily);
 		ProductFormLayout.addRow(header, 3, AppLocal.getIntString("label.prodname"), m_jName);
 		ProductFormLayout.addRow(header, 4, AppLocal.getIntString("label.prodbarcode"),
 				ProductFormLayout.inline(m_jCode, buildOtherCodesButton()));

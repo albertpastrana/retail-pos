@@ -2,7 +2,7 @@
 
 Captured: 2026-12-06
 
-Related: `tickets/done/product-editor-brand-not-visible.md`, `tickets/todo/rename-brand-across-products.md`
+Related: `tickets/done/product-editor-brand-not-visible.md`, `tickets/done/rename-brand-across-products.md`
 
 ## Goal
 
@@ -24,6 +24,13 @@ Decisions:
 - Include brand edits in the batch navigator's other-field dirty detection.
 
 Global rename belongs to the related ticket.
+
+Interactive acceptance found that the brand/family inline row wrapped the family
+value below its allocated height in the normal split editor at 1280×800. Use a
+non-wrapping weighted GridBag row for brand and family, allowing both fields to
+shrink with the split editor while keeping both labels/values in the allocated
+row. Long family keys are also available as tooltips. A separate extra header
+row was tried but rejected because it reduced the General tab's usable height.
 
 ## Done when
 
@@ -66,3 +73,27 @@ normalizes Unicode whitespace. Manual acceptance remains pending.
 
 Second-review fixes also pass full local `./gradlew ciCheck` with 304 registered
 tests; see the related brand-rename ticket for legacy pricing-identity decisions.
+
+## Shipped
+
+Interactive acceptance was completed in the full application on a disposable
+Derby database, using the Manager administration login, Catalan, the application
+font scaling and 1280×800 / 1024×768 windows. OS-level mouse and keyboard events
+were used rather than invoking editor save methods directly.
+
+- Opened Home → Catalogue → Products, changed a product from `Antiga prova` to
+  `Nova prova`, tabbed to Name, saved, selected another row and reopened it.
+  The editor and database both retained `Nova prova|S100-M` and the original
+  17.00 sale price. The saved value also survived an application restart.
+- Fixed the family preview wrapping below the header in the normal split
+  editor: brand and family now use a non-wrapping weighted GridBag row, with a
+  full-family tooltip for long keys. Both values are visible in their row and
+  keyboard traversal still moves from Brand to Name.
+- Rechecked actual application screenshots at both window sizes. The existing
+  automated checks also cover English/Spanish/Catalan and light/dark themes;
+  the regression now includes editor widths 480/600/1024/1280.
+- `./gradlew spotlessApply` and targeted `BrandEditingUiTest` passed after the
+  layout fix. PR #184 carries the final CI verification before rebase merge.
+
+Only synthetic test data was changed. Physical scanner/printer hardware was not
+part of this brand-editing acceptance pass.

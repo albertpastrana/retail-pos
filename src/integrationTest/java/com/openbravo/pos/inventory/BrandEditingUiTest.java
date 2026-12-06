@@ -97,11 +97,13 @@ class BrandEditingUiTest {
 							sales.getProductCatInsert().exec(created);
 							assertEquals("Ysabel Mora|12345", BrandServiceTest.value(session.getConnection(),
 									"PRODUCTS", "ID", (String) created[0], "FAMILY"));
-							for (int width : new int[]{1024, 1280}) {
+							for (int width : new int[]{480, 600, 1024, 1280}) {
 								editor.setSize(width, 720);
 								layout(editor);
 								assertTrue(brand.getWidth() > 80);
 								assertTrue(brand.getParent().getWidth() >= brand.getX() + brand.getWidth());
+								assertTrue(family.getY() + family.getHeight() <= family.getParent().getHeight(),
+										"Family preview must not wrap outside the header row at width " + width);
 							}
 							snapshot(editor, "editor-" + language + "-" + dark);
 						} catch (Exception e) {
@@ -140,6 +142,7 @@ class BrandEditingUiTest {
 							JTextField search = field(panel, "search", JTextField.class);
 							JTable table = field(panel, "table", JTable.class);
 							JButton rename = field(panel, "rename", JButton.class);
+							rename.setFont(rename.getFont().deriveFont(rename.getFont().getSize2D() * 1.1f));
 							assertFalse(rename.isEnabled());
 							search.setText("Masana");
 							assertEquals(1, table.getRowCount());
@@ -149,6 +152,10 @@ class BrandEditingUiTest {
 								panel.setSize(width, 720);
 								layout(panel);
 								assertTrue(rename.getWidth() >= rename.getPreferredSize().width);
+								assertTrue(
+										rename.getWidth() >= rename.getFontMetrics(rename.getFont()).stringWidth(
+												rename.getText()) + rename.getInsets().left + rename.getInsets().right,
+										"Rename caption must fit after application font scaling");
 								assertTrue(search.getWidth() >= 80);
 							}
 							snapshot(panel, "brands-" + language + "-" + dark);

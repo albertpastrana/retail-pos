@@ -38,7 +38,14 @@ public class BrandsPanel extends JPanel implements JPanelView, BeanFactoryApp {
 	private final JTable table = new JTable(model);
 	private final TableRowSorter<BrandsModel> sorter = new TableRowSorter<>(model);
 	private final JTextField search = new JTextField(22);
-	private final JButton rename = new JButton(tr("brands.rename"));
+	private final JButton rename = new JButton(tr("brands.rename")) {
+		@Override
+		public Dimension getPreferredSize() {
+			Dimension size = super.getPreferredSize();
+			size.height = Math.max(48, size.height);
+			return size;
+		}
+	};
 	private final JLabel status = new JLabel();
 
 	public BrandsPanel() {
@@ -53,9 +60,7 @@ public class BrandsPanel extends JPanel implements JPanelView, BeanFactoryApp {
 		filter.add(label, BorderLayout.WEST);
 		filter.add(search, BorderLayout.CENTER);
 		toolbar.add(filter, BorderLayout.CENTER);
-		// Touch minimum; width continues to derive from the translated caption.
-		rename.setPreferredSize(
-				new Dimension(rename.getPreferredSize().width, Math.max(48, rename.getPreferredSize().height)));
+		// Touch minimum is enforced above; width follows the current font/caption.
 		rename.setName("brands.rename");
 		rename.setEnabled(false);
 		rename.addActionListener(e -> renameSelected());
