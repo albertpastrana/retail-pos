@@ -96,16 +96,14 @@ public class PaymentsModel {
 		p.m_dDateStart = dateStart;
 		p.m_dDateEnd = dateEnd;
 
-		// Keep manual movements in the count so a float-only session can close,
-		// but exclude them from takings. Internal voucher movements remain excluded.
-		Object[] valtickets = (Object[]) new StaticSentence(app.getSession(),
-				"SELECT COUNT(P.PAYMENT), SUM(CASE WHEN P.PAYMENT IN ('cashin', 'cashout') THEN 0 ELSE P.TOTAL END), "
-						+ "COUNT(DISTINCT CASE WHEN T.TICKETTYPE IN (0, 1) THEN T.ID ELSE NULL END), "
-						+ "SUM(CASE WHEN T.TICKETTYPE IN (0, 1) AND P.PAYMENT NOT IN ('cashin', 'cashout') THEN P.TOTAL ELSE 0 END) "
-						+ "FROM RECEIPTS R LEFT JOIN TICKETS T ON T.ID = R.ID "
-						+ "LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT NOT IN ('paperin', 'paperout') "
-						+ "WHERE R.MONEY = ?",
-				SerializerWriteString.INSTANCE,
+		// Keep operational payment totals/counts, including manual drawer movements,
+		// separate from sales takings. Internal voucher movements remain excluded.
+		Object[] valtickets = (Object[]) new StaticSentence(app.getSession(), "SELECT COUNT(P.PAYMENT), SUM(P.TOTAL), "
+				+ "COUNT(DISTINCT CASE WHEN T.TICKETTYPE IN (0, 1) THEN T.ID ELSE NULL END), "
+				+ "SUM(CASE WHEN T.TICKETTYPE IN (0, 1) AND P.PAYMENT NOT IN ('cashin', 'cashout') THEN P.TOTAL ELSE 0 END) "
+				+ "FROM RECEIPTS R LEFT JOIN TICKETS T ON T.ID = R.ID "
+				+ "LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT NOT IN ('paperin', 'paperout') "
+				+ "WHERE R.MONEY = ?", SerializerWriteString.INSTANCE,
 				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.DOUBLE, Datas.INT, Datas.DOUBLE})).find(money);
 
 		if (valtickets == null) {
