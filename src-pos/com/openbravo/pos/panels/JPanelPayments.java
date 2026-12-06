@@ -76,6 +76,7 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 	private DataLogicSales m_dlSales;
 
 	private List<Object[]> m_movements;
+	private String m_movementsCashId;
 	private AbstractTableModel m_movementsmodel;
 
 	private JLabel m_jCashTotal;
@@ -132,6 +133,8 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 				.setText(Formats.CURRENCY.formatValue(new Double(m_dlSales.getCashTotal(m_App.getActiveCashIndex()))));
 
 		m_movements = m_dlSales.getCashMovements(m_App.getActiveCashIndex());
+		m_movementsCashId = m_App.getActiveCashIndex();
+		m_jMovements.clearSelection();
 		m_movementsmodel.fireTableDataChanged();
 		updateDeleteEnabled();
 	}
@@ -172,7 +175,7 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 			return;
 		}
 
-		saveMovement(!"cashin".equals(selected[1]), Math.abs(total.doubleValue()));
+		saveMovement(!"cashin".equals(selected[1]), Math.abs(total.doubleValue()), m_movementsCashId);
 		m_jAmount.requestFocusInWindow();
 	}
 
@@ -185,13 +188,25 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 	}
 
 	private void saveMovement(boolean cashin, double amount) {
+		saveMovement(cashin, amount, null);
+	}
+
+	private void saveMovement(boolean cashin, double amount, String expectedCash) {
 
 		Object[] movement = new Object[]{UUID.randomUUID().toString(), m_App.getActiveCashIndex(), new Date(),
 				UUID.randomUUID().toString(), cashin ? "cashin" : "cashout", new Double(cashin ? amount : -amount)};
 
 		try {
-			m_dlSales.savePaymentMovement(movement, m_App.getProperties().getHost()).applyTo(m_App);
+			m_dlSales.savePaymentMovement(movement, m_App.getProperties().getHost(), expectedCash).applyTo(m_App);
 			loadData();
+		} catch (com.openbravo.pos.forms.CashSession.ChangedException e) {
+			try {
+				loadData();
+			} catch (BasicException reloadFailure) {
+				new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotexecute"), reloadFailure)
+						.show(this);
+			}
+			new MessageInf(MessageInf.SGN_WARNING, e.getMessage()).show(this);
 		} catch (BasicException e) {
 			new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotexecute"), e).show(this);
 		}

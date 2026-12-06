@@ -17,6 +17,12 @@ import java.util.UUID;
  */
 public final class CashSession {
 
+	public static final class ChangedException extends BasicException {
+		private ChangedException() {
+			super(AppLocal.getIntString("message.cashsessionchanged"));
+		}
+	}
+
 	private final String id;
 	private final int sequence;
 	private final Date start;
@@ -56,21 +62,35 @@ public final class CashSession {
 	 * path.
 	 */
 	static CashSession require(Session session, String terminal, Date operationTime) throws BasicException {
+		return require(session, terminal, operationTime, null);
+	}
+
+	static CashSession require(Session session, String terminal, Date operationTime, String expectedId)
+			throws BasicException {
 		lockTerminal(session, terminal);
 		CashSession active = find(session, terminal);
-		if (active != null) {
-			return active;
+		if (expectedId != null && (active == null || !expectedId.equals(active.id))) {
+			throw new ChangedException();
 		}
 		try {
 			Connection connection = session.getConnection();
 			int next;
 			try (PreparedStatement query = connection
-					.prepareStatement("SELECT MAX(HOSTSEQUENCE) FROM CLOSEDCASH WHERE HOST = ?")) {
+					.prepareStatement("SELECT MAX(HOSTSEQUENCE), MAX(DATEEND) FROM CLOSEDCASH WHERE HOST = ?")) {
 				query.setString(1, terminal);
 				try (ResultSet result = query.executeQuery()) {
 					result.next();
 					next = result.getInt(1) + 1;
+					Date lastClose = result.getTimestamp(2);
+					// An operation captured before a concurrent close must be retried, not
+					// attributed to a later session with an overlapping timestamp.
+					if (lastClose != null && operationTime.before(lastClose)) {
+						throw new ChangedException();
+					}
 				}
+			}
+			if (active != null) {
+				return active;
 			}
 			CashSession created = new CashSession(UUID.randomUUID().toString(), next, operationTime);
 			try (PreparedStatement insert = connection.prepareStatement(
@@ -122,8 +142,17 @@ public final class CashSession {
 		try (PreparedStatement lock = session.getConnection()
 				.prepareStatement("UPDATE TERMINALS SET ACTIVE_CASH = ACTIVE_CASH WHERE ID = ?")) {
 			lock.setString(1, terminal);
-			if (lock.executeUpdate() != 1) {
-				throw new BasicException("Terminal is not registered");
+			lock.executeUpdate();
+			// MySQL useAffectedRows=true returns zero for the lock's self-assignment.
+			// Confirm existence separately while retaining the write lock until commit.
+			try (PreparedStatement query = session.getConnection()
+					.prepareStatement("SELECT ID FROM TERMINALS WHERE ID = ?")) {
+				query.setString(1, terminal);
+				try (ResultSet result = query.executeQuery()) {
+					if (!result.next()) {
+						throw new BasicException("Terminal is not registered");
+					}
+				}
 			}
 		} catch (SQLException e) {
 			throw new BasicException("Cannot lock till session", e);

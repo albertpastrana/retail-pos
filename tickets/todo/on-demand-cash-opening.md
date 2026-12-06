@@ -16,6 +16,10 @@ must not create an empty successor session.
 - Create the session and its first receipt in one transaction. Serialize opening
   and closing through the terminal row; publish application state after commit.
 - Opening time is the first persisted operation time; allocate sequence on creation.
+  Under the terminal lock, reject an operation captured before the last closing
+  time rather than posting it with an overlapping timestamp to a later session.
+- A movement reversal is bound to the displayed session. Reject a stale reversal
+  before creating anything; reload the movement list and clear its selection.
 - Closing clears the terminal's active session atomically, retaining history.
 - No migration or cleanup of old sessions. No automatic closing or new cash count.
 - Work is isolated from unrelated source-worktree changes on feature/on-demand-cash,
@@ -71,12 +75,18 @@ Verified:
 
 Pending:
 
-- MySQL/PostgreSQL cases are registered in externalDatabaseTest but were not run:
-  `docker compose ps` reports that the Docker daemon is unavailable.
+- MySQL/PostgreSQL cases passed in PR #183 CI for the initial implementation.
+  Local Docker remains unavailable. Review fixes add a useAffectedRows=true case
+  and stale-operation/reversal assertions on all three engines.
 - Manual running-POS acceptance: startup with no session, cancelled payment,
   first sale/refund/debt repayment, cash in/out, close and next operation; keyboard,
   focus, resized/translated screens, and partial/closing receipt printing.
-- GitHub CI and CodeRabbit review will be recorded after the requested PR run.
+- PR: https://github.com/albertpastrana/retail-pos/pull/183. Initial CI passed all
+  lanes. After the quota reset, CodeRabbit completed its full review. Its three
+  findings are addressed: session-bound reversals, rejection of timestamps before
+  a prior close, and terminal existence verification independent of MySQL update
+  counts (retain the write lock and check existence in a separate read).
+- Final CI and follow-up review of the fixes are pending.
 
 The original source worktree has unrelated modified/untracked documentation,
 catalog data, configuration, keys and tickets. None were copied or modified.
