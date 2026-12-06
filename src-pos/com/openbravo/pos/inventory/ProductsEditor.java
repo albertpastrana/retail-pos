@@ -631,7 +631,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	private String brandValue() {
-		String value = brandEditor().getText().trim();
+		String value = brandEditor().getText().strip();
 		return value.isEmpty() ? null : value;
 	}
 

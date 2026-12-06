@@ -40,6 +40,28 @@ Decisions:
 
 ## Implementation and verification — 2026-12-06
 
+PR: https://github.com/albertpastrana/retail-pos/pull/184
+
+CodeRabbit follow-up decisions:
+
+- Read price rules from the shared database on each lookup instead of using a
+  process-local cache, so edits/merges on another till are observed immediately.
+- Price lookup uses exact normalized brand spelling, matching rename selection.
+  A database-collation-equivalent rule with a different spelling blocks moving
+  an existing rule; the operator must choose that exact destination to merge.
+- Validate Unicode-blank names and derived family lengths before confirmation.
+- If connection cleanup fails after commit, report explicitly that the rename
+  was saved; retain the original failure when cleanup fails after rollback.
+- Apply the same exact-spelling policy to bulk price-rule counts and updates.
+- Add brand-renaming search terms to the home workflow entry.
+
+All seven initial CodeRabbit findings have corresponding fixes. Full local
+`./gradlew ciCheck` passes on fresh Compose databases after these fixes (303
+registered test methods). Added checks cover another connection saving a rule,
+case/accent-equivalent MySQL rule collisions, exact-spelling price lookup/bulk
+updates, Unicode blank input, both family-column limits and committed rename
+reporting when restoring auto-commit fails. Updated remote CI/review is pending.
+
 Implemented on `edit-and-rename-brands`, using an isolated worktree to preserve
 unrelated local work.
 
@@ -53,7 +75,8 @@ unrelated local work.
   without modifying stored role XML or adding a migration.
 - A serializable transaction revalidates the preview, updates all four tables,
   recomputes both families with `CatalogVariantModel`, and preserves prices.
-  Success logs per-table counts and invalidates local price-rule caches.
+  Success logs per-table counts. Price-rule lookups read the shared database
+  directly so all tills observe committed rule edits and merges.
 - Exact stored spellings are checked in Java and rows updated by primary key,
   avoiding MySQL's case/accent-insensitive collation changing other spellings.
 - Integration checks pass on Derby, MySQL and PostgreSQL for rename, merges,

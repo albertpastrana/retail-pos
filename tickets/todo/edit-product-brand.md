@@ -57,3 +57,9 @@ application; check keyboard Tab/focus and scanner behaviour, supported display
 scales, translated labels and replenishment grouping with edited products. No
 manual full-application verification is claimed. PR publication and CI/CodeRabbit
 review were requested after implementation; review outcomes will be recorded here.
+
+PR: https://github.com/albertpastrana/retail-pos/pull/184
+
+After rebasing onto current main and addressing CodeRabbit's initial findings,
+full local `./gradlew ciCheck` passes with 303 registered tests. Brand input also
+normalizes Unicode whitespace. Manual acceptance remains pending.

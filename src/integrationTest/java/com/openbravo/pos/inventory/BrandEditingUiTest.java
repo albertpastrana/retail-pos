@@ -72,7 +72,7 @@ class BrandEditingUiTest {
 							assertEquals("Massana", input.getText());
 							reference.setText("456-XL");
 							assertEquals("Massana|456", family.getText());
-							input.setText(" ");
+							input.setText("\u2003");
 							edited = (Object[]) editor.createValue();
 							assertNull(edited[18]);
 							assertNull(edited[17]);

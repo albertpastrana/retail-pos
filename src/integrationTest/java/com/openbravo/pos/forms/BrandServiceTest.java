@@ -6,6 +6,7 @@ import com.openbravo.data.loader.Session;
 import com.openbravo.pos.inventory.BrandService;
 import com.openbravo.pos.inventory.CatalogVariantModel;
 import com.openbravo.pos.inventory.PriceRuleService;
+import com.openbravo.pos.inventory.PriceRule;
 import com.openbravo.pos.forms.AppUser;
 import com.openbravo.pos.forms.DataLogicSystem;
 import com.openbravo.pos.forms.DatabaseMigrator;
@@ -52,6 +53,47 @@ public class BrandServiceTest {
 	}
 
 	@Test
+	void cleanupFailuresReportCommittedRenameWithoutRollingItBack() throws Exception {
+		String url = "jdbc:derby:memory:brandCleanup" + UUID.randomUUID() + ";create=true";
+		migrate(url);
+		Session observer = new Session(url, null, null);
+		java.util.concurrent.atomic.AtomicBoolean failCleanup = new java.util.concurrent.atomic.AtomicBoolean();
+		Session connectionFailure = new Session(url, null, null) {
+			@Override
+			public Connection getConnection() throws SQLException {
+				Connection actual = super.getConnection();
+				return (Connection) java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(),
+						new Class[]{Connection.class}, (proxy, method, args) -> {
+							try {
+								Object result = method.invoke(actual, args);
+								if (method.getName().equals("setAutoCommit") && Boolean.TRUE.equals(args[0])
+										&& failCleanup.get())
+									throw new SQLException("Forced connection cleanup failure");
+								return result;
+							} catch (java.lang.reflect.InvocationTargetException error) {
+								throw error.getCause();
+							}
+						});
+			}
+		};
+		try {
+			String id = "cleanup-" + UUID.randomUUID();
+			seed(observer.getConnection(), id, "Old name", 25);
+			BrandService service = new BrandService(connectionFailure, () -> user(observer, AppUser.ROLE_MANAGER));
+			BrandService.Preview preview = service.preview("Old name", "New name");
+			failCleanup.set(true);
+			SQLException error = assertThrows(SQLException.class, () -> service.rename(preview, null));
+			assertEquals(AppLocal.getIntString("brands.savedCleanupError"), error.getMessage());
+			assertGroup(observer.getConnection(), id, "New name");
+			assertEquals(25, new PriceRuleService(observer).findForBrand("New name").getMarkupPercent());
+		} finally {
+			failCleanup.set(false);
+			connectionFailure.close();
+			observer.close();
+		}
+	}
+
+	@Test
 	void postgres() throws Exception {
 		verify(System.getProperty("pos.postgres.url"), System.getProperty("pos.postgres.user"),
 				System.getProperty("pos.postgres.password"));
@@ -91,7 +133,49 @@ public class BrandServiceTest {
 			assertTrue(
 					service.findAll().stream().anyMatch(b -> b.name().equals(old.toLowerCase(java.util.Locale.ROOT))));
 			PriceRuleService cachedRules = new PriceRuleService(session);
-			cachedRules.findForBrand(corrected); // Cache the old default before the rename.
+			assertEquals(25, cachedRules.findForBrand(old).getMarkupPercent());
+			try {
+				Session otherTill = new Session(url, username, password);
+				try {
+					PriceRuleService remoteRules = new PriceRuleService(otherTill);
+					remoteRules.save(new PriceRule(prefix + "-a", old, 31, PriceRule.ROUND_NONE));
+					assertEquals(31, cachedRules.findForBrand(old).getMarkupPercent());
+				} finally {
+					otherTill.close();
+				}
+			} finally {
+				cachedRules.save(new PriceRule(prefix + "-a", old, 25, PriceRule.ROUND_NONE));
+			}
+			assertNull(cachedRules.findForBrand(old.toLowerCase(java.util.Locale.ROOT)).getBrand());
+			assertNull(cachedRules.findForBrand(old.replace("Typo", "Týpo")).getBrand());
+			PriceRule explicit = cachedRules.findForBrand(old);
+			double rulePrice = PriceRuleService.calculateGross(5, 0, explicit, cachedRules.getTaxRegime());
+			try (PreparedStatement price = connection
+					.prepareStatement("UPDATE PRODUCTS SET PRICESELL = ? WHERE ID = ?")) {
+				for (String id : new String[]{prefix + "-a", prefix + "-case"}) {
+					price.setDouble(1, rulePrice);
+					price.setString(2, id);
+					price.executeUpdate();
+				}
+				assertEquals(1, cachedRules.countProductsUsingOldRule(old, explicit));
+				assertEquals(1, cachedRules.repriceProductsUsingOldRule(old, explicit,
+						new PriceRule(explicit.getId(), old, 35, PriceRule.ROUND_NONE)));
+				assertEquals(rulePrice,
+						((Number) value(connection, "PRODUCTS", "ID", prefix + "-case", "PRICESELL")).doubleValue());
+				for (String id : new String[]{prefix + "-a", prefix + "-case"}) {
+					price.setDouble(1, 17);
+					price.setString(2, id);
+					price.executeUpdate();
+				}
+			}
+			cachedRules.findForBrand(corrected); // The next lookup must observe the committed rename.
+			if (connection.getMetaData().getDatabaseProductName().equals("MySQL")) {
+				IllegalArgumentException collision = assertThrows(IllegalArgumentException.class,
+						() -> service.preview(old, destination.toLowerCase(java.util.Locale.ROOT)));
+				assertEquals(AppLocal.getIntString("brands.ruleCollision", destination), collision.getMessage());
+				assertThrows(IllegalArgumentException.class,
+						() -> service.preview(old, destination.replace("Destination", "Déstination")));
+			}
 			BrandService.Preview preview = service.preview(old, " " + corrected + " ");
 			assertFalse(preview.merge());
 			assertEquals(new BrandService.Counts(1, 1, 1, 1), preview.counts());
@@ -127,6 +211,11 @@ public class BrandServiceTest {
 			assertFalse(preview.ruleConflict());
 			service.rename(preview, null);
 			assertGroup(connection, prefix + "-a", upper);
+			String caseVariant = upper.toLowerCase(java.util.Locale.ROOT);
+			service.rename(service.preview(old.toLowerCase(java.util.Locale.ROOT), caseVariant), null);
+			assertEquals(caseVariant, value(connection, "PRODUCTS", "ID", prefix + "-case", "BRAND"));
+			assertNull(cachedRules.findForBrand(caseVariant).getBrand(),
+					"Case variants must not inherit another brand's rule");
 
 			String blocked = prefix + "-Blocked";
 			String constraint = "BR" + UUID.randomUUID().toString().replace("-", "");
@@ -159,6 +248,8 @@ public class BrandServiceTest {
 			actor.set(user(session, AppUser.ROLE_ADMINISTRATOR));
 			assertTrue(actor.get().hasPermission(BrandService.PERMISSION));
 			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, " "));
+			assertThrows(IllegalArgumentException.class, () -> service.preview(upper, "\u2003"));
+			assertInvalidFamilyLengths(connection, service, prefix);
 		} finally {
 			for (String table : new String[]{"PRODUCTS", "PRICE_RULES", "CATALOG_FALLBACK_PRODUCTS",
 					"CATALOG_FALLBACK_PRICES"}) {
@@ -171,6 +262,32 @@ public class BrandServiceTest {
 			}
 			session.close();
 		}
+	}
+
+	private static void assertInvalidFamilyLengths(Connection connection, BrandService service, String prefix)
+			throws SQLException {
+		String id = prefix + "-long";
+		String source = "L" + UUID.randomUUID();
+		String reference = "R".repeat(210);
+		seed(connection, id, source, 25);
+		for (String table : new String[]{"PRODUCTS", "CATALOG_FALLBACK_PRODUCTS"}) {
+			try (PreparedStatement update = connection
+					.prepareStatement("UPDATE " + table + " SET REFERENCE = ?, FAMILY = ? WHERE ID = ?")) {
+				update.setString(1, reference);
+				update.setString(2, source + "|" + reference);
+				update.setString(3, id);
+				update.executeUpdate();
+			}
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> service.preview(source, prefix + "-LongerName"));
+			assertEquals(AppLocal.getIntString("brands.familyTooLong"), error.getMessage());
+			try (PreparedStatement update = connection
+					.prepareStatement("UPDATE " + table + " SET REFERENCE = 'short' WHERE ID = ?")) {
+				update.setString(1, id);
+				update.executeUpdate();
+			}
+		}
+		assertEquals(source, value(connection, "PRODUCTS", "ID", id, "BRAND"));
 	}
 
 	private static void seed(Connection c, String id, String brand, double markup) throws SQLException {

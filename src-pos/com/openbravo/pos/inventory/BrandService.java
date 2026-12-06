@@ -82,8 +82,8 @@ public final class BrandService {
 
 	public Preview preview(String oldName, String newName) throws SQLException {
 		requireManager();
-		String target = newName == null ? "" : newName.trim();
-		if (oldName == null || oldName.isBlank() || target.isEmpty() || target.length() > 255
+		String target = newName == null ? "" : newName.strip();
+		if (oldName == null || oldName.isBlank() || target.isBlank() || target.length() > 255
 				|| oldName.equals(target)) {
 			throw new IllegalArgumentException(AppLocal.getIntString("brands.invalidName"));
 		}
@@ -94,8 +94,46 @@ public final class BrandService {
 		Counts counts = counts(connection, source);
 		if (counts.total() == 0)
 			throw new SQLException(AppLocal.getIntString("brands.changed"));
-		return new Preview(source, target, counts, counts(connection, target).total() > 0, rule(connection, source),
-				rule(connection, target));
+		Rule sourceRule = rule(connection, source);
+		Rule targetRule = rule(connection, target);
+		validateRuleCollision(connection, target, sourceRule, targetRule);
+		validateFamilies(connection, "PRODUCTS", source, target);
+		validateFamilies(connection, "CATALOG_FALLBACK_PRODUCTS", source, target);
+		return new Preview(source, target, counts, counts(connection, target).total() > 0, sourceRule, targetRule);
+	}
+
+	private static void validateRuleCollision(Connection connection, String target, Rule sourceRule, Rule targetRule)
+			throws SQLException {
+		if (sourceRule == null || targetRule != null)
+			return;
+		try (PreparedStatement select = connection
+				.prepareStatement("SELECT ID, BRAND FROM PRICE_RULES WHERE BRAND = ?")) {
+			select.setString(1, target);
+			try (ResultSet rows = select.executeQuery()) {
+				while (rows.next()) {
+					if (!sourceRule.id().equals(rows.getString(1)))
+						throw new IllegalArgumentException(
+								AppLocal.getIntString("brands.ruleCollision", rows.getString(2)));
+				}
+			}
+		}
+	}
+
+	private static void validateFamilies(Connection connection, String table, String source, String target)
+			throws SQLException {
+		try (PreparedStatement select = connection
+				.prepareStatement("SELECT REFERENCE, BRAND FROM " + table + " WHERE BRAND = ?")) {
+			select.setString(1, source);
+			try (ResultSet rows = select.executeQuery()) {
+				while (rows.next()) {
+					if (source.equals(rows.getString(2))) {
+						String family = CatalogVariantModel.family(rows.getString(1), target);
+						if (family != null && family.length() > 255)
+							throw new IllegalArgumentException(AppLocal.getIntString("brands.familyTooLong"));
+					}
+				}
+			}
+		}
 	}
 
 	public Counts rename(Preview approved, RuleChoice choice) throws SQLException {
@@ -112,6 +150,8 @@ public final class BrandService {
 		connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
 		connection.setAutoCommit(false);
 		Counts changed;
+		boolean committed = false;
+		Throwable failure = null;
 		try {
 			Preview current = preview(connection, approved.oldName(), approved.newName());
 			if (!approved.equals(current))
@@ -133,22 +173,51 @@ public final class BrandService {
 			int prices = renameColumn(connection, "CATALOG_FALLBACK_PRICES", current);
 			changed = new Counts(products, rules, fallback, prices);
 			connection.commit();
+			committed = true;
+			LOGGER.info("event=brand_renamed old_name=" + logName(approved.oldName()) + " new_name="
+					+ logName(approved.newName()) + " products=" + changed.products() + " price_rules="
+					+ changed.rules() + " fallback_products=" + changed.fallbackProducts() + " fallback_prices="
+					+ changed.fallbackPrices());
 		} catch (SQLException | RuntimeException error) {
-			try {
-				connection.rollback();
-			} catch (SQLException rollback) {
-				error.addSuppressed(rollback);
+			failure = error;
+			if (!committed) {
+				try {
+					connection.rollback();
+				} catch (SQLException rollback) {
+					error.addSuppressed(rollback);
+				}
 			}
 			throw error;
 		} finally {
-			connection.setAutoCommit(true);
-			connection.setTransactionIsolation(isolation);
+			restoreConnection(connection, isolation, committed, failure);
 		}
-		PriceRuleService.invalidateCaches();
-		LOGGER.info("event=brand_renamed old_name=" + logName(approved.oldName()) + " new_name="
-				+ logName(approved.newName()) + " products=" + changed.products() + " price_rules=" + changed.rules()
-				+ " fallback_products=" + changed.fallbackProducts() + " fallback_prices=" + changed.fallbackPrices());
 		return changed;
+	}
+
+	private static void restoreConnection(Connection connection, int isolation, boolean committed, Throwable failure)
+			throws SQLException {
+		SQLException cleanup = null;
+		try {
+			connection.setAutoCommit(true);
+		} catch (SQLException error) {
+			cleanup = error;
+		}
+		try {
+			connection.setTransactionIsolation(isolation);
+		} catch (SQLException error) {
+			if (cleanup == null)
+				cleanup = error;
+			else
+				cleanup.addSuppressed(error);
+		}
+		if (cleanup != null) {
+			if (failure != null)
+				failure.addSuppressed(cleanup);
+			else if (committed)
+				throw new SQLException(AppLocal.getIntString("brands.savedCleanupError"), cleanup);
+			else
+				throw cleanup;
+		}
 	}
 
 	private static String logName(String value) {
