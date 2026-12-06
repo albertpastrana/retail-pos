@@ -4,6 +4,9 @@ Captured: 2026-12-06
 
 ## Implementation notes
 
+PR #180 review follow-up corrects explicit reselection notifications, focused
+button Enter handling and bounded inline child choices.
+
 Implementation uses the `category-level-picker` branch in a separate worktree
 because the original worktree contains unrelated local changes. Another existing
 in-progress runtime-validation ticket belongs to that unrelated work.
@@ -222,3 +225,31 @@ Full local `ciCheck` has not been run. On 2026-12-06 the user requested publishi
 a pull request, waiting for green CI and CodeRabbit review, then integrating into
 `main` with rebase. That publication does not mark the remaining hands-on
 acceptance checks as completed.
+
+## Pull-request review follow-up
+
+PR: https://github.com/albertpastrana/retail-pos/pull/180
+
+The initial remote build passed spotless, fast tests, normal checks, Derby tests
+and MySQL/PostgreSQL tests. CodeRabbit completed its review of `7acc7dab` and
+reported three valid findings, all corrected:
+
+- An explicit user selection now notifies listeners even when its ID is already
+  selected. Programmatic reselection remains change-only, and changed user
+  selections still emit only one event. The modal import test now checks that
+  reselecting the scanned variant's leaf updates marked siblings with different
+  initial categories, leaving the unmarked sibling unchanged.
+- Every picker button has a focused Enter binding, so the parent link, crumbs,
+  up and recent buttons cannot fall through to the list's ancestor Enter action.
+  Coverage includes the focused parent action, also exercised with Robot on macOS.
+- Inline child buttons use a scrollable viewport bounded to two logical 48px
+  rows plus horizontal-scrollbar allowance. Focus scrolls a child into view.
+  Tests reach the thirtieth child without changing the parent first, and verify
+  that price/stock fields keep their touch height inside the real import dialog
+  with more than thirty children, in all three languages and both themes.
+
+After these corrections, `spotlessApply`, `verifyTestLaneCoverage` and the focused
+21-test run pass with Robot enabled and no skips. The desktop test now explicitly
+requests application foreground focus on supported platforms before sending keys,
+and waits for focus transfers. The full hands-on acceptance listed above remains
+outstanding; the ticket stays in `todo/` rather than claiming completion.

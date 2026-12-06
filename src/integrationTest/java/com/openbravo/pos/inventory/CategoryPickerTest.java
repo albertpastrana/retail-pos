@@ -152,6 +152,96 @@ class CategoryPickerTest {
 	}
 
 	@Test
+	void userReselectionNotifiesOnceWhileProgrammaticReselectionDoesNot() throws Exception {
+		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+		SwingUtilities.invokeAndWait(() -> {
+			JFrame frame = new JFrame("Category reselection verification");
+			try {
+				CategoryPicker picker = new CategoryPicker();
+				picker.setCategories(categories());
+				picker.setSelectedKey("short");
+				AtomicInteger changes = new AtomicInteger();
+				picker.addActionListener(e -> changes.incrementAndGet());
+				picker.setSelectedKey("short");
+				assertEquals(0, changes.get());
+				frame.add(picker);
+				frame.pack();
+				frame.setVisible(true);
+				buttons(picker).get(0).doClick();
+				action(value(picker, "search", JTextField.class), "ENTER");
+				assertEquals("short", picker.getSelectedKey());
+				assertEquals(1, changes.get());
+				buttons(picker).get(0).doClick();
+				action(value(picker, "search", JTextField.class), "DOWN");
+				action(value(picker, "search", JTextField.class), "ENTER");
+				assertEquals("long", picker.getSelectedKey());
+				assertEquals(2, changes.get());
+			} finally {
+				frame.dispose();
+			}
+		});
+	}
+
+	@Test
+	void enterOnFocusedPopupButtonUsesThatButtonsAction() throws Exception {
+		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+		SwingUtilities.invokeAndWait(() -> {
+			JFrame frame = new JFrame("Category parent action verification");
+			try {
+				CategoryPicker picker = new CategoryPicker();
+				picker.setCategories(categories());
+				picker.setSelectedKey("short");
+				frame.add(picker);
+				frame.pack();
+				frame.setVisible(true);
+				buttons(picker).get(0).doClick();
+				JPanel bottom = value(picker, "bottom", JPanel.class);
+				JButton parent = buttons(bottom).get(0);
+				Object binding = parent.getInputMap().get(KeyStroke.getKeyStroke("ENTER"));
+				assertNotNull(binding);
+				parent.getActionMap().get(binding).actionPerformed(new ActionEvent(parent, 0, "ENTER"));
+				assertEquals("women", picker.getSelectedKey());
+				assertFalse(value(picker, "popup", JPopupMenu.class).isVisible());
+			} finally {
+				frame.dispose();
+			}
+		});
+	}
+
+	@Test
+	void inlineChildrenAreBoundedAndTheLastChildRemainsReachable() throws Exception {
+		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+		SwingUtilities.invokeAndWait(() -> {
+			JFrame frame = new JFrame("Category child scrolling verification");
+			try {
+				List<CategoryInfo> categories = new ArrayList<>();
+				categories.add(category("parent", "Parent", null));
+				for (int i = 0; i < 30; i++)
+					categories.add(category("child-" + i, "Parent / Child " + i, "parent"));
+				CategoryPicker picker = new CategoryPicker();
+				picker.setCategories(categories);
+				picker.setSelectedKey("parent");
+				frame.add(picker);
+				frame.pack();
+				frame.setVisible(true);
+				frame.validate();
+				JPanel warning = value(picker, "warning", JPanel.class);
+				JScrollPane scroll = (JScrollPane) warning.getComponent(1);
+				assertTrue(scroll.getHeight() < 150);
+				assertTrue(scroll.getVerticalScrollBar().isVisible());
+				JButton last = buttons(picker).get(30);
+				last.scrollRectToVisible(new java.awt.Rectangle(0, 0, last.getWidth(), last.getHeight()));
+				assertTrue(scroll.getViewport().getViewPosition().y > 0);
+				assertEquals("parent", picker.getSelectedKey());
+				last.doClick();
+				assertEquals("child-29", picker.getSelectedKey());
+			} finally {
+				frame.dispose();
+			}
+		});
+	}
+
+	@Test
 	@org.junit.jupiter.api.condition.EnabledIfSystemProperty(named = "pos.test.robot", matches = "true")
 	void physicalKeyboardCanOpenNavigateSearchAndEscape() throws Exception {
 		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
@@ -166,7 +256,11 @@ class CategoryPickerTest {
 				frame[0] = new JFrame("Category picker keyboard verification");
 				frame[0].add(picker[0]);
 				frame[0].pack();
+				frame[0].setLocationRelativeTo(null);
 				frame[0].setVisible(true);
+				if (java.awt.Desktop.isDesktopSupported()
+						&& java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_REQUEST_FOREGROUND))
+					java.awt.Desktop.getDesktop().requestForeground(true);
 				frame[0].toFront();
 				picker[0].requestFocusInWindow();
 			});
@@ -182,7 +276,19 @@ class CategoryPickerTest {
 			robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
 			robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
 			robot.waitForIdle();
-			key(robot, java.awt.event.KeyEvent.VK_ESCAPE);
+			SwingUtilities.invokeAndWait(() -> {
+				JPopupMenu popup = value(picker[0], "popup", JPopupMenu.class);
+				if (popup != null)
+					popup.setVisible(false);
+				frame[0].toFront();
+				picker[0].requestFocusInWindow();
+			});
+			boolean[] focused = {false};
+			for (int i = 0; i < 50 && !focused[0]; i++) {
+				robot.delay(100);
+				SwingUtilities.invokeAndWait(() -> focused[0] = buttons(picker[0]).get(0).isFocusOwner());
+			}
+			assertTrue(focused[0], "The desktop must focus the picker before physical keyboard input");
 			key(robot, java.awt.event.KeyEvent.VK_ENTER);
 			SwingUtilities.invokeAndWait(() -> assertTrue(value(picker[0], "popup", JPopupMenu.class).isVisible()));
 			key(robot, java.awt.event.KeyEvent.VK_RIGHT);
@@ -193,7 +299,9 @@ class CategoryPickerTest {
 			key(robot, java.awt.event.KeyEvent.VK_ENTER);
 			SwingUtilities.invokeAndWait(() -> assertEquals("long", picker[0].getSelectedKey()));
 			key(robot, java.awt.event.KeyEvent.VK_ENTER);
+			robot.delay(200);
 			SwingUtilities.invokeAndWait(() -> value(picker[0], "rows", JList.class).requestFocusInWindow());
+			awaitFocus(robot, value(picker[0], "rows", JList.class));
 			key(robot, java.awt.event.KeyEvent.VK_M);
 			SwingUtilities
 					.invokeAndWait(() -> assertEquals("m", value(picker[0], "search", JTextField.class).getText()));
@@ -210,6 +318,12 @@ class CategoryPickerTest {
 			});
 			key(robot, java.awt.event.KeyEvent.VK_ESCAPE);
 			SwingUtilities.invokeAndWait(() -> assertFalse(value(picker[0], "popup", JPopupMenu.class).isVisible()));
+			key(robot, java.awt.event.KeyEvent.VK_ENTER);
+			SwingUtilities.invokeAndWait(
+					() -> buttons(value(picker[0], "bottom", JPanel.class)).get(0).requestFocusInWindow());
+			awaitFocus(robot, buttons(value(picker[0], "bottom", JPanel.class)).get(0));
+			key(robot, java.awt.event.KeyEvent.VK_ENTER);
+			SwingUtilities.invokeAndWait(() -> assertEquals("women", picker[0].getSelectedKey()));
 		} finally {
 			SwingUtilities.invokeAndWait(() -> {
 				if (frame[0] != null)
@@ -221,6 +335,15 @@ class CategoryPickerTest {
 		robot.keyPress(code);
 		robot.keyRelease(code);
 		robot.waitForIdle();
+		robot.delay(100);
+	}
+	private static void awaitFocus(java.awt.Robot robot, Component component) throws Exception {
+		boolean[] focused = {false};
+		for (int i = 0; i < 50 && !focused[0]; i++) {
+			robot.delay(100);
+			SwingUtilities.invokeAndWait(() -> focused[0] = component.isFocusOwner());
+		}
+		assertTrue(focused[0], "Desktop focus must reach the requested popup control");
 	}
 
 	@Test
@@ -269,9 +392,10 @@ class CategoryPickerTest {
 		for (Component component : container.getComponents()) {
 			if (!component.isVisible())
 				continue;
-			if (component instanceof JButton button)
-				result.add(button);
-			else if (component instanceof Container child)
+			if (component instanceof JButton button) {
+				if (button.getActionMap().get("picker.click") != null)
+					result.add(button);
+			} else if (component instanceof Container child)
 				result.addAll(buttons(child));
 		}
 		return result;
