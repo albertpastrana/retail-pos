@@ -158,6 +158,9 @@ public class AppUser {
 		if (ROLE_ADMINISTRATOR.equals(m_sRole)) {
 			m_apermissions.add("com.openbravo.pos.admin.DemoModeAction");
 		}
+		if (com.openbravo.pos.inventory.BrandService.isManager(this)) {
+			m_apermissions.add(com.openbravo.pos.inventory.BrandService.PERMISSION);
+		}
 
 		String sRolePermisions = dlSystem.findRolePermissions(m_sRole);
 
@@ -180,6 +183,10 @@ public class AppUser {
 	}
 
 	public boolean hasPermission(String classname) {
+		if (com.openbravo.pos.inventory.BrandService.PERMISSION.equals(classname)
+				&& !com.openbravo.pos.inventory.BrandService.isManager(this)) {
+			return false;
+		}
 		if (m_apermissions == null || !m_apermissions.contains(classname)) {
 			return false;
 		}

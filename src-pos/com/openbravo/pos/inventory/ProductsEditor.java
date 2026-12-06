@@ -128,6 +128,20 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		productAttributes.setSession(session, dirty);
 
 		m_jRef.getDocument().addDocumentListener(dirty);
+		brandEditor().getDocument().addDocumentListener(dirty);
+		DocumentListener familyPreview = new DocumentListener() {
+			public void insertUpdate(DocumentEvent e) {
+				updateFamilyPreview();
+			}
+			public void removeUpdate(DocumentEvent e) {
+				updateFamilyPreview();
+			}
+			public void changedUpdate(DocumentEvent e) {
+				updateFamilyPreview();
+			}
+		};
+		m_jRef.getDocument().addDocumentListener(familyPreview);
+		brandEditor().getDocument().addDocumentListener(familyPreview);
 		m_jName.getDocument().addDocumentListener(dirty);
 		m_jComment.addActionListener(dirty);
 		m_jVoucher.addActionListener(dirty);
@@ -249,6 +263,12 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		taxeslogic = new TaxesLogic(taxsent.list());
 
 		m_jCategory.setCategories(m_sentcat.list());
+		Object selectedBrand = m_jBrand.getEditor().getItem();
+		m_jBrand.removeAllItems();
+		for (Object brand : m_dlSales.getBrandsList().list()) {
+			m_jBrand.addItem((String) brand);
+		}
+		m_jBrand.setSelectedItem(selectedBrand);
 
 		taxcatmodel = new ComboBoxValModel(taxcatsent.list());
 		m_jTax.setModel(taxcatmodel);
@@ -272,7 +292,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(null);
 		m_jName.setText(null);
 		m_jFamily.setText(null);
-		m_jBrand.setText(null);
+		m_jBrand.setSelectedItem(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
 		m_jCategory.setSelectedKey(null);
@@ -339,7 +359,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(null);
 		m_jName.setText(null);
 		m_jFamily.setText(null);
-		m_jBrand.setText(null);
+		m_jBrand.setSelectedItem(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
 		m_jCategory.setSelectedKey(null);
@@ -361,7 +381,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setEnabled(true);
 		m_jName.setEnabled(true);
 		m_jFamily.setEnabled(false);
-		m_jBrand.setEnabled(false);
+		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
 		m_jCategory.setEnabled(true);
@@ -406,7 +426,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(Formats.STRING.formatValue(myprod[2]));
 		m_jName.setText(Formats.STRING.formatValue(myprod[3]));
 		m_jFamily.setText(Formats.STRING.formatValue(myprod[17]));
-		m_jBrand.setText(Formats.STRING.formatValue(myprod[18]));
+		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
 		m_jPriceBuy.setText(Formats.CURRENCY.formatValue(myprod[5]));
@@ -429,6 +449,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef.setEnabled(false);
 		m_jCode.setEnabled(false);
 		m_jName.setEnabled(false);
+		m_jBrand.setEnabled(false);
 		m_jComment.setEnabled(false);
 		m_jVoucher.setEnabled(false);
 		m_jCategory.setEnabled(false);
@@ -493,10 +514,11 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 
 	private java.util.List<Object> batchOtherSnapshot() {
 		return java.util.Arrays.asList(m_jRef.getText(), m_jCode.getText(), m_jName.getText(), m_jFamily.getText(),
-				m_jComment.isSelected(), m_jVoucher.isSelected(), taxcatmodel.getSelectedKey(), m_jPriceBuy.getText(),
-				m_jPriceBuyWholesale.getText(), m_jImage.getImage(), m_jstockcost.getText(), m_jstockvolume.getText(),
-				m_jInCatalog.isSelected(), m_jCatalogOrder.getText(), txtAttributes.getText(), m_jStock.getText(),
-				m_jStockAdd.getText(), m_pendingFactory, m_pendingWholesale, productAttributes.batchSnapshot());
+				brandValue(), m_jComment.isSelected(), m_jVoucher.isSelected(), taxcatmodel.getSelectedKey(),
+				m_jPriceBuy.getText(), m_jPriceBuyWholesale.getText(), m_jImage.getImage(), m_jstockcost.getText(),
+				m_jstockvolume.getText(), m_jInCatalog.isSelected(), m_jCatalogOrder.getText(), txtAttributes.getText(),
+				m_jStock.getText(), m_jStockAdd.getText(), m_pendingFactory, m_pendingWholesale,
+				productAttributes.batchSnapshot());
 	}
 
 	public void writeValueEdit(Object value) {
@@ -512,7 +534,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setText(Formats.STRING.formatValue(myprod[2]));
 		m_jName.setText(Formats.STRING.formatValue(myprod[3]));
 		m_jFamily.setText(Formats.STRING.formatValue(myprod[17]));
-		m_jBrand.setText(Formats.STRING.formatValue(myprod[18]));
+		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
 		m_jPriceBuy.setText(Formats.CURRENCY.formatValue(myprod[5]));
@@ -536,6 +558,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jCode.setEnabled(true);
 		m_jName.setEnabled(true);
 		m_jFamily.setEnabled(false);
+		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
 		m_jCategory.setEnabled(true);
@@ -592,8 +615,8 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		myprod[16] = Boolean.valueOf(m_jVoucher.isSelected());
 		// Keep the editor extras after the products row fields; FAMILY and BRAND are
 		// fields 17 and 18.
-		myprod[17] = m_jFamily.getText();
-		myprod[18] = m_jBrand.getText();
+		myprod[18] = brandValue();
+		myprod[17] = CatalogVariantModel.family(m_jRef.getText(), (String) myprod[18]);
 		myprod[19] = Formats.DOUBLE.parseValue(m_jStock.getText());
 		myprod[20] = m_App.getInventoryLocation();
 		myprod[21] = m_pendingFactory > 0.0 ? new Double(m_pendingFactory) : null;
@@ -601,6 +624,21 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		myprod[23] = m_pendingWholesale > 0.0 ? new Double(m_pendingWholesale) : null;
 
 		return myprod;
+	}
+
+	private JTextField brandEditor() {
+		return (JTextField) m_jBrand.getEditor().getEditorComponent();
+	}
+
+	private String brandValue() {
+		String value = brandEditor().getText().trim();
+		return value.isEmpty() ? null : value;
+	}
+
+	private void updateFamilyPreview() {
+		if (!reportlock) {
+			m_jFamily.setText(CatalogVariantModel.family(m_jRef.getText(), brandValue()));
+		}
 	}
 
 	public Component getComponent() {
@@ -991,7 +1029,10 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef = new javax.swing.JTextField(14);
 		m_jName = new javax.swing.JTextField(32);
 		m_jFamily = new javax.swing.JTextField(14);
-		m_jBrand = new javax.swing.JTextField(14);
+		m_jBrand = new JComboBox<String>();
+		m_jBrand.setEditable(true);
+		brandEditor().setColumns(14);
+		m_jBrand.setPrototypeDisplayValue("Mariola Playbra");
 		m_jCode = new javax.swing.JTextField(14);
 		m_jImage = new com.openbravo.data.gui.JImageEditor();
 		m_jImage.setPreferredSize(new Dimension(200, 180));
@@ -1341,7 +1382,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private javax.swing.JCheckBox m_jInCatalog;
 	private javax.swing.JTextField m_jName;
 	private javax.swing.JTextField m_jFamily;
-	private javax.swing.JTextField m_jBrand;
+	private JComboBox<String> m_jBrand;
 	private javax.swing.JTextField m_jPriceBuy;
 	private javax.swing.JTextField m_jPriceBuyWholesale;
 	private javax.swing.JTextField m_jPriceSecondary;

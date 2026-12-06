@@ -1,0 +1,294 @@
+package com.openbravo.pos.inventory;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.FlatLightLaf;
+import com.openbravo.data.loader.Session;
+import com.openbravo.data.user.DirtyManager;
+import com.openbravo.pos.forms.*;
+import com.openbravo.pos.theme.RetailPOSTheme;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.*;
+import org.junit.jupiter.api.Test;
+
+class BrandEditingUiTest {
+
+	@Test
+	void editorPersistsBrandAndFamilyWithoutRepricingInAllLanguages() throws Exception {
+		String url = "jdbc:derby:memory:brandEditor" + UUID.randomUUID() + ";create=true";
+		BrandServiceTest.migrate(url);
+		Session session = new Session(url, null, null);
+		Locale previous = Locale.getDefault();
+		LookAndFeel previousTheme = UIManager.getLookAndFeel();
+		try {
+			RetailPOSTheme.registerDefaultsSource();
+			DataLogicSales sales = new DataLogicSales();
+			sales.init(session);
+			BrandServiceTest.product(session.getConnection(), "brand-edit", "Misspelt");
+			for (String language : List.of("en", "es", "ca")) {
+				for (boolean dark : new boolean[]{false, true}) {
+					AppLocal.setLocale(Locale.forLanguageTag(language));
+					UIManager.setLookAndFeel(dark ? new FlatDarkLaf() : new FlatLightLaf());
+					RetailPOSTheme.applyFonts();
+					SwingUtilities.invokeAndWait(() -> {
+						try {
+							DirtyManager dirty = new DirtyManager();
+							ProductsEditor editor = new ProductsEditor(
+									app(session, BrandServiceTest.user(session, AppUser.ROLE_MANAGER)), sales, dirty);
+							editor.activate();
+							JComboBox<?> brand = field(editor, "m_jBrand", JComboBox.class);
+							JTextField input = (JTextField) brand.getEditor().getEditorComponent();
+							JTextField reference = field(editor, "m_jRef", JTextField.class);
+							JTextField family = field(editor, "m_jFamily", JTextField.class);
+							assertFalse(brand.isEnabled());
+							assertTrue(brand.isEditable());
+							assertTrue(input.isFocusable());
+							Object[] row = row();
+							editor.writeValueEdit(row);
+							dirty.setDirty(false);
+							assertTrue(brand.isEnabled());
+							assertTrue(brand.getItemCount() > 0);
+							brand.setSelectedItem("  Massana  ");
+							assertTrue(dirty.isDirty());
+							assertEquals("Massana|123", family.getText());
+							assertTrue(editor.captureBatchDraft(row).otherChanged);
+							Object[] edited = (Object[]) editor.createValue();
+							assertEquals("Massana", edited[18]);
+							assertEquals(17.0, edited[6]);
+							sales.getProductCatUpdate().exec(edited);
+							assertEquals("Massana|123", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
+									"ID", "brand-edit", "FAMILY"));
+							editor.writeValueEdit(edited);
+							assertEquals("Massana", input.getText());
+							reference.setText("456-XL");
+							assertEquals("Massana|456", family.getText());
+							input.setText(" ");
+							edited = (Object[]) editor.createValue();
+							assertNull(edited[18]);
+							assertNull(edited[17]);
+							sales.getProductCatUpdate().exec(edited);
+							assertNull(BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", "brand-edit",
+									"BRAND"));
+							assertNull(BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", "brand-edit",
+									"FAMILY"));
+							editor.writeValueDelete(edited);
+							assertFalse(brand.isEnabled());
+							editor.writeValueInsert();
+							assertTrue(brand.isEnabled());
+							input.setText("Ysabel Mora");
+							reference.setText("12345-XL-" + UUID.randomUUID());
+							field(editor, "m_jName", JTextField.class).setText("Brand create " + UUID.randomUUID());
+							field(editor, "m_jCode", JTextField.class).setText(UUID.randomUUID().toString());
+							field(editor, "m_jCategory", CategoryPicker.class).setSelectedKey("gift-vouchers");
+							field(editor, "m_jTax", JComboBox.class).setSelectedIndex(0);
+							Object[] created = (Object[]) editor.createValue();
+							created[5] = 5.0;
+							created[6] = 17.0;
+							sales.getProductCatInsert().exec(created);
+							assertEquals("Ysabel Mora|12345", BrandServiceTest.value(session.getConnection(),
+									"PRODUCTS", "ID", (String) created[0], "FAMILY"));
+							for (int width : new int[]{1024, 1280}) {
+								editor.setSize(width, 720);
+								layout(editor);
+								assertTrue(brand.getWidth() > 80);
+								assertTrue(brand.getParent().getWidth() >= brand.getX() + brand.getWidth());
+							}
+							snapshot(editor, "editor-" + language + "-" + dark);
+						} catch (Exception e) {
+							throw new RuntimeException(e);
+						}
+					});
+				}
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+			UIManager.setLookAndFeel(previousTheme);
+			session.close();
+		}
+	}
+
+	@Test
+	void brandsSearchSelectionAndRenameDialogsWorkWithSafeCancellation() throws Exception {
+		String url = "jdbc:derby:memory:brandsUi" + UUID.randomUUID() + ";create=true";
+		BrandServiceTest.migrate(url);
+		Session session = new Session(url, null, null);
+		Locale previous = Locale.getDefault();
+		LookAndFeel previousTheme = UIManager.getLookAndFeel();
+		try {
+			RetailPOSTheme.registerDefaultsSource();
+			BrandServiceTest.product(session.getConnection(), "brand-ui", "Masana");
+			for (String language : List.of("en", "es", "ca")) {
+				for (boolean dark : new boolean[]{false, true}) {
+					AppLocal.setLocale(Locale.forLanguageTag(language));
+					UIManager.setLookAndFeel(dark ? new FlatDarkLaf() : new FlatLightLaf());
+					RetailPOSTheme.applyFonts();
+					SwingUtilities.invokeAndWait(() -> {
+						try {
+							BrandsPanel panel = new BrandsPanel();
+							panel.init(app(session, BrandServiceTest.user(session, AppUser.ROLE_MANAGER)));
+							panel.activate();
+							JTextField search = field(panel, "search", JTextField.class);
+							JTable table = field(panel, "table", JTable.class);
+							JButton rename = field(panel, "rename", JButton.class);
+							assertFalse(rename.isEnabled());
+							search.setText("Masana");
+							assertEquals(1, table.getRowCount());
+							table.setRowSelectionInterval(0, 0);
+							assertTrue(rename.isEnabled());
+							for (int width : new int[]{640, 1024, 1280}) {
+								panel.setSize(width, 720);
+								layout(panel);
+								assertTrue(rename.getWidth() >= rename.getPreferredSize().width);
+								assertTrue(search.getWidth() >= 80);
+							}
+							snapshot(panel, "brands-" + language + "-" + dark);
+							search.setText("[missing]");
+							assertEquals(0, table.getRowCount());
+							assertFalse(rename.isEnabled());
+							search.setText("Masana");
+							table.setRowSelectionInterval(0, 0);
+							if (language.equals("ca") && dark) {
+								// Drive actual modal dialogs on Swing's nested event loop.
+								driveRename(rename, false);
+								assertEquals("Masana", BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID",
+										"brand-ui", "BRAND"));
+								driveRename(rename, true);
+								assertEquals("Massana", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
+										"ID", "brand-ui", "BRAND"));
+								assertEquals("Massana|123", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
+										"ID", "brand-ui", "FAMILY"));
+							}
+						} catch (Exception e) {
+							throw new RuntimeException(e);
+						}
+					});
+				}
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+			UIManager.setLookAndFeel(previousTheme);
+			session.close();
+		}
+	}
+
+	private static void driveRename(JButton rename, boolean confirm) {
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		long deadline = System.currentTimeMillis() + 10000;
+		Timer timer = new Timer(100, null);
+		timer.addActionListener(event -> {
+			try {
+				if (System.currentTimeMillis() > deadline)
+					throw new AssertionError("Rename dialog timed out");
+				for (java.awt.Window window : java.awt.Window.getWindows()) {
+					if (!(window instanceof JDialog dialog) || !dialog.isShowing())
+						continue;
+					List<JOptionPane> panes = components(dialog, JOptionPane.class);
+					if (!panes.isEmpty() && panes.get(0).getWantsInput()) {
+						JOptionPane pane = panes.get(0);
+						pane.setInputValue("Massana");
+						pane.setValue(JOptionPane.OK_OPTION);
+					} else {
+						assertEquals(AppLocal.getIntString("confirm.cancel"),
+								dialog.getRootPane().getDefaultButton().getText());
+						String key = confirm ? "brands.confirm" : "confirm.cancel";
+						JButton button = components(dialog, JButton.class).stream()
+								.filter(b -> b.getText().equals(AppLocal.getIntString(key))).findFirst().orElseThrow();
+						button.doClick();
+					}
+				}
+			} catch (Throwable error) {
+				failure.set(error);
+				for (java.awt.Window window : java.awt.Window.getWindows())
+					if (window instanceof JDialog)
+						window.dispose();
+				timer.stop();
+			}
+		});
+		timer.start();
+		try {
+			rename.doClick();
+		} finally {
+			timer.stop();
+		}
+		if (failure.get() != null)
+			throw new AssertionError(failure.get());
+	}
+
+	private static Object[] row() {
+		Object[] row = new Object[24];
+		row[0] = "brand-edit";
+		row[1] = "123-M";
+		row[2] = "brand-edit";
+		row[3] = "Brand editing";
+		row[4] = false;
+		row[5] = 5.0;
+		row[6] = 17.0;
+		row[7] = "gift-vouchers";
+		row[8] = "000";
+		row[13] = false;
+		row[16] = false;
+		row[17] = "Misspelt|123-M";
+		row[18] = "Misspelt";
+		return row;
+	}
+
+	static AppView app(Session session, AppUser user) {
+		AppUserView view = (AppUserView) Proxy.newProxyInstance(AppUserView.class.getClassLoader(),
+				new Class[]{AppUserView.class},
+				(proxy, method, args) -> method.getName().equals("getUser") ? user : null);
+		return (AppView) Proxy.newProxyInstance(AppView.class.getClassLoader(), new Class[]{AppView.class},
+				(proxy, method, args) -> switch (method.getName()) {
+					case "getSession" -> session;
+					case "getInventoryLocation" -> "0";
+					case "getAppUserView" -> view;
+					default -> null;
+				});
+	}
+
+	private static <T> T field(Object object, String name, Class<T> type) throws Exception {
+		Field field = object.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return type.cast(field.get(object));
+	}
+	private static void layout(Container root) {
+		root.doLayout();
+		for (Component child : root.getComponents())
+			if (child instanceof Container container)
+				layout(container);
+	}
+
+	private static void snapshot(JComponent panel, String name) throws Exception {
+		java.nio.file.Path directory = java.nio.file.Path.of(System.getProperty("pos.test.outputDir", "build"),
+				"brand-review");
+		java.nio.file.Files.createDirectories(directory);
+		java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(panel.getWidth(), panel.getHeight(),
+				java.awt.image.BufferedImage.TYPE_INT_RGB);
+		java.awt.Graphics2D graphics = image.createGraphics();
+		try {
+			panel.printAll(graphics);
+		} finally {
+			graphics.dispose();
+		}
+		javax.imageio.ImageIO.write(image, "png", directory.resolve(name + ".png").toFile());
+	}
+	private static <T> List<T> components(Container root, Class<T> type) {
+		List<T> result = new ArrayList<>();
+		for (Component child : root.getComponents()) {
+			if (type.isInstance(child))
+				result.add(type.cast(child));
+			if (child instanceof Container container)
+				result.addAll(components(container, type));
+		}
+		return result;
+	}
+}
