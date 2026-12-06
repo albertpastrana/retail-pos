@@ -19,6 +19,8 @@
 
 package com.openbravo.data.loader;
 
+import java.util.List;
+
 /**
  *
  * @author adrian
@@ -164,4 +166,47 @@ public abstract class QBFCompareEnum {
 	}
 
 	public abstract String getExpression(String sField, String sSQLValue);
+
+	/** Builds SQL structure separately from raw values supplied by the operator. */
+	String getParameterizedExpression(String field, Object value, List<Object> parameters) {
+		if (this == COMP_NONE)
+			return null;
+		if (this == COMP_ISNULL)
+			return field + " IS NULL";
+		if (this == COMP_ISNOTNULL)
+			return field + " IS NOT NULL";
+		if (this == COMP_CONTAINS || this == COMP_STARTSWITH || this == COMP_IN) {
+			if (value == null)
+				return null;
+			String text = value.toString();
+			if (this == COMP_IN) {
+				String[] values = text.split(",", -1);
+				for (String item : values)
+					parameters.add(item);
+				return field + " IN (" + String.join(", ", java.util.Collections.nCopies(values.length, "?")) + ")";
+			}
+			String[] terms = this == COMP_CONTAINS ? SearchTerms.split(text) : new String[]{text};
+			if (terms.length == 0 || text.isEmpty())
+				return null;
+			StringBuilder expression = new StringBuilder();
+			for (String term : terms) {
+				if (expression.length() > 0)
+					expression.append(" AND ");
+				expression.append(likeIgnoreCase(field, "?"));
+				parameters.add((this == COMP_CONTAINS ? "%" : "") + term + "%");
+			}
+			return expression.toString();
+		}
+		if (this == COMP_BLOOKUP) {
+			for (int repeat = 0; repeat < 2; repeat++) {
+				parameters.add(value);
+				parameters.add(value == null ? null : "0" + value);
+				parameters.add(value == null ? null : "00" + value);
+			}
+			return "(" + field + " IN (?, ?, ?) OR EXISTS (SELECT 1 FROM BARCODE_TABLE "
+					+ "WHERE BARCODE_TABLE.PID = PRODUCTS.ID AND BARCODE_TABLE.CODE IN (?, ?, ?)))";
+		}
+		parameters.add(value);
+		return getExpression(field, "?");
+	}
 }

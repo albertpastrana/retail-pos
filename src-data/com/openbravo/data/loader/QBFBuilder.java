@@ -20,6 +20,8 @@
 package com.openbravo.data.loader;
 
 import com.openbravo.basic.BasicException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  *
@@ -67,17 +69,25 @@ public class QBFBuilder implements ISQLBuilderStatic {
 	}
 
 	public String getSQL(SerializerWrite sw, Object params) throws BasicException {
+		return build(sw, params).sql();
+	}
+
+	public record Query(String sql, List<Object> parameters) {
+	}
+
+	public Query build(SerializerWrite sw, Object params) throws BasicException {
 
 		QBFParameter mydw = new QBFParameter(m_asFindFields);
+		List<Object> parameters = new ArrayList<>();
 		if (sw == null || params == null) {
-			return m_sSentNullFilter;
+			return new Query(m_sSentNullFilter, parameters);
 		} else {
 			sw.writeValues(mydw, params);
-			String sFilter = mydw.getFilter();
+			String sFilter = mydw.getFilter(parameters);
 			if (sFilter.length() == 0) {
-				return m_sSentNullFilter; // no hay filtro
+				return new Query(m_sSentNullFilter, parameters);
 			} else {
-				return m_sSentBeginPart + "(" + sFilter + ")" + m_sSentEndPart; // incluimos el filtro
+				return new Query(m_sSentBeginPart + "(" + sFilter + ")" + m_sSentEndPart, parameters);
 			}
 		}
 	}
@@ -86,51 +96,47 @@ public class QBFBuilder implements ISQLBuilderStatic {
 
 		private String[] m_asFindFields;
 		private QBFCompareEnum[] m_aiCondFields;
-		private String[] m_aParams;
+		private Object[] m_aParams;
 
 		public QBFParameter(String[] asFindFields) {
 			m_asFindFields = asFindFields;
 			m_aiCondFields = new QBFCompareEnum[asFindFields.length];
-			m_aParams = new String[asFindFields.length];
-
-			for (int i = 0; i < m_aParams.length; i++) {
-				m_aParams[i] = DataWriteUtils.getSQLValue((Object) null);
-			}
+			m_aParams = new Object[asFindFields.length];
 		}
 
 		public void setDouble(int paramIndex, Double dValue) throws BasicException {
 			if ((paramIndex - 1) % 2 == 0) {
 				throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(dValue);
+				m_aParams[(paramIndex - 1) / 2] = dValue;
 			}
 		}
 		public void setBoolean(int paramIndex, Boolean bValue) throws BasicException {
 			if ((paramIndex - 1) % 2 == 0) {
 				throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(bValue);
+				m_aParams[(paramIndex - 1) / 2] = bValue;
 			}
 		}
 		public void setInt(int paramIndex, Integer iValue) throws BasicException {
 			if ((paramIndex - 1) % 2 == 0) {
 				throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(iValue);
+				m_aParams[(paramIndex - 1) / 2] = iValue;
 			}
 		}
 		public void setString(int paramIndex, String sValue) throws BasicException {
 			if ((paramIndex - 1) % 2 == 0) {
 				throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(sValue);
+				m_aParams[(paramIndex - 1) / 2] = sValue;
 			}
 		}
 		public void setTimestamp(int paramIndex, java.util.Date dValue) throws BasicException {
 			if ((paramIndex - 1) % 2 == 0) {
 				throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(dValue);
+				m_aParams[(paramIndex - 1) / 2] = dValue;
 			}
 		}
 		// public void setBinaryStream(int paramIndex, java.io.InputStream in, int
@@ -156,11 +162,11 @@ public class QBFBuilder implements ISQLBuilderStatic {
 					throw new BasicException(LocalRes.getIntString("exception.nocompare"));
 				}
 			} else {
-				m_aParams[(paramIndex - 1) / 2] = DataWriteUtils.getSQLValue(value);
+				m_aParams[(paramIndex - 1) / 2] = value;
 			}
 		}
 
-		public String getFilter() {
+		public String getFilter(List<Object> parameters) {
 			// El retorno debe ser siempre una expresion valida puesto que no se donde sera
 			// insertada.
 
@@ -168,7 +174,7 @@ public class QBFBuilder implements ISQLBuilderStatic {
 
 			String sItem;
 			for (int i = 0; i < m_asFindFields.length; i++) {
-				sItem = m_aiCondFields[i].getExpression(m_asFindFields[i], m_aParams[i]);
+				sItem = m_aiCondFields[i].getParameterizedExpression(m_asFindFields[i], m_aParams[i], parameters);
 				if (sItem != null) {
 					if (sFilter.length() > 0) {
 						sFilter.append(" AND ");
