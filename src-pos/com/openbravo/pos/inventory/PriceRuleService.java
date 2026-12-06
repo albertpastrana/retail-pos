@@ -188,9 +188,12 @@ public final class PriceRuleService {
 		int changed = 0;
 		TaxRegime regime = getTaxRegime();
 		Map<String, Double> taxRates = findCurrentTaxRates();
-		connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
-		connection.setAutoCommit(false);
+		boolean transactionStarted = false;
+		Throwable failure = null;
 		try {
+			connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+			connection.setAutoCommit(false);
+			transactionStarted = true;
 			java.util.Set<String> ruleBrands = explicitRuleBrands(brand);
 			String sql = "SELECT ID, PRICEBUY, PRICESELL, TAXCAT, BRAND FROM PRODUCTS WHERE PRICEBUY > 0"
 					+ (brand == null ? "" : " AND BRAND = ?");
@@ -218,12 +221,37 @@ public final class PriceRuleService {
 			}
 			connection.commit();
 			return changed;
-		} catch (SQLException e) {
-			connection.rollback();
+		} catch (SQLException | RuntimeException e) {
+			failure = e;
+			if (transactionStarted) {
+				try {
+					connection.rollback();
+				} catch (SQLException rollback) {
+					e.addSuppressed(rollback);
+				}
+			}
 			throw e;
 		} finally {
-			connection.setAutoCommit(oldAutoCommit);
-			connection.setTransactionIsolation(oldIsolation);
+			SQLException cleanup = null;
+			try {
+				connection.setAutoCommit(oldAutoCommit);
+			} catch (SQLException error) {
+				cleanup = error;
+			}
+			try {
+				connection.setTransactionIsolation(oldIsolation);
+			} catch (SQLException error) {
+				if (cleanup == null)
+					cleanup = error;
+				else
+					cleanup.addSuppressed(error);
+			}
+			if (cleanup != null) {
+				if (failure != null)
+					failure.addSuppressed(cleanup);
+				else
+					throw cleanup;
+			}
 		}
 	}
 

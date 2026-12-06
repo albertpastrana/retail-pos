@@ -148,12 +148,14 @@ public final class BrandService {
 		if (!connection.getAutoCommit())
 			throw new SQLException("Brand rename requires its own transaction");
 		int isolation = connection.getTransactionIsolation();
-		connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
-		connection.setAutoCommit(false);
 		Counts changed;
 		boolean committed = false;
+		boolean transactionStarted = false;
 		Throwable failure = null;
 		try {
+			connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
+			connection.setAutoCommit(false);
+			transactionStarted = true;
 			Preview current = preview(connection, approved.oldName(), approved.newName());
 			if (!approved.equals(current))
 				throw new SQLException(AppLocal.getIntString("brands.changed"));
@@ -181,7 +183,7 @@ public final class BrandService {
 					+ changed.fallbackPrices());
 		} catch (SQLException | RuntimeException error) {
 			failure = error;
-			if (!committed) {
+			if (!committed && transactionStarted) {
 				try {
 					connection.rollback();
 				} catch (SQLException rollback) {

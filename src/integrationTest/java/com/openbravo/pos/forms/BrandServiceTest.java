@@ -104,12 +104,17 @@ public class BrandServiceTest {
 		String url = "jdbc:derby:memory:brandScope" + UUID.randomUUID() + ";create=true";
 		migrate(url);
 		Session observer = new Session(url, null, null);
+		AtomicReference<String> failAt = new AtomicReference<>("");
+		java.util.concurrent.atomic.AtomicBoolean isolationRestored = new java.util.concurrent.atomic.AtomicBoolean();
 		Session guarded = new Session(url, null, null) {
 			@Override
 			public Connection getConnection() throws SQLException {
 				Connection actual = super.getConnection();
 				return (Connection) java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(),
 						new Class[]{Connection.class}, (proxy, method, args) -> {
+							if (method.getName().equals("setAutoCommit") && Boolean.FALSE.equals(args[0])
+									&& failAt.get().equals("setup"))
+								throw new SQLException("Forced transaction setup failure");
 							if (method.getName().equals("prepareStatement") && args[0].toString()
 									.startsWith("SELECT ID, BRAND, MARKUP_PERCENT, ROUNDING FROM PRICE_RULES")) {
 								assertFalse(actual.getAutoCommit(),
@@ -117,7 +122,17 @@ public class BrandServiceTest {
 								assertEquals(Connection.TRANSACTION_SERIALIZABLE, actual.getTransactionIsolation());
 							}
 							try {
-								return method.invoke(actual, args);
+								Object result = method.invoke(actual, args);
+								if (method.getName().equals("setAutoCommit") && Boolean.TRUE.equals(args[0])
+										&& (failAt.get().equals("autoCleanup") || failAt.get().equals("bothCleanup")))
+									throw new SQLException("Forced auto-commit restoration failure");
+								if (method.getName().equals("setTransactionIsolation")
+										&& !Integer.valueOf(Connection.TRANSACTION_SERIALIZABLE).equals(args[0])) {
+									isolationRestored.set(true);
+									if (failAt.get().equals("bothCleanup"))
+										throw new SQLException("Forced isolation restoration failure");
+								}
+								return result;
 							} catch (java.lang.reflect.InvocationTargetException error) {
 								throw error.getCause();
 							}
@@ -147,6 +162,22 @@ public class BrandServiceTest {
 			assertEquals(PriceRuleService.calculateGross(5, 0, replacement, rules.getTaxRegime()),
 					((Number) value(observer.getConnection(), "PRODUCTS", "ID", "scope-default", "PRICESELL"))
 							.doubleValue());
+			int originalIsolation = guarded.getConnection().getTransactionIsolation();
+			for (String stage : new String[]{"setup", "autoCleanup", "bothCleanup"}) {
+				isolationRestored.set(false);
+				failAt.set(stage);
+				SQLException error = assertThrows(SQLException.class,
+						() -> new PriceRuleService(guarded).repriceProductsUsingOldRule(null, old, replacement));
+				assertTrue(isolationRestored.get(), "Isolation cleanup must run after " + stage);
+				assertEquals(originalIsolation, guarded.getConnection().getTransactionIsolation());
+				assertTrue(guarded.getConnection().getAutoCommit());
+				if (stage.equals("bothCleanup")) {
+					assertEquals("Forced auto-commit restoration failure", error.getMessage());
+					assertEquals(1, error.getSuppressed().length);
+					assertEquals("Forced isolation restoration failure", error.getSuppressed()[0].getMessage());
+				}
+			}
+			failAt.set("");
 		} finally {
 			guarded.close();
 			observer.close();
