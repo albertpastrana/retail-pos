@@ -81,7 +81,7 @@ public class PaymentsModel {
 				closed.getDateEnd());
 	}
 
-	private static PaymentsModel loadInstance(AppView app, String money, String host, int seq, Date dateStart,
+	public static PaymentsModel loadInstance(AppView app, String money, String host, int seq, Date dateStart,
 			Date dateEnd) throws BasicException {
 
 		PaymentsModel p = new PaymentsModel();
@@ -92,10 +92,11 @@ public class PaymentsModel {
 		p.m_dDateStart = dateStart;
 		p.m_dDateEnd = dateEnd;
 
-		// Pagos
+		// Keep manual movements in the count so a float-only session can close,
+		// but exclude them from takings. Internal voucher movements remain excluded.
 		Object[] valtickets = (Object[]) new StaticSentence(app.getSession(),
-				"SELECT COUNT(*), SUM(PAYMENTS.TOTAL) " + "FROM PAYMENTS, RECEIPTS "
-						+ "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
+				"SELECT COUNT(*), SUM(CASE WHEN PAYMENTS.PAYMENT IN ('cashin', 'cashout') THEN 0 ELSE PAYMENTS.TOTAL END) "
+						+ "FROM PAYMENTS, RECEIPTS " + "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
 						+ "AND PAYMENTS.PAYMENT NOT IN ('paperin', 'paperout')",
 				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.INT, Datas.DOUBLE}))
 				.find(money);
@@ -150,10 +151,11 @@ public class PaymentsModel {
 			p.m_dSalesTaxes = (Double) rectaxes[0];
 		}
 
-		List<SalesLine> asales = new StaticSentence(app.getSession(), "SELECT TAXCATEGORIES.NAME, SUM(TAXLINES.AMOUNT) "
-				+ "FROM RECEIPTS, TAXLINES, TAXES, TAXCATEGORIES WHERE RECEIPTS.ID = TAXLINES.RECEIPT AND TAXLINES.TAXID = TAXES.ID AND TAXES.CATEGORY = TAXCATEGORIES.ID "
-				+ "AND RECEIPTS.MONEY = ?" + "GROUP BY TAXCATEGORIES.NAME", SerializerWriteString.INSTANCE,
-				new SerializerReadClass(PaymentsModel.SalesLine.class)).list(money);
+		List<SalesLine> asales = new StaticSentence(app.getSession(),
+				"SELECT TAXCATEGORIES.NAME, SUM(TAXLINES.AMOUNT), SUM(TAXLINES.BASE) "
+						+ "FROM RECEIPTS, TAXLINES, TAXES, TAXCATEGORIES WHERE RECEIPTS.ID = TAXLINES.RECEIPT AND TAXLINES.TAXID = TAXES.ID AND TAXES.CATEGORY = TAXCATEGORIES.ID "
+						+ "AND RECEIPTS.MONEY = ?" + "GROUP BY TAXCATEGORIES.NAME",
+				SerializerWriteString.INSTANCE, new SerializerReadClass(PaymentsModel.SalesLine.class)).list(money);
 		if (asales == null) {
 			p.m_lsales = new ArrayList<SalesLine>();
 		} else {
@@ -253,6 +255,14 @@ public class PaymentsModel {
 		return Formats.CURRENCY.formatValue(m_dSalesBase);
 	}
 
+	public double getSalesBase() {
+		return m_dSalesBase == null ? 0.0 : m_dSalesBase;
+	}
+
+	public double getSalesTaxes() {
+		return m_dSalesTaxes == null ? 0.0 : m_dSalesTaxes;
+	}
+
 	public String printSalesSubtotal() {
 		return printSalesBase();
 	}
@@ -302,10 +312,12 @@ public class PaymentsModel {
 
 		private String m_SalesTaxName;
 		private Double m_SalesTaxes;
+		private Double base;
 
 		public void readValues(DataRead dr) throws BasicException {
 			m_SalesTaxName = dr.getString(1);
 			m_SalesTaxes = dr.getDouble(2);
+			base = dr.getDouble(3);
 		}
 
 		public String printTaxName() {
@@ -324,7 +336,14 @@ public class PaymentsModel {
 			return m_SalesTaxes;
 		}
 
+		public double getBase() {
+			return base == null ? 0.0 : base;
+		}
+
 		private void scale(double factor) {
+			if (base != null) {
+				base *= factor;
+			}
 			if (m_SalesTaxes != null) {
 				m_SalesTaxes = new Double(m_SalesTaxes.doubleValue() * factor);
 			}

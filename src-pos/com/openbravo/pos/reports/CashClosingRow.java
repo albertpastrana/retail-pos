@@ -13,6 +13,15 @@ public final class CashClosingRow {
 	private final int receiptCount;
 	private final double grossPayments;
 	private final double refunds;
+	private final java.util.Map<String, Double> payments = new java.util.TreeMap<>();
+
+	void addPayment(String method, double amount) {
+		payments.merge(method, amount, Double::sum);
+	}
+
+	public java.util.Map<String, Double> getPayments() {
+		return java.util.Collections.unmodifiableMap(payments);
+	}
 
 	public CashClosingRow(String money, String host, int sequence, Date dateStart, Date dateEnd, int receiptCount,
 			double grossPayments, double refunds) {

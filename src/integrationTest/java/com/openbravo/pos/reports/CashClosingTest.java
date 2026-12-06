@@ -66,11 +66,500 @@ public class CashClosingTest {
 					new SalesSummaryParameters(new Date(0L), new Date(2000000000000L)));
 
 			assertEquals(2, rows.size());
-			assertEquals(100.0, rows.get(0).getGrossPayments(), 0.000001);
-			assertEquals(-15.0, rows.get(0).getRefunds(), 0.000001);
-			assertEquals(85.0, rows.get(0).getNetPayments(), 0.000001);
-			assertEquals(1, rows.get(1).getReceiptCount());
-			assertEquals(true, rows.get(1).isOpen());
+			assertEquals(100.0, rows.get(1).getGrossPayments(), 0.000001);
+			assertEquals(-15.0, rows.get(1).getRefunds(), 0.000001);
+			assertEquals(85.0, rows.get(1).getNetPayments(), 0.000001);
+			assertEquals(1, rows.get(0).getReceiptCount());
+			assertEquals(true, rows.get(0).isOpen());
+			assertEquals(java.util.Map.of("cash", 100.0, "cashrefund", -15.0), rows.get(1).getPayments());
+		}
+	}
+
+	@Test
+	public void filtersByClosingDateAndKeepsOpenSessionsOutsideTheRange() throws Exception {
+		try (Connection connection = DriverManager
+				.getConnection("jdbc:derby:memory:cash-closing-boundaries;create=true")) {
+			try (Statement sql = connection.createStatement()) {
+				sql.execute(
+						"CREATE TABLE CLOSEDCASH (MONEY VARCHAR(255), HOST VARCHAR(255), HOSTSEQUENCE INTEGER, DATESTART TIMESTAMP, DATEEND TIMESTAMP)");
+				sql.execute("CREATE TABLE RECEIPTS (ID VARCHAR(255), MONEY VARCHAR(255))");
+				sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255), TICKETTYPE INTEGER)");
+				sql.execute("CREATE TABLE PAYMENTS (RECEIPT VARCHAR(255), PAYMENT VARCHAR(255), TOTAL DOUBLE)");
+				sql.execute(
+						"INSERT INTO CLOSEDCASH VALUES ('overnight', 'A', 1, TIMESTAMP('2026-12-01 20:40:00'), TIMESTAMP('2026-12-02 13:30:00')), "
+								+ "('after-end', 'A', 2, TIMESTAMP('2026-12-02 20:40:00'), TIMESTAMP('2026-12-03 00:00:00')), "
+								+ "('open-old', 'B', 1, TIMESTAMP('2026-01-01 08:00:00'), NULL), "
+								+ "('open-new', 'C', 9, TIMESTAMP('2026-12-06 08:00:00'), NULL), "
+								+ "('at-start', 'A', 0, TIMESTAMP('2026-12-01 10:00:00'), TIMESTAMP('2026-12-02 00:00:00'))");
+				sql.execute(
+						"INSERT INTO RECEIPTS VALUES ('r1', 'overnight'), ('r2', 'overnight'), ('r3', 'overnight')");
+				sql.execute("INSERT INTO TICKETS VALUES ('r1', 0), ('r2', 1), ('r3', 0)");
+				sql.execute(
+						"INSERT INTO PAYMENTS VALUES ('r1', 'cash', 100), ('r1', 'magcard', 50), ('r1', 'externalvoucher', 20), "
+								+ "('r2', 'cashrefund', -10), ('r2', 'magcardrefund', -5), ('r3', 'cash', 25), "
+								+ "('r1', 'paperin', 80), ('r1', 'paperout', -30)");
+			}
+			var repository = new CashClosingRepository();
+			var rows = repository.load(connection, new SalesSummaryParameters(day("2026-12-02"), day("2026-12-03")));
+			assertEquals(List.of("open-new", "open-old", "overnight", "at-start"),
+					rows.stream().map(CashClosingRow::getMoney).toList());
+			CashClosingRow overnight = rows.get(2);
+			assertEquals(3, overnight.getReceiptCount());
+			assertEquals(195, overnight.getGrossPayments(), 0.000001);
+			assertEquals(-15, overnight.getRefunds(), 0.000001);
+			assertEquals(180, overnight.getNetPayments(), 0.000001);
+			assertEquals(java.util.Map.of("cash", 125.0, "magcard", 50.0, "externalvoucher", 20.0, "cashrefund", -10.0,
+					"magcardrefund", -5.0), overnight.getPayments());
+			assertEquals(List.of("A", "B", "C"), repository.loadTills(connection));
+			var next = repository.load(connection, new SalesSummaryParameters(day("2026-12-03"), day("2026-12-04")));
+			assertEquals(List.of("open-new", "open-old", "after-end"),
+					next.stream().map(CashClosingRow::getMoney).toList());
+			String csv = JPanelCashClosing.csv(rows);
+			org.junit.jupiter.api.Assertions.assertFalse(csv.contains("open-new"));
+			org.junit.jupiter.api.Assertions.assertTrue(csv.contains("\"195.00\",\"-15.00\",\"180.00\""));
+			assertEquals(3, csv.split("\r\n").length);
+		}
+	}
+
+	private static Date day(String value) {
+		return Date.from(java.time.LocalDate.parse(value).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+	}
+
+	@Test
+	public void layoutFitsTranslatedFiltersAndDetailInBothThemes() throws Exception {
+		java.util.Locale original = java.util.Locale.getDefault();
+		javax.swing.LookAndFeel originalTheme = javax.swing.UIManager.getLookAndFeel();
+		try (var fixture = new ModelFixture()) {
+			var populated = fixture.payments();
+			for (boolean dark : new boolean[]{false, true}) {
+				for (var locale : List.of(java.util.Locale.ENGLISH, java.util.Locale.forLanguageTag("es-ES"),
+						java.util.Locale.forLanguageTag("ca-ES"))) {
+					com.openbravo.pos.forms.AppLocal.setLocale(locale);
+					javax.swing.SwingUtilities.invokeAndWait(() -> {
+						try {
+							com.openbravo.pos.theme.RetailPOSTheme.registerDefaultsSource();
+							javax.swing.UIManager.setLookAndFeel(dark
+									? new com.formdev.flatlaf.FlatDarkLaf()
+									: new com.formdev.flatlaf.FlatLightLaf());
+							if (System.getProperty("flatlaf.uiScale") != null)
+								assertEquals(Float.parseFloat(System.getProperty("flatlaf.uiScale")),
+										com.formdev.flatlaf.util.UIScale.getUserScaleFactor(), 0.01);
+							JPanelCashClosing view = new JPanelCashClosing();
+							javax.swing.JFrame frame = java.awt.GraphicsEnvironment.isHeadless()
+									? null
+									: new javax.swing.JFrame();
+							if (frame != null)
+								frame.setContentPane(view);
+							var show = JPanelCashClosing.class.getDeclaredMethod("showDetail", CashClosingRow.class,
+									com.openbravo.pos.panels.PaymentsModel.class);
+							show.setAccessible(true);
+							CashClosingRow row = new CashClosingRow("support-id", "Caixa 1", 44, day("2026-12-02"),
+									day("2026-12-03"), 3, 195, -15);
+							row.addPayment("cash", 125);
+							row.addPayment("cashrefund", -10);
+							row.addPayment("magcard", 50);
+							row.addPayment("magcardrefund", -5);
+							row.addPayment("externalvoucher", 20);
+							var visible = JPanelCashClosing.class.getDeclaredField("visible");
+							visible.setAccessible(true);
+							visible.set(view, List.of(row));
+							var summary = JPanelCashClosing.class.getDeclaredMethod("showSummary");
+							summary.setAccessible(true);
+							summary.invoke(view);
+							var list = JPanelCashClosing.class.getDeclaredField("listModel");
+							list.setAccessible(true);
+							((javax.swing.DefaultListModel<CashClosingRow>) list.get(view)).addElement(row);
+							String tillId = "8c61c366-b4fb-499b-b36c-a74aae9b5f31";
+							show.invoke(view, new CashClosingRow("support-id", tillId, 44, row.getDateStart(),
+									row.getDateEnd(), 3, 195, -15), populated);
+							for (int width : new int[]{1000, 1440}) {
+								if (frame != null) {
+									frame.setSize(width + 16, 840);
+									frame.addNotify();
+									frame.validate();
+								}
+								view.setSize(width, 800);
+								for (int pass = 0; pass < 6; pass++)
+									layout(view);
+								checkLabels(view, locale + "/" + dark + "/" + width);
+								var checkbox = (javax.swing.JCheckBox) getField(view, "showEmpty");
+								var picks = (javax.swing.JToggleButton[]) getField(view, "presets");
+								assertEquals(javax.swing.SwingUtilities.convertPoint(picks[0], 0, 0, view).y,
+										javax.swing.SwingUtilities.convertPoint(checkbox, 0, 0, view).y,
+										"Show-empty checkbox must stay on the top filter row");
+								org.junit.jupiter.api.Assertions.assertFalse(checkbox.isSelected());
+								assertNull(find(view, c -> c instanceof javax.swing.JLabel l && l.getText().equals(
+										com.openbravo.pos.forms.AppLocal.getIntString("Menu.CashClosingSummary"))));
+								assertNull(find(view, c -> c instanceof javax.swing.JButton b
+										&& b.getText().equals(JPanelCashClosing.text("export"))));
+								var detail = (javax.swing.JPanel) getField(view, "detail");
+								var print = find(detail, c -> c instanceof javax.swing.JButton b
+										&& b.getText().equals(JPanelCashClosing.text("print")));
+								var receipts = find(detail, c -> c instanceof javax.swing.JButton b
+										&& b.getText().equals(JPanelCashClosing.text("viewReceipts")));
+								assertEquals(javax.swing.SwingUtilities.convertPoint(receipts, 0, 0, detail).y,
+										javax.swing.SwingUtilities.convertPoint(print, 0, 0, detail).y,
+										"Detail actions must stay together on the top row");
+								var sessionTitle = find(detail, c -> c instanceof javax.swing.JLabel l
+										&& l.getText().equals(JPanelCashClosing.sessionName(row)));
+								var tillCaption = find(detail, c -> c instanceof javax.swing.JLabel l
+										&& l.getText().equals(JPanelCashClosing.text("till") + ": " + tillId));
+								org.junit.jupiter.api.Assertions.assertTrue(
+										tillCaption.getFont().getSize2D() < sessionTitle.getFont().getSize2D());
+								assertEquals(javax.swing.SwingUtilities.convertPoint(sessionTitle, 0, 0, detail).x,
+										javax.swing.SwingUtilities.convertPoint(tillCaption, 0, 0, detail).x,
+										"Till caption must align with the session title");
+								org.junit.jupiter.api.Assertions.assertTrue(javax.swing.SwingUtilities
+										.convertPoint(tillCaption, 0, 0, detail).y > javax.swing.SwingUtilities
+												.convertPoint(sessionTitle, 0, 0, detail).y);
+								var collected = find(detail, c -> c instanceof javax.swing.JLabel l
+										&& l.getText().equals(JPanelCashClosing.text("collected")));
+								assertEquals(collected.getParent().getPreferredSize().height,
+										collected.getParent().getHeight(),
+										"Payment rows must not stretch to fill the drawer/tax column");
+								var sessionsField = JPanelCashClosing.class.getDeclaredField("sessions");
+								sessionsField.setAccessible(true);
+								javax.swing.JList<?> sessions = (javax.swing.JList<?>) sessionsField.get(view);
+								org.junit.jupiter.api.Assertions.assertTrue(
+										sessions.getVisibleRect().height > 0 && sessions.getCellBounds(0, 0).height > 0,
+										"list=" + sessions.getBounds() + " visible=" + sessions.getVisibleRect()
+												+ " cell=" + sessions.getCellBounds(0, 0));
+								org.junit.jupiter.api.Assertions.assertTrue(
+										sessions.getHeight() >= sessions.getPreferredSize().height,
+										"sessions=" + sessions.getBounds() + " pref=" + sessions.getPreferredSize());
+								java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, 800,
+										java.awt.image.BufferedImage.TYPE_INT_RGB);
+								var graphics = image.createGraphics();
+								view.printAll(graphics);
+								graphics.dispose();
+								java.nio.file.Path output = java.nio.file.Path
+										.of(System.getProperty("pos.test.outputDir", "build"), "cash-closing-preview");
+								java.nio.file.Files.createDirectories(output);
+								javax.imageio.ImageIO.write(image, "png",
+										output.resolve(locale + "-" + dark + "-" + width + "-scale-"
+												+ com.formdev.flatlaf.util.UIScale.getUserScaleFactor() + ".png")
+												.toFile());
+								java.awt.image.BufferedImage detailImage = new java.awt.image.BufferedImage(
+										detail.getWidth(), detail.getHeight(),
+										java.awt.image.BufferedImage.TYPE_INT_RGB);
+								var detailGraphics = detailImage.createGraphics();
+								detail.printAll(detailGraphics);
+								detailGraphics.dispose();
+								javax.imageio.ImageIO.write(detailImage, "png",
+										output.resolve("detail-" + locale + "-" + dark + "-" + width + "-scale-"
+												+ com.formdev.flatlaf.util.UIScale.getUserScaleFactor() + ".png")
+												.toFile());
+							}
+							if (frame != null)
+								frame.dispose();
+						} catch (Exception e) {
+							throw new RuntimeException(e);
+						}
+					});
+				}
+			}
+		} finally {
+			com.openbravo.pos.forms.AppLocal.setLocale(original);
+			javax.swing.SwingUtilities.invokeAndWait(() -> {
+				try {
+					javax.swing.UIManager.setLookAndFeel(originalTheme);
+				} catch (javax.swing.UnsupportedLookAndFeelException e) {
+					throw new RuntimeException(e);
+				}
+			});
+		}
+	}
+
+	@Test
+	public void calendarNormalizesAndHighlightsOnlyCompleteRanges() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+		javax.swing.SwingUtilities.invokeAndWait(() -> {
+			try {
+				var constructor = ReportDateRangeDialog.class.getDeclaredConstructor(java.awt.Component.class,
+						java.time.LocalDate.class, java.time.LocalDate.class);
+				constructor.setAccessible(true);
+				var initial = java.time.LocalDate.of(2026, 12, 1);
+				var dialog = constructor.newInstance(new javax.swing.JPanel(), initial, initial.plusDays(2));
+				try {
+					java.lang.reflect.Field daysField = ReportDateRangeDialog.class.getDeclaredField("days");
+					daysField.setAccessible(true);
+					javax.swing.JPanel days = (javax.swing.JPanel) daysField.get(dialog);
+					var first = ReportDateRangeDialog.class.getDeclaredField("first");
+					first.setAccessible(true);
+					var last = ReportDateRangeDialog.class.getDeclaredField("last");
+					last.setAccessible(true);
+					var applyField = ReportDateRangeDialog.class.getDeclaredField("apply");
+					applyField.setAccessible(true);
+					javax.swing.JButton apply = (javax.swing.JButton) applyField.get(dialog);
+					clickDay(days, initial.plusDays(9));
+					assertNull(last.get(dialog));
+					org.junit.jupiter.api.Assertions.assertFalse(apply.isEnabled());
+					clickDay(days, initial.plusDays(4));
+					assertEquals(initial.plusDays(4), first.get(dialog));
+					assertEquals(initial.plusDays(9), last.get(dialog));
+					assertEquals(6, java.util.Arrays.stream(days.getComponents())
+							.filter(c -> c instanceof javax.swing.JToggleButton day && day.isSelected()).count());
+					clickDay(days, initial.plusDays(7));
+					clickDay(days, initial.plusDays(7));
+					assertEquals(first.get(dialog), last.get(dialog));
+					org.junit.jupiter.api.Assertions.assertTrue(apply.isEnabled());
+					clickDay(days, initial.plusDays(29));
+					var focus = ReportDateRangeDialog.class.getDeclaredMethod("focusDate", java.time.LocalDate.class);
+					focus.setAccessible(true);
+					focus.invoke(dialog, initial.plusMonths(1).plusDays(2));
+					clickDay(days, initial.plusMonths(1).plusDays(2));
+					assertEquals(initial.plusDays(29), first.get(dialog));
+					assertEquals(initial.plusMonths(1).plusDays(2), last.get(dialog));
+					var accepted = ReportDateRangeDialog.class.getDeclaredField("accepted");
+					accepted.setAccessible(true);
+					assertEquals(false, accepted.get(dialog)); // changes are provisional until Apply
+				} finally {
+					dialog.dispose();
+				}
+			} catch (Exception e) {
+				throw new RuntimeException(e);
+			}
+		});
+	}
+
+	private static void clickDay(javax.swing.JPanel days, java.time.LocalDate date) {
+		for (var child : days.getComponents())
+			if (child instanceof javax.swing.JToggleButton button
+					&& date.equals(button.getClientProperty("report.date"))) {
+				button.doClick();
+				return;
+			}
+		throw new AssertionError("Calendar day missing: " + date);
+	}
+
+	@Test
+	public void detailUsesTheClosingReceiptPaymentAndTaxModel() throws Exception {
+		try (var fixture = new ModelFixture()) {
+			var model = fixture.payments();
+			assertEquals(180, model.getTotal(), 0.000001);
+			assertEquals(8, model.getPayments()); // manual movements still allow the till to close
+			assertEquals(3, model.getSales());
+			assertEquals(180.0 / 242.0 * 42, model.getSalesTaxes(), 0.000001);
+			assertEquals(180 - model.getSalesTaxes(), model.getSalesBase(), 0.000001);
+			assertEquals(model.getSalesBase(), model.getSaleLines().get(0).getBase(), 0.000001);
+			assertEquals(model.getSalesTaxes(), model.getSaleLines().get(0).getTaxes(), 0.000001);
+			var amounts = model.getPaymentLines().stream()
+					.collect(java.util.stream.Collectors.toMap(
+							com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getType,
+							com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getValue));
+			assertEquals(165,
+					amounts.get("cash") + amounts.get("cashrefund") + amounts.get("cashin") + amounts.get("cashout"),
+					0.000001);
+			var row = new CashClosingRepository().load(fixture.session.getConnection(),
+					new SalesSummaryParameters(day("2026-12-03"), day("2026-12-04"))).get(0);
+			assertEquals(model.getTotal(), row.getNetPayments(), 0.000001);
+			assertEquals(3, row.getReceiptCount());
+			var receipts = new CashClosingRepository().loadReceipts(fixture.session.getConnection(), "support-id");
+			assertEquals(List.of(3, 2, 1), receipts.stream().map(CashClosingRepository.Receipt::number).toList());
+			assertEquals(List.of(25.0, -15.0, 170.0),
+					receipts.stream().map(CashClosingRepository.Receipt::total).toList());
+			assertEquals(List.of(),
+					new CashClosingRepository().loadReceipts(fixture.session.getConnection(), "another-session"));
+			for (String template : List.of("Printer.CloseCash.xml", "Printer.PartialCash.xml")) {
+				var script = com.openbravo.pos.scripting.ScriptFactory
+						.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
+				script.put("payments", model);
+				String source = java.nio.file.Files
+						.readString(java.nio.file.Path.of("src-pos/com/openbravo/pos/templates", template));
+				String output = script.eval(source).toString();
+				org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.printPaymentsTotal()));
+				org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.getSaleLines().get(0).printTaxes()));
+			}
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute("UPDATE CLOSEDCASH SET DATEEND = NULL WHERE MONEY = 'support-id'");
+			}
+			var open = com.openbravo.pos.panels.PaymentsModel.loadInstance(fixture.app(), "support-id", "Caixa 1", 44,
+					day("2026-12-02"), null);
+			assertNull(open.getDateEnd());
+			assertEquals(model.getTotal(), open.getTotal(), 0.000001);
+			assertEquals(receipts,
+					new CashClosingRepository().loadReceipts(fixture.session.getConnection(), "support-id"));
+			var partial = com.openbravo.pos.scripting.ScriptFactory
+					.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
+			partial.put("payments", open);
+			org.junit.jupiter.api.Assertions.assertTrue(partial
+					.eval(java.nio.file.Files.readString(
+							java.nio.file.Path.of("src-pos/com/openbravo/pos/templates/Printer.PartialCash.xml")))
+					.toString().contains(open.printPaymentsTotal()));
+		}
+	}
+
+	@Test
+	public void screenLoadsAllTillsWithoutAButtonAndFiltersEmptySessionsImmediately() throws Exception {
+		try (var fixture = new ModelFixture()) {
+			try (Statement sql = fixture.session.getConnection().createStatement()) {
+				sql.execute(
+						"INSERT INTO CLOSEDCASH VALUES ('open-outside-range', 'Caixa 2', 50, TIMESTAMP('2026-01-01 20:40:00'), NULL)");
+			}
+			JPanelCashClosing[] view = new JPanelCashClosing[1];
+			javax.swing.SwingUtilities.invokeAndWait(() -> {
+				try {
+					view[0] = new JPanelCashClosing();
+					view[0].init(fixture.app());
+					setField(view[0], "start", java.time.LocalDate.of(2026, 12, 3));
+					setField(view[0], "end", java.time.LocalDate.of(2026, 12, 3));
+					view[0].activate();
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			});
+			long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+			boolean[] ready = {false};
+			while (!ready[0] && System.nanoTime() < deadline) {
+				javax.swing.SwingUtilities.invokeAndWait(() -> {
+					try {
+						ready[0] = ((List<?>) getField(view[0], "loaded")).size() == 2;
+					} catch (Exception e) {
+						throw new RuntimeException(e);
+					}
+				});
+				if (!ready[0])
+					Thread.sleep(20);
+			}
+			org.junit.jupiter.api.Assertions.assertTrue(ready[0], "Asynchronous report did not load");
+			javax.swing.SwingUtilities.invokeAndWait(() -> {
+				try {
+					var list = (javax.swing.JList<CashClosingRow>) getField(view[0], "sessions");
+					var checkbox = (javax.swing.JCheckBox) getField(view[0], "showEmpty");
+					org.junit.jupiter.api.Assertions.assertFalse(checkbox.isSelected());
+					assertEquals(1, list.getModel().getSize());
+					assertEquals("support-id", list.getSelectedValue().getMoney());
+					checkbox.doClick();
+					assertEquals(2, list.getModel().getSize());
+					assertEquals("Caixa 2", list.getModel().getElementAt(0).getHost());
+					assertEquals("Caixa 1", list.getModel().getElementAt(1).getHost());
+					checkbox.doClick();
+					assertEquals(1, list.getModel().getSize());
+					assertEquals("support-id", list.getSelectedValue().getMoney());
+					org.junit.jupiter.api.Assertions
+							.assertFalse(((javax.swing.JLabel) getField(view[0], "status")).isVisible());
+					checkbox.doClick();
+					view[0].deactivate();
+					view[0].activate();
+					org.junit.jupiter.api.Assertions.assertFalse(checkbox.isSelected(),
+							"Reopening the report hides empty sessions by default");
+					view[0].deactivate();
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			});
+		}
+	}
+
+	private static java.awt.Component find(java.awt.Container root,
+			java.util.function.Predicate<java.awt.Component> predicate) {
+		for (var child : root.getComponents()) {
+			if (predicate.test(child))
+				return child;
+			if (child instanceof java.awt.Container container) {
+				var found = find(container, predicate);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
+	}
+
+	private static Object getField(Object target, String name) throws Exception {
+		var field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(target);
+	}
+	private static void setField(Object target, String name, Object value) throws Exception {
+		var field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+
+	private static final class ModelFixture implements AutoCloseable {
+		final com.openbravo.data.loader.Session session;
+		ModelFixture() throws Exception {
+			session = new com.openbravo.data.loader.Session(
+					"jdbc:derby:memory:model-" + java.util.UUID.randomUUID() + ";create=true", null, null);
+			try (Statement sql = session.getConnection().createStatement()) {
+				sql.execute(
+						"CREATE TABLE CLOSEDCASH (MONEY VARCHAR(255), HOST VARCHAR(255), HOSTSEQUENCE INTEGER, DATESTART TIMESTAMP, DATEEND TIMESTAMP)");
+				sql.execute("CREATE TABLE RECEIPTS (ID VARCHAR(255), MONEY VARCHAR(255), DATENEW TIMESTAMP)");
+				sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255), TICKETTYPE INTEGER, TICKETID INTEGER)");
+				sql.execute(
+						"CREATE TABLE PAYMENTS (RECEIPT VARCHAR(255), PAYMENT VARCHAR(255), TOTAL DOUBLE, PAYMENTLABEL VARCHAR(255))");
+				sql.execute("CREATE TABLE TICKETLINES (TICKET VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE)");
+				sql.execute(
+						"CREATE TABLE TAXLINES (RECEIPT VARCHAR(255), TAXID VARCHAR(255), BASE DOUBLE, AMOUNT DOUBLE)");
+				sql.execute("CREATE TABLE TAXES (ID VARCHAR(255), CATEGORY VARCHAR(255))");
+				sql.execute("CREATE TABLE TAXCATEGORIES (ID VARCHAR(255), NAME VARCHAR(255))");
+				sql.execute(
+						"INSERT INTO CLOSEDCASH VALUES ('support-id', 'Caixa 1', 44, TIMESTAMP('2026-12-02 20:40:00'), TIMESTAMP('2026-12-03 13:38:00'))");
+				sql.execute(
+						"INSERT INTO RECEIPTS VALUES ('r1', 'support-id', TIMESTAMP('2026-12-03 09:00:00')), ('r2', 'support-id', TIMESTAMP('2026-12-03 10:00:00')), ('r3', 'support-id', TIMESTAMP('2026-12-03 11:00:00'))");
+				sql.execute("INSERT INTO TICKETS VALUES ('r1', 0, 1), ('r2', 1, 2), ('r3', 0, 3)");
+				sql.execute(
+						"INSERT INTO PAYMENTS VALUES ('r1', 'cash', 100, NULL), ('r1', 'magcard', 50, NULL), ('r1', 'externalvoucher', 20, 'External voucher'), ('r2', 'cashrefund', -10, NULL), ('r2', 'magcardrefund', -5, NULL), ('r3', 'cash', 25, NULL), ('r1', 'cashin', 80, NULL), ('r1', 'cashout', -30, NULL), ('r1', 'paperin', 11, NULL), ('r1', 'paperout', -4, NULL)");
+				sql.execute("INSERT INTO TICKETLINES VALUES ('r1', 1, 200), ('r2', 1, -10), ('r3', 1, 10)");
+				sql.execute("INSERT INTO TAXLINES VALUES ('r1', 'tax', 200, 42)");
+				sql.execute("INSERT INTO TAXES VALUES ('tax', 'category')");
+				sql.execute("INSERT INTO TAXCATEGORIES VALUES ('category', 'IVA 21%')");
+			}
+		}
+		com.openbravo.pos.forms.AppView app() {
+			return (com.openbravo.pos.forms.AppView) java.lang.reflect.Proxy.newProxyInstance(
+					getClass().getClassLoader(), new Class[]{com.openbravo.pos.forms.AppView.class},
+					(proxy, method, args) -> {
+						if (method.getName().equals("getSession"))
+							return session;
+						throw new UnsupportedOperationException(method.getName());
+					});
+		}
+		com.openbravo.pos.panels.PaymentsModel payments() throws Exception {
+			return com.openbravo.pos.panels.PaymentsModel.loadInstance(app(), "support-id", "Caixa 1", 44,
+					day("2026-12-02"), day("2026-12-03"));
+		}
+		@Override
+		public void close() {
+			synchronized (session) {
+				session.close();
+			}
+		}
+	}
+
+	private static void layout(java.awt.Container parent) {
+		parent.doLayout();
+		for (var child : parent.getComponents())
+			if (child instanceof java.awt.Container container)
+				layout(container);
+	}
+
+	private static void checkLabels(java.awt.Container parent, String context) {
+		for (var child : parent.getComponents()) {
+			if (!child.isVisible())
+				continue;
+			if (child instanceof javax.swing.JLabel label && !label.getText().isBlank()) {
+				org.junit.jupiter.api.Assertions.assertTrue(label.getHeight() >= label.getPreferredSize().height,
+						context + ": clipped vertically " + label.getText() + " bounds=" + label.getBounds()
+								+ " parent=" + parent.getBounds());
+				org.junit.jupiter.api.Assertions.assertTrue(label.getWidth() >= label.getPreferredSize().width,
+						context + ": " + label.getText() + " width=" + label.getWidth() + " preferred="
+								+ label.getPreferredSize().width);
+			}
+			if (child instanceof javax.swing.AbstractButton button && button.getText() != null
+					&& !button.getText().isBlank()) {
+				org.junit.jupiter.api.Assertions.assertTrue(button.getWidth() >= button.getPreferredSize().width,
+						context + ": " + button.getText());
+				org.junit.jupiter.api.Assertions.assertTrue(
+						button.getX() >= 0 && button.getX() + button.getWidth() <= parent.getWidth(),
+						context + ": " + button.getText() + " outside parent");
+				org.junit.jupiter.api.Assertions.assertTrue(
+						button.getY() >= 0 && button.getY() + button.getHeight() <= parent.getHeight(),
+						context + ": " + button.getText() + " outside parent height=" + parent.getHeight() + " bounds="
+								+ button.getBounds());
+			}
+			if (child instanceof java.awt.Container container)
+				checkLabels(container, context);
 		}
 	}
 }
