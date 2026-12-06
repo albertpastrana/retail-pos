@@ -14,7 +14,7 @@ Till sessions now begin with the first successfully recorded operation. Simply o
 
 ## Keep brands consistent with less effort
 
-Correcting a brand no longer means repeating the same change product by product. Managers can rename it across the catalogue, review the affected records before confirming and resolve pricing-rule choices when combining two existing brands.
+Correcting a brand no longer means repeating the same change product by product. Managers can rename it across the catalogue, review counts of affected records before confirming and resolve pricing-rule choices when combining two existing brands.
 
 For individual corrections, staff can edit the brand directly in the product record, using suggestions from existing brands. Product families follow the change so variants stay grouped consistently, while existing selling prices are preserved.
 
