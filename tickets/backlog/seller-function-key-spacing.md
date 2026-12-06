@@ -35,4 +35,9 @@ Work in the isolated `ui/seller-function-key-spacing` worktree from origin/main.
 - Manual sales-screen checks (clicks, F1–F9, scanner focus, resize, locales,
   display scales) and user visual confirmation remain pending. No application
   was launched or database accessed for this change.
-- Returned to todo pending visual validation; not marked shipped.
+## Parked
+
+Implementation and automated checks are complete. Manual visual validation is
+not active in this session, so this ticket is parked in backlog rather than
+todo (not started), in-progress (actively implementing), or done. Resume it
+when the sales-screen checks and user visual confirmation can be performed.
