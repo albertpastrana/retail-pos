@@ -85,7 +85,7 @@ class OnDemandCashIT {
 								.loadInstance(app);
 						assertEquals(1, model.getPayments());
 						assertEquals(10.0, model.getTotal());
-						CashSession.close(session, currentTerminal, cash.getId(), new Date());
+						CashSession.close(session, currentTerminal, cash.getId());
 						closing.activate();
 						assertNull(app.getActiveCashIndex());
 					} catch (Exception e) {
@@ -164,7 +164,7 @@ class OnDemandCashIT {
 				assertEquals(cash.getId(), receiptCash(session, ticket.getId()));
 				assertEquals(cash.getId(), CashSession.find(session, terminal).getId());
 				assertEquals(cash.getId(), sales.saveTicket(ticket(type), "0", terminal).getId());
-				CashSession.close(session, terminal, cash.getId(), new Date());
+				CashSession.close(session, terminal, cash.getId());
 				assertNull(CashSession.find(session, terminal));
 				assertNull(TerminalConfiguration.activeCash(session, terminal));
 			}
@@ -182,7 +182,7 @@ class OnDemandCashIT {
 						sales.savePaymentMovement(movement("cashin".equals(method) ? "cashout" : "cashin"), terminal)
 								.getId());
 				assertEquals(0.0, sales.getCashTotal(cash.getId()));
-				CashSession.close(session, terminal, cash.getId(), new Date());
+				CashSession.close(session, terminal, cash.getId());
 			}
 			assertEquals(5, sessions(session, terminal));
 			assertNull(CashSession.find(session, terminal));
@@ -232,10 +232,11 @@ class OnDemandCashIT {
 			} finally {
 				restarted.close();
 			}
-			assertThrows(BasicException.class, () -> CashSession.close(session, terminal, "stale-id", new Date()));
+			assertThrows(BasicException.class, () -> CashSession.close(session, terminal, "stale-id"));
 			assertEquals(next.getId(), CashSession.find(session, terminal).getId());
 			concurrentOpening(session, url, user, password);
 			staleOperations(session, sales);
+			operationTimesAreAssignedUnderLock(session, sales);
 		} finally {
 			session.close();
 		}
@@ -244,7 +245,7 @@ class OnDemandCashIT {
 	private void staleOperations(Session session, DataLogicSales sales) throws Exception {
 		String terminal = register(session);
 		CashSession first = sales.savePaymentMovement(movement("cashin"), terminal);
-		CashSession.close(session, terminal, first.getId(), new Date());
+		CashSession.close(session, terminal, first.getId());
 		Object[] reversal = movement("cashout");
 		assertThrows(CashSession.ChangedException.class,
 				() -> sales.savePaymentMovement(reversal, terminal, first.getId()));
@@ -252,22 +253,9 @@ class OnDemandCashIT {
 		assertNull(CashSession.find(session, terminal));
 		assertEquals(1, sessions(session, terminal));
 
-		// A captured operation cannot move across a close with its old timestamp,
-		// whether there is no session yet or another operation already opened one.
-		Object[] staleMovement = movement("cashin");
-		staleMovement[2] = new Date(0L);
-		TicketInfo staleSale = ticket(TicketInfo.RECEIPT_NORMAL);
-		staleSale.setDate(new Date(0L));
-		assertThrows(CashSession.ChangedException.class, () -> sales.savePaymentMovement(staleMovement, terminal));
-		assertThrows(CashSession.ChangedException.class, () -> sales.saveTicket(staleSale, "0", terminal));
-		assertNull(CashSession.find(session, terminal));
-		assertEquals(1, sessions(session, terminal));
-
 		CashSession second = sales.savePaymentMovement(movement("cashin"), terminal);
 		assertThrows(CashSession.ChangedException.class,
 				() -> sales.savePaymentMovement(reversal, terminal, first.getId()));
-		assertThrows(CashSession.ChangedException.class, () -> sales.savePaymentMovement(staleMovement, terminal));
-		assertThrows(CashSession.ChangedException.class, () -> sales.saveTicket(staleSale, "0", terminal));
 		assertEquals(10.0, sales.getCashTotal(second.getId()));
 		assertEquals(2, sessions(session, terminal));
 		assertEquals(second.getId(), sales.savePaymentMovement(reversal, terminal, second.getId()).getId());
@@ -276,6 +264,62 @@ class OnDemandCashIT {
 		BasicException missing = assertThrows(BasicException.class,
 				() -> sales.savePaymentMovement(movement("cashin"), UUID.randomUUID().toString()));
 		assertEquals("Terminal is not registered", missing.getMessage());
+	}
+
+	private void operationTimesAreAssignedUnderLock(Session session, DataLogicSales sales) throws Exception {
+		String terminal = register(session);
+		CashSession first = sales.savePaymentMovement(movement("cashin"), terminal);
+		CashSession.close(session, terminal, first.getId());
+		// MySQL's TIMESTAMP rounds away fractional seconds. Use a same-second
+		// captured operation (.100) preceding an old close (.200); persistence must
+		// assign fresh time under the lock, not compare against the rounded boundary.
+		java.sql.Timestamp preciseClose = java.sql.Timestamp.valueOf("2026-01-01 12:00:00.200");
+		try (PreparedStatement update = session.getConnection()
+				.prepareStatement("UPDATE CLOSEDCASH SET DATEEND = ? WHERE MONEY = ?")) {
+			update.setTimestamp(1, preciseClose);
+			update.setString(2, first.getId());
+			update.executeUpdate();
+		}
+		Date captured = new Date(preciseClose.getTime() - 100);
+		long beforeOperation = System.currentTimeMillis();
+		Object[] movement = movement("cashin");
+		movement[2] = captured;
+		CashSession second = sales.savePaymentMovement(movement, terminal);
+		assertTrue(second.getOperationTime().getTime() >= beforeOperation);
+		assertTrue(receiptTime(session, (String) movement[0]).getTime() >= beforeOperation - 1000);
+		for (int type : new int[]{TicketInfo.RECEIPT_NORMAL, TicketInfo.RECEIPT_REFUND, TicketInfo.RECEIPT_PAYMENT}) {
+			TicketInfo ticket = ticket(type);
+			ticket.setDate(captured);
+			CashSession active = sales.saveTicket(ticket, "0", terminal);
+			assertEquals(second.getId(), active.getId());
+			assertTrue(active.getOperationTime().getTime() >= beforeOperation);
+			assertTrue(receiptTime(session, ticket.getId()).getTime() >= beforeOperation - 1000);
+		}
+		// A whole-second close can also round into the immediate future. The next
+		// operation is clamped to that persisted boundary instead of falsely failing.
+		CashSession.close(session, terminal, second.getId());
+		Date roundedEnd = new Date(((System.currentTimeMillis() / 1000) + 2) * 1000);
+		try (PreparedStatement update = session.getConnection()
+				.prepareStatement("UPDATE CLOSEDCASH SET DATEEND = ? WHERE MONEY = ?")) {
+			update.setTimestamp(1, new java.sql.Timestamp(roundedEnd.getTime()));
+			update.setString(2, second.getId());
+			update.executeUpdate();
+		}
+		Object[] nextMovement = movement("cashout");
+		CashSession next = sales.savePaymentMovement(nextMovement, terminal);
+		assertTrue(next.getOperationTime().getTime() >= roundedEnd.getTime());
+		assertTrue(receiptTime(session, (String) nextMovement[0]).getTime() >= roundedEnd.getTime());
+	}
+
+	private Date receiptTime(Session session, String receipt) throws Exception {
+		try (PreparedStatement query = session.getConnection()
+				.prepareStatement("SELECT DATENEW FROM RECEIPTS WHERE ID = ?")) {
+			query.setString(1, receipt);
+			try (ResultSet result = query.executeQuery()) {
+				assertTrue(result.next());
+				return result.getTimestamp(1);
+			}
+		}
 	}
 
 	private void concurrentOpening(Session observer, String url, String user, String password) throws Exception {

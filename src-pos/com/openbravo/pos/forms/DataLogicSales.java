@@ -991,8 +991,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction<CashSession> t = new Transaction<CashSession>(s) {
 			public CashSession transact() throws BasicException {
-				CashSession cash = terminal == null ? null : CashSession.require(s, terminal, ticket.getDate());
+				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
+				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
 
 				// Set Receipt Id
 				if (ticket.getTicketId() == 0) {
@@ -1017,7 +1018,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 							public void writeValues() throws BasicException {
 								setString(1, ticket.getId());
 								setString(2, cashId);
-								setTimestamp(3, ticket.getDate());
+								setTimestamp(3, receiptDate);
 								try {
 									ByteArrayOutputStream o = new ByteArrayOutputStream();
 									ticket.getProperties().storeToXML(o, AppLocal.APP_NAME, "UTF-8");
@@ -1061,7 +1062,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						StringBuilder codes = new StringBuilder();
 						for (int voucherIndex = 0; voucherIndex < voucherCount; voucherIndex++) {
 							String code = insertIssuedGiftVoucher(ticket.getId(), l.getTicketLine(), l.getPrice(),
-									ticket.getDate());
+									receiptDate);
 							if (codes.length() > 0) {
 								codes.append(", ");
 							}
@@ -1072,7 +1073,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					ticketlineinsert.exec(l);
 					if (l.getProductID() != null) {
 						// update the stock
-						getStockDiaryInsert().exec(new Object[]{UUID.randomUUID().toString(), ticket.getDate(),
+						getStockDiaryInsert().exec(new Object[]{UUID.randomUUID().toString(), receiptDate,
 								l.getMultiply() < 0.0
 										? MovementReason.IN_REFUND.getKey()
 										: MovementReason.OUT_SALE.getKey(),
@@ -1107,7 +1108,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						if (value <= 0.0) {
 							throw new BasicException(AppLocal.getIntString("message.voucherpositivevalue"));
 						}
-						String code = insertIssuedGiftVoucher(ticket.getId(), -1, value, ticket.getDate());
+						String code = insertIssuedGiftVoucher(ticket.getId(), -1, value, receiptDate);
 						if (p instanceof PaymentInfoTicket) {
 							((PaymentInfoTicket) p).setTransactionID(code);
 						}
@@ -1130,7 +1131,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
 
 						// udate customer fields...
-						ticket.getCustomer().updateCurDebt(p.getTotal(), ticket.getDate());
+						ticket.getCustomer().updateCurDebt(p.getTotal(), receiptDate);
 
 						// save customer fields...
 						getDebtUpdate().exec(new DataParams() {
@@ -1552,9 +1553,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		return new Transaction<CashSession>(s) {
 			@Override
 			protected CashSession transact() throws BasicException {
-				CashSession cash = CashSession.require(s, terminal, (Date) movement[2], expectedCash);
+				CashSession cash = CashSession.require(s, terminal, expectedCash);
 				Object[] values = movement.clone();
 				values[1] = cash.getId();
+				values[2] = cash.getOperationTime();
 				getPaymentMovementInsert().exec(values);
 				return cash;
 			}

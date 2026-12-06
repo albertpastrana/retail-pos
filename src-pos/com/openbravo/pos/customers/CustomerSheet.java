@@ -118,6 +118,7 @@ public class CustomerSheet extends JDialog {
 					app.getProperties().getHost());
 			cash.applyTo(app);
 			ticket.setActiveCash(cash.getId());
+			ticket.setDate(cash.getOperationTime());
 			customer = dlSales.loadCustomerExt(customer.getId());
 			debt.setText(formatDebt(customer));
 		} catch (BasicException exception) {

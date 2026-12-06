@@ -26,15 +26,25 @@ public final class CashSession {
 	private final String id;
 	private final int sequence;
 	private final Date start;
+	private final Date operationTime;
 
 	private CashSession(String id, int sequence, Date start) {
+		this(id, sequence, start, null);
+	}
+
+	private CashSession(String id, int sequence, Date start, Date operationTime) {
 		this.id = id;
 		this.sequence = sequence;
 		this.start = start;
+		this.operationTime = operationTime;
 	}
 
 	public String getId() {
 		return id;
+	}
+
+	public Date getOperationTime() {
+		return operationTime == null ? null : new Date(operationTime.getTime());
 	}
 
 	public void applyTo(AppView app) {
@@ -61,12 +71,11 @@ public final class CashSession {
 	 * Must run in the same transaction as the first operation, never on a read
 	 * path.
 	 */
-	static CashSession require(Session session, String terminal, Date operationTime) throws BasicException {
-		return require(session, terminal, operationTime, null);
+	static CashSession require(Session session, String terminal) throws BasicException {
+		return require(session, terminal, null);
 	}
 
-	static CashSession require(Session session, String terminal, Date operationTime, String expectedId)
-			throws BasicException {
+	static CashSession require(Session session, String terminal, String expectedId) throws BasicException {
 		lockTerminal(session, terminal);
 		CashSession active = find(session, terminal);
 		if (expectedId != null && (active == null || !expectedId.equals(active.id))) {
@@ -74,6 +83,7 @@ public final class CashSession {
 		}
 		try {
 			Connection connection = session.getConnection();
+			Date operationTime = new Date();
 			int next;
 			try (PreparedStatement query = connection
 					.prepareStatement("SELECT MAX(HOSTSEQUENCE), MAX(DATEEND) FROM CLOSEDCASH WHERE HOST = ?")) {
@@ -82,17 +92,18 @@ public final class CashSession {
 					result.next();
 					next = result.getInt(1) + 1;
 					Date lastClose = result.getTimestamp(2);
-					// An operation captured before a concurrent close must be retried, not
-					// attributed to a later session with an overlapping timestamp.
+					// Time is assigned under the lock, not when a dialog was confirmed.
+					// MySQL can round a whole-second DATEEND up; clamp to the persisted
+					// boundary so a fresh operation is never rejected or backdated.
 					if (lastClose != null && operationTime.before(lastClose)) {
-						throw new ChangedException();
+						operationTime = new Date(lastClose.getTime());
 					}
 				}
 			}
 			if (active != null) {
-				return active;
+				return new CashSession(active.id, active.sequence, active.start, operationTime);
 			}
-			CashSession created = new CashSession(UUID.randomUUID().toString(), next, operationTime);
+			CashSession created = new CashSession(UUID.randomUUID().toString(), next, operationTime, operationTime);
 			try (PreparedStatement insert = connection.prepareStatement(
 					"INSERT INTO CLOSEDCASH (MONEY, HOST, HOSTSEQUENCE, DATESTART, DATEEND) VALUES (?, ?, ?, ?, NULL)")) {
 				insert.setString(1, created.id);
@@ -108,15 +119,16 @@ public final class CashSession {
 		}
 	}
 
-	public static void close(Session session, String terminal, String expectedId, Date end) throws BasicException {
-		new Transaction<Void>(session) {
+	public static Date close(Session session, String terminal, String expectedId) throws BasicException {
+		return new Transaction<Date>(session) {
 			@Override
-			protected Void transact() throws BasicException {
+			protected Date transact() throws BasicException {
 				lockTerminal(session, terminal);
 				CashSession active = find(session, terminal);
 				if (active == null || !active.id.equals(expectedId)) {
 					throw new BasicException("Active till session changed; reload before closing");
 				}
+				Date end = new Date(Math.max(System.currentTimeMillis(), active.start.getTime()));
 				try (PreparedStatement update = session.getConnection().prepareStatement(
 						"UPDATE CLOSEDCASH SET DATEEND = ? WHERE MONEY = ? AND HOST = ? AND DATEEND IS NULL")) {
 					update.setTimestamp(1, new Timestamp(end.getTime()));
@@ -129,7 +141,7 @@ public final class CashSession {
 				} catch (SQLException e) {
 					throw new BasicException("Cannot close till session", e);
 				}
-				return null;
+				return end;
 			}
 		}.execute();
 	}
