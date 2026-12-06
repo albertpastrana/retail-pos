@@ -63,3 +63,6 @@ PR: https://github.com/albertpastrana/retail-pos/pull/184
 After rebasing onto current main and addressing CodeRabbit's initial findings,
 full local `./gradlew ciCheck` passes with 303 registered tests. Brand input also
 normalizes Unicode whitespace. Manual acceptance remains pending.
+
+Second-review fixes also pass full local `./gradlew ciCheck` with 304 registered
+tests; see the related brand-rename ticket for legacy pricing-identity decisions.

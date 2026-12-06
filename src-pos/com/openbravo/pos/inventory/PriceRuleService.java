@@ -39,7 +39,9 @@ public final class PriceRuleService {
 		// Rules are shared between tills. An in-process cache cannot observe a
 		// rename, merge or rule edit committed by another JVM.
 		Connection connection = session.getConnection();
-		String normalizedBrand = brand == null || brand.isBlank() ? null : brand.strip();
+		// Match the existing importer/rule-creation trim policy. Unicode padding in
+		// legacy stored names is significant; stripping it only here loses its rule.
+		String normalizedBrand = brand == null || brand.trim().isEmpty() ? null : brand.trim();
 		PriceRule rule = null;
 		if (normalizedBrand != null) {
 			try (PreparedStatement statement = connection
@@ -180,12 +182,16 @@ public final class PriceRuleService {
 	public int repriceProductsUsingOldRule(String brand, PriceRule oldRule, PriceRule newRule) throws SQLException {
 		Connection connection = session.getConnection();
 		boolean oldAutoCommit = connection.getAutoCommit();
+		if (!oldAutoCommit)
+			throw new SQLException("Bulk repricing requires its own transaction");
+		int oldIsolation = connection.getTransactionIsolation();
 		int changed = 0;
 		TaxRegime regime = getTaxRegime();
 		Map<String, Double> taxRates = findCurrentTaxRates();
-		java.util.Set<String> ruleBrands = explicitRuleBrands(brand);
+		connection.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
 		connection.setAutoCommit(false);
 		try {
+			java.util.Set<String> ruleBrands = explicitRuleBrands(brand);
 			String sql = "SELECT ID, PRICEBUY, PRICESELL, TAXCAT, BRAND FROM PRODUCTS WHERE PRICEBUY > 0"
 					+ (brand == null ? "" : " AND BRAND = ?");
 			try (PreparedStatement select = connection.prepareStatement(sql);
@@ -217,6 +223,7 @@ public final class PriceRuleService {
 			throw e;
 		} finally {
 			connection.setAutoCommit(oldAutoCommit);
+			connection.setTransactionIsolation(oldIsolation);
 		}
 	}
 
@@ -231,8 +238,8 @@ public final class PriceRuleService {
 	}
 
 	private static boolean inRuleScope(String productBrand, String requestedBrand, java.util.Set<String> ruleBrands) {
-		String normalized = productBrand == null || productBrand.isBlank() ? null : productBrand.strip();
-		return requestedBrand == null ? !ruleBrands.contains(normalized) : requestedBrand.equals(normalized);
+		String normalized = productBrand == null || productBrand.trim().isEmpty() ? null : productBrand.trim();
+		return requestedBrand == null ? !ruleBrands.contains(normalized) : requestedBrand.trim().equals(normalized);
 	}
 
 	public static double calculateGross(double factoryPrice, PriceRule rule) {

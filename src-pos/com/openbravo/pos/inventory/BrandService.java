@@ -83,8 +83,9 @@ public final class BrandService {
 	public Preview preview(String oldName, String newName) throws SQLException {
 		requireManager();
 		String target = newName == null ? "" : newName.strip();
-		if (oldName == null || oldName.isBlank() || target.isBlank() || target.length() > 255
-				|| oldName.equals(target)) {
+		if (oldName == null || oldName.isBlank()
+				|| target.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c))
+				|| target.length() > 255 || oldName.equals(target)) {
 			throw new IllegalArgumentException(AppLocal.getIntString("brands.invalidName"));
 		}
 		return preview(session.getConnection(), oldName, target);
