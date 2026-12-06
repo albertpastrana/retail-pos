@@ -569,6 +569,89 @@ public class CashClosingTest {
 		});
 	}
 
+	@Test
+	public void successfulReceiptPreviewClearsEarlierRenderingErrorInAllLanguages() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+		java.util.Locale original = java.util.Locale.getDefault();
+		try (var fixture = new ModelFixture()) {
+			for (var locale : List.of(java.util.Locale.ENGLISH, java.util.Locale.forLanguageTag("es-ES"),
+					java.util.Locale.forLanguageTag("ca-ES"))) {
+				com.openbravo.pos.forms.AppLocal.setLocale(locale);
+				javax.swing.JDialog[] dialog = new javax.swing.JDialog[1];
+				var app = (com.openbravo.pos.forms.AppView) java.lang.reflect.Proxy.newProxyInstance(
+						getClass().getClassLoader(), new Class[]{com.openbravo.pos.forms.AppView.class},
+						(proxy, method, args) -> {
+							if (method.getName().equals("getSession"))
+								return fixture.session;
+							if (method.getName().equals("getBean")
+									&& args[0] == com.openbravo.pos.forms.DataLogicSystem.class)
+								return new com.openbravo.pos.forms.DataLogicSystem();
+							throw new UnsupportedOperationException(method.getName());
+						});
+				try {
+					javax.swing.SwingUtilities.invokeAndWait(() -> {
+						try {
+							var constructor = CashClosingReceiptsDialog.class.getDeclaredConstructor(
+									java.awt.Component.class, com.openbravo.pos.forms.AppView.class,
+									CashClosingRow.class);
+							constructor.setAccessible(true);
+							dialog[0] = constructor.newInstance(new javax.swing.JPanel(), app,
+									new CashClosingRow("empty-session", "Till", 1, new Date(), null, 0, 0, 0));
+						} catch (Exception e) {
+							throw new RuntimeException(e);
+						}
+					});
+					long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+					boolean[] ready = {false};
+					while (!ready[0] && System.nanoTime() < deadline) {
+						javax.swing.SwingUtilities.invokeAndWait(() -> {
+							try {
+								ready[0] = ((javax.swing.JLabel) getField(dialog[0], "status")).getText()
+										.equals(JPanelCashClosing.text("noReceipts"));
+							} catch (Exception e) {
+								throw new RuntimeException(e);
+							}
+						});
+						if (!ready[0])
+							Thread.sleep(20);
+					}
+					org.junit.jupiter.api.Assertions.assertTrue(ready[0]);
+					javax.swing.SwingUtilities.invokeAndWait(() -> {
+						javax.swing.Timer dismissError = new javax.swing.Timer(20, e -> {
+							for (var window : java.awt.Window.getWindows())
+								if (window instanceof javax.swing.JDialog && window != dialog[0] && window.isShowing())
+									window.dispose();
+						});
+						dismissError.start();
+						try {
+							var render = CashClosingReceiptsDialog.class.getDeclaredMethod("renderPreview",
+									String.class);
+							render.setAccessible(true);
+							render.invoke(dialog[0], "<broken>");
+							assertEquals(com.openbravo.pos.forms.AppLocal.getIntString("message.cannotloadreport"),
+									((javax.swing.JLabel) getField(dialog[0], "status")).getText());
+							render.invoke(dialog[0],
+									"<output><ticket><line><text>Preview ready</text></line></ticket></output>");
+							assertEquals(JPanelCashClosing.text("viewReceipts"),
+									((javax.swing.JLabel) getField(dialog[0], "status")).getText());
+						} catch (Exception e) {
+							throw new RuntimeException(e);
+						} finally {
+							dismissError.stop();
+						}
+					});
+				} finally {
+					javax.swing.SwingUtilities.invokeAndWait(() -> {
+						if (dialog[0] != null)
+							dialog[0].dispose();
+					});
+				}
+			}
+		} finally {
+			com.openbravo.pos.forms.AppLocal.setLocale(original);
+		}
+	}
+
 	private static java.awt.Component find(java.awt.Container root,
 			java.util.function.Predicate<java.awt.Component> predicate) {
 		for (var child : root.getComponents()) {
