@@ -392,6 +392,8 @@ public class JPanelWelcome extends JPanel implements JPanelView, BeanFactoryApp 
 						"/com/openbravo/images/menu-categories.png", false, "category", "categories"),
 				entry("Workflow.PriceRules", "com.openbravo.pos.inventory.PriceRulesPanel",
 						"/com/openbravo/images/menu-products.png", false, "price", "prices", "preu"),
+				entry("Workflow.Brands", "com.openbravo.pos.inventory.BrandsPanel",
+						"/com/openbravo/images/menu-products.png", false, "brand", "marca", "marques"),
 				entry("Workflow.Markdowns", "com.openbravo.pos.inventory.SaleMarkPanel",
 						"/com/openbravo/images/menu-products.png", false, "markdown", "discount", "rebaixa"),
 				entry("Workflow.Taxes", "com.openbravo.pos.inventory.TaxPanel", "/com/openbravo/images/menu-taxes.png",

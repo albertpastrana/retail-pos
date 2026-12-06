@@ -16,6 +16,12 @@ public final class PriceRuleService {
 
 	public static final double DEFAULT_TAX_RATE = 0.21;
 	private static final double PRICE_TOLERANCE = 0.011;
+	private static final java.util.concurrent.atomic.AtomicLong CACHE_VERSION = new java.util.concurrent.atomic.AtomicLong();
+	private long cacheVersion = CACHE_VERSION.get();
+
+	static void invalidateCaches() {
+		CACHE_VERSION.incrementAndGet();
+	}
 
 	private final Session session;
 	private final Map<String, PriceRule> rulesByBrand = new HashMap<String, PriceRule>();
@@ -38,6 +44,11 @@ public final class PriceRuleService {
 	}
 
 	public PriceRule findForBrand(String brand) throws SQLException {
+		long version = CACHE_VERSION.get();
+		if (cacheVersion != version) {
+			rulesByBrand.clear();
+			cacheVersion = version;
+		}
 		Connection connection = session.getConnection();
 		String normalizedBrand = brand == null || brand.trim().isEmpty() ? null : brand.trim();
 		if (rulesByBrand.containsKey(normalizedBrand)) {

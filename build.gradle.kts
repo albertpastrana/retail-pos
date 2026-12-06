@@ -290,6 +290,9 @@ val fastTestPatterns = listOf(
 val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.OnDemandCashIT.derby",
 	"com.openbravo.pos.forms.OnDemandCashIT.closingAndMovementViewsHandleUnopenedAndMovementOnlySessions",
+	"com.openbravo.pos.inventory.BrandEditingUiTest",
+	"com.openbravo.pos.forms.BrandServiceTest.derby",
+	"com.openbravo.pos.forms.BrandServiceTest.renameRecomputesFamiliesWhenEnteringAndLeavingSpecialBrandConventions",
 	"db.migration.LoyaltyRedemptionFlagTest",
 	"db.migration.ProductNameCleanupTest",
 	"com.openbravo.pos.forms.CatalogFileImporterIT",
@@ -327,6 +330,8 @@ val externalDatabaseTestPatterns = listOf(
 	"com.openbravo.pos.forms.OnDemandCashIT.mysql",
 	"com.openbravo.pos.forms.OnDemandCashIT.mysqlAffectedRows",
 	"com.openbravo.pos.forms.OnDemandCashIT.postgres",
+	"com.openbravo.pos.forms.BrandServiceTest.mysql",
+	"com.openbravo.pos.forms.BrandServiceTest.postgres",
 	"com.openbravo.pos.forms.AdHocSqlMigrationImporterIT.importsSignedMigrationOnConfiguredDatabaseServers",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.migratesEmptyMysql",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.migratesEmptyPostgres",
@@ -361,8 +366,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 296 || uncovered.isNotEmpty()) {
-			error("Expected 296 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 302 || uncovered.isNotEmpty()) {
+			error("Expected 302 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

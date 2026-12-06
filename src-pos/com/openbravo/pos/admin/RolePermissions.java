@@ -105,6 +105,7 @@ final class RolePermissions {
 			case "com.openbravo.pos.inventory.ProductsPanel" -> "Menu.Products";
 			case "com.openbravo.pos.inventory.ProductsWarehousePanel" -> "Menu.ProductsWarehouse";
 			case "com.openbravo.pos.inventory.PriceRulesPanel" -> "Menu.PriceRules";
+			case "com.openbravo.pos.inventory.BrandsPanel" -> "Menu.Brands";
 			case "com.openbravo.pos.inventory.SaleMarkPanel" -> "Menu.SaleMark";
 			case "com.openbravo.pos.inventory.CategoriesPanel" -> "Menu.Categories";
 			case "com.openbravo.pos.inventory.TaxPanel" -> "Menu.Taxes";

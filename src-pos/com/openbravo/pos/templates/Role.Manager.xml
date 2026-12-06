@@ -44,6 +44,7 @@
     <class name="com.openbravo.pos.inventory.ProductsPanel"/>
     <class name="com.openbravo.pos.inventory.ProductsWarehousePanel"/>
     <class name="com.openbravo.pos.inventory.PriceRulesPanel"/>
+    <class name="com.openbravo.pos.inventory.BrandsPanel"/>
     <class name="com.openbravo.pos.inventory.SaleMarkPanel"/>
     <class name="com.openbravo.pos.inventory.CategoriesPanel"/>
     <class name="com.openbravo.pos.inventory.TaxPanel"/>
