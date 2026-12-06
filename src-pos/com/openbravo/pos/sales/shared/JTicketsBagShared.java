@@ -19,6 +19,7 @@
 
 package com.openbravo.pos.sales.shared;
 
+import com.formdev.flatlaf.util.UIScale;
 import com.openbravo.pos.ticket.TicketInfo;
 import com.openbravo.pos.ticket.UserInfo;
 import com.openbravo.pos.util.TillButtons;
@@ -342,6 +343,10 @@ public class JTicketsBagShared extends JTicketsBag {
 				}
 				if (m_firstSeller == null) {
 					m_firstSeller = user.getUserInfo();
+				}
+				// Match the keyboard's F1–F4, F5–F8, and F9 groups.
+				if (position == 4 || position == 8) {
+					jPanel1.add(Box.createHorizontalStrut(UIScale.scale(16)));
 				}
 				int shortcutKey = getSellerShortcut(position++);
 				String shortcut = shortcutKey == 0 ? null : KeyEvent.getKeyText(shortcutKey);
