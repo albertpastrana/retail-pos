@@ -117,8 +117,29 @@ findings were checked and addressed:
 Added regressions for repayments, negative/zero gross tax and preset reentry;
 layout coverage also uses a stale list count to verify the fresh detail average.
 Spotless, focused CashClosingTest/ExchangePersistenceIT and lane coverage pass
-with 290 uniquely assigned tests. Follow-up CI/review are pending.
+with 290 uniquely assigned tests. CI for the review corrections also passed:
+https://github.com/albertpastrana/retail-pos/actions/runs/47646043899
+
+CodeRabbit resolved all six review threads after the corrections. Its preview
+follow-up asked for an explicit failure/recovery check: added a real screen-printer
+rendering regression that feeds malformed XML, verifies the error status, then
+renders a valid preview and verifies recovery in English/Spanish/Catalan. The
+test dismisses only test-JVM warning dialogs and makes no physical print calls.
+The focused regression and lane coverage pass with 291 assigned tests.
 
 Physical printer delivery and a comprehensive
 manual keyboard/error-state walkthrough have not been claimed as verified.
 No schema, role or printer-template migration is included.
+
+## Shipped
+
+Implemented the operator-reviewed cash-closing session list/detail, immediate
+date filtering, opt-in empty sessions, receipt lookup/preview and closing/partial
+printing in PR https://github.com/albertpastrana/retail-pos/pull/181.
+
+Key paths: reports/JPanelCashClosing.java, CashClosingRepository.java,
+CashClosingReceiptsDialog.java and ReportDateRangeDialog.java; shared
+panels/PaymentsModel.java; CashClosingTest and the three message bundles.
+The user approved integration after live development review. Rebase merge remains
+gated on the final head's CI and completed CodeRabbit review; physical-printer
+delivery is a deployment check, not a verification claim here.
