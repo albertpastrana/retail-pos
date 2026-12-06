@@ -48,3 +48,7 @@ changes since 3.0.0 for shop teams, rather than listing commits.
 - Historical manual acceptance limitations listed above remain applicable.
   Publication, archive checks and a native packaged-runtime smoke test follow
   after the PR and tag workflow.
+- PR #188 passed all application and website-build checks. CodeRabbit completed
+  review and identified one wording correction: the brand confirmation previews
+  counts of affected records, not individual records. Verified BrandsPanel's
+  confirmation and clarified that sentence without changing the release scope.
