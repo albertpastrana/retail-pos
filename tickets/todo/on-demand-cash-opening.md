@@ -87,7 +87,12 @@ Pending:
   findings are addressed: session-bound reversals, timestamps assigned under the
   lock (including MySQL whole-second precision), and terminal existence verification independent of MySQL update
   counts (retain the write lock and check existence in a separate read).
-- Final CI and follow-up review of the fixes are pending.
+- Final implementation CI passed at `8087d5ee` on both push and PR workflows:
+  spotless, fast-tests, check, derby-tests and external-database-tests. The
+  external lane includes MySQL default mode, MySQL useAffectedRows=true and
+  PostgreSQL. CodeRabbit completed the full review and its follow-up inspection
+  supports the under-lock timestamp replacement; passing CI was reported back
+  on the review thread. The manual acceptance above remains outstanding.
 
 CI follow-up: the initial timestamp-rejection approach caused false rejections
 when MySQL rounded a close into the next second. CodeRabbit also identified that
