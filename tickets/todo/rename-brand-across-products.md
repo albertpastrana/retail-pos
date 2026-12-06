@@ -73,6 +73,14 @@ transaction and verifies that explicit-rule products remain excluded while
 default-rule products are updated. NBSP/figure-space/narrow-NBSP-only targets
 are rejected before confirmation.
 
+Third-review decisions: protect transaction setup in both rename and bulk
+repricing, always attempt isolation restoration even if restoring auto-commit
+fails, and retain cleanup exceptions without replacing an earlier operation
+failure. Extend JDBC failure-injection coverage for setup and both cleanup calls.
+`spotlessApply` and targeted brand/price-rule Derby tests pass, including failure
+of transaction setup, auto-commit cleanup and both cleanup operations together.
+The final remote checks/review are requested for this follow-up as well.
+
 All seven initial CodeRabbit findings have corresponding fixes. Full local
 `./gradlew ciCheck` passes on fresh Compose databases after these fixes (303
 registered test methods). Added checks cover another connection saving a rule,
