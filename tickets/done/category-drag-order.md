@@ -42,7 +42,7 @@ save the global order automatically when a category is dropped.
   `externalDatabaseTest --tests '*CategoryOrderIT*'` passed.
 - `docker compose up -d --wait`, `./gradlew ciCheck`, and
   `docker compose down -v` completed successfully. After rebasing onto the latest
-  main, CI covers 309 test methods;
+  main, CI covers 312 test methods;
   the existing opt-in CategoryPicker Robot test is skipped by default.
   The external database fixtures require clean containers between full runs.
 - Database coverage checks alphabetical fallback, both move directions, global
@@ -77,7 +77,9 @@ save the global order automatically when a category is dropped.
   existing editor records or replacing the alphabetical default.
 - EN/ES/CA guidance and failure messages, database and UI regression coverage,
   the checksum manifest, and test-lane registration are included.
-- Implementation is on `feature/category-drag-order`, started from fetched
-  `origin/main` at `819c2066` and rebased onto `b3a8075a`. The test-lane count
-  includes the independently merged brand workflow tests. Pull-request review
-  and integration are pending.
+- Started from fetched `origin/main` at `819c2066`; compatibility was rechecked
+  after the brand workflow and product-search changes reached main (`8728ea19`).
+  User approved integration after the interactive preview. The final integration
+  branch is `feature/category-drag-order-main`, preserving both sets of test-lane
+  registrations and the combined count of 312 methods. Local `ciCheck` passed
+  again on that base; database containers were removed afterwards.
