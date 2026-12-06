@@ -126,6 +126,7 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 	}
 
 	private void loadData() throws BasicException {
+		m_App.refreshActiveCash();
 
 		m_jCashTotal
 				.setText(Formats.CURRENCY.formatValue(new Double(m_dlSales.getCashTotal(m_App.getActiveCashIndex()))));
@@ -189,7 +190,7 @@ public class JPanelPayments extends JPanel implements JPanelView, BeanFactoryApp
 				UUID.randomUUID().toString(), cashin ? "cashin" : "cashout", new Double(cashin ? amount : -amount)};
 
 		try {
-			m_dlSales.getPaymentMovementInsert().exec(movement);
+			m_dlSales.savePaymentMovement(movement, m_App.getProperties().getHost()).applyTo(m_App);
 			loadData();
 		} catch (BasicException e) {
 			new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotexecute"), e).show(this);

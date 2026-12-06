@@ -1,0 +1,316 @@
+package com.openbravo.pos.forms;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.openbravo.basic.BasicException;
+import com.openbravo.data.loader.Session;
+import com.openbravo.data.loader.Transaction;
+import com.openbravo.pos.payment.PaymentInfoCash;
+import com.openbravo.pos.payment.PaymentInfoTicket;
+import com.openbravo.pos.customers.CustomerInfoExt;
+import com.openbravo.pos.ticket.TaxInfo;
+import com.openbravo.pos.ticket.TicketInfo;
+import com.openbravo.pos.ticket.TicketLineInfo;
+import com.openbravo.pos.ticket.UserInfo;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.Date;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+class OnDemandCashIT {
+	@Test
+	void closingAndMovementViewsHandleUnopenedAndMovementOnlySessions() throws Exception {
+		String url = "jdbc:derby:memory:onDemandCashViewsIT;create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		java.util.Locale previous = java.util.Locale.getDefault();
+		try {
+			String terminal = register(session);
+			DataLogicSystem system = new DataLogicSystem();
+			system.init(session);
+			DataLogicSales sales = new DataLogicSales();
+			sales.init(session);
+			AppConfig config = new AppConfig();
+			config.load(null);
+			config.setProperty("terminal.id", terminal);
+			Object[] state = new Object[]{null, 0, null, null};
+			AppView app = (AppView) java.lang.reflect.Proxy.newProxyInstance(AppView.class.getClassLoader(),
+					new Class<?>[]{AppView.class}, (proxy, method, args) -> {
+						if (method.isDefault()) {
+							return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+						}
+						return switch (method.getName()) {
+							case "getSession" -> session;
+							case "getProperties" -> config;
+							case "getBean" -> args[0] == DataLogicSystem.class ? system : sales;
+							case "setActiveCash" -> {
+								System.arraycopy(args, 0, state, 0, 4);
+								yield null;
+							}
+							case "getActiveCashIndex" -> state[0];
+							case "getActiveCashSequence" -> state[1];
+							case "getActiveCashDateStart" -> state[2];
+							case "getActiveCashDateEnd" -> state[3];
+							default -> null;
+						};
+					});
+			for (java.util.Locale locale : new java.util.Locale[]{java.util.Locale.ENGLISH,
+					java.util.Locale.forLanguageTag("es"), java.util.Locale.forLanguageTag("ca")}) {
+				AppLocal.setLocale(locale);
+				String currentTerminal = config.getHost();
+				javax.swing.SwingUtilities.invokeAndWait(() -> {
+					try {
+						com.openbravo.pos.panels.JPanelCloseMoney closing = new com.openbravo.pos.panels.JPanelCloseMoney();
+						closing.init(app);
+						closing.activate();
+						assertFalse(field(closing, "m_jCloseCash", javax.swing.JButton.class).isEnabled());
+						assertFalse(field(closing, "m_jPrintCash", javax.swing.JButton.class).isEnabled());
+						assertEquals(AppLocal.getIntString("Label.CashNotOpened"),
+								field(closing, "m_jSequence", javax.swing.JTextField.class).getText());
+						com.openbravo.pos.panels.JPanelPayments movements = new com.openbravo.pos.panels.JPanelPayments();
+						movements.init(app);
+						movements.activate();
+						assertEquals(0, sessions(session, currentTerminal));
+						CashSession cash = sales.savePaymentMovement(movement("cashin"), currentTerminal);
+						closing.activate();
+						assertTrue(field(closing, "m_jCloseCash", javax.swing.JButton.class).isEnabled());
+						assertTrue(field(closing, "m_jPrintCash", javax.swing.JButton.class).isEnabled());
+						com.openbravo.pos.panels.PaymentsModel model = com.openbravo.pos.panels.PaymentsModel
+								.loadInstance(app);
+						assertEquals(1, model.getPayments());
+						assertEquals(10.0, model.getTotal());
+						CashSession.close(session, currentTerminal, cash.getId(), new Date());
+						closing.activate();
+						assertNull(app.getActiveCashIndex());
+					} catch (Exception e) {
+						throw new RuntimeException(e);
+					}
+				});
+				// Use a fresh till per locale, leaving closed session history intact.
+				config.setProperty("terminal.id", register(session));
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+			session.close();
+		}
+	}
+
+	private <T> T field(Object target, String name, Class<T> type) throws Exception {
+		java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+		field.setAccessible(true);
+		return type.cast(field.get(target));
+	}
+
+	@Test
+	void derby() throws Exception {
+		verify("jdbc:derby:memory:onDemandCashIT;create=true", null, null);
+	}
+
+	@Test
+	void mysql() throws Exception {
+		verify(System.getProperty("pos.mysql.url", "jdbc:mysql://127.0.0.1:13306/pos"),
+				System.getProperty("pos.mysql.user", "root"), System.getProperty("pos.mysql.password", "pos"));
+	}
+
+	@Test
+	void postgres() throws Exception {
+		verify(System.getProperty("pos.postgres.url", "jdbc:postgresql://127.0.0.1:15432/pos"),
+				System.getProperty("pos.postgres.user", "pos"), System.getProperty("pos.postgres.password", "pos"));
+	}
+
+	private void verify(String url, String user, String password) throws Exception {
+		DatabaseMigrator.migrate(url, user, password);
+		Session session = new Session(url, user, password);
+		try {
+			DataLogicSales sales = new DataLogicSales();
+			sales.init(session);
+			String terminal = register(session);
+			assertNull(CashSession.find(session, terminal));
+			assertNull(CashSession.find(session, terminal)); // repeated startup/read does not open
+			assertEquals(0, sessions(session, terminal));
+
+			String customer = UUID.randomUUID().toString();
+			try (PreparedStatement insert = session.getConnection().prepareStatement(
+					"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, CURDEBT) VALUES (?, ?, 'Test customer', 100)")) {
+				insert.setString(1, customer);
+				insert.setString(2, customer);
+				insert.executeUpdate();
+			}
+			// Every receipt type, including a refund or customer payment as the first
+			// operation.
+			for (int type : new int[]{TicketInfo.RECEIPT_NORMAL, TicketInfo.RECEIPT_REFUND,
+					TicketInfo.RECEIPT_PAYMENT}) {
+				TicketInfo ticket = ticket(type);
+				if (type == TicketInfo.RECEIPT_PAYMENT) {
+					CustomerInfoExt debtor = sales.loadCustomerExt(customer);
+					ticket.setCustomer(debtor);
+					ticket.getPayments().add(new PaymentInfoCash(10.0, 10.0));
+					ticket.getPayments().add(new PaymentInfoTicket(-10.0, "debtpaid"));
+				}
+				CashSession cash = sales.saveTicket(ticket, "0", terminal);
+				assertEquals(cash.getId(), receiptCash(session, ticket.getId()));
+				assertEquals(cash.getId(), CashSession.find(session, terminal).getId());
+				assertEquals(cash.getId(), sales.saveTicket(ticket(type), "0", terminal).getId());
+				CashSession.close(session, terminal, cash.getId(), new Date());
+				assertNull(CashSession.find(session, terminal));
+				assertNull(TerminalConfiguration.activeCash(session, terminal));
+			}
+			assertEquals(3, sessions(session, terminal));
+			assertEquals(90.0, sales.loadCustomerExt(customer).getCurdebt());
+
+			// Cash-in and cash-out must each work without any sales; reversal reuses the
+			// session.
+			for (String method : new String[]{"cashin", "cashout"}) {
+				Object[] movement = movement(method);
+				CashSession cash = sales.savePaymentMovement(movement, terminal);
+				assertEquals(cash.getId(), receiptCash(session, (String) movement[0]));
+				assertEquals("cashin".equals(method) ? 10.0 : -10.0, sales.getCashTotal(cash.getId()));
+				assertEquals(cash.getId(),
+						sales.savePaymentMovement(movement("cashin".equals(method) ? "cashout" : "cashin"), terminal)
+								.getId());
+				assertEquals(0.0, sales.getCashTotal(cash.getId()));
+				CashSession.close(session, terminal, cash.getId(), new Date());
+			}
+			assertEquals(5, sessions(session, terminal));
+			assertNull(CashSession.find(session, terminal));
+
+			// Failure after opening and receipt insertion rolls back all three rows.
+			Object[] badMovement = movement("x".repeat(300));
+			assertThrows(BasicException.class, () -> sales.savePaymentMovement(badMovement, terminal));
+			assertNull(receiptCash(session, (String) badMovement[0]));
+			assertNull(TerminalConfiguration.activeCash(session, terminal));
+			assertEquals(5, sessions(session, terminal));
+			TicketInfo badSale = ticket(TicketInfo.RECEIPT_NORMAL);
+			badSale.setUser(new UserInfo("missing-user", "Missing"));
+			assertThrows(BasicException.class, () -> sales.saveTicket(badSale, "0", terminal));
+			assertNull(receiptCash(session, badSale.getId()));
+			assertEquals(5, sessions(session, terminal));
+
+			// Shared-ticket completion has an outer transaction. Its failure must also undo
+			// opening.
+			TicketInfo rolledBack = ticket(TicketInfo.RECEIPT_NORMAL);
+			assertThrows(BasicException.class, () -> new Transaction<Void>(session) {
+				@Override
+				protected Void transact() throws BasicException {
+					sales.saveTicket(rolledBack, "0", terminal);
+					throw new BasicException("Simulated shared ticket completion failure");
+				}
+			}.execute());
+			assertNull(rolledBack.getActiveCash());
+			assertNull(receiptCash(session, rolledBack.getId()));
+			assertNull(CashSession.find(session, terminal));
+			assertEquals(5, sessions(session, terminal));
+
+			CashSession next = sales.savePaymentMovement(movement("cashin"), terminal);
+			try (PreparedStatement query = session.getConnection()
+					.prepareStatement("SELECT HOSTSEQUENCE, DATESTART, DATEEND FROM CLOSEDCASH WHERE MONEY = ?")) {
+				query.setString(1, next.getId());
+				try (ResultSet result = query.executeQuery()) {
+					assertTrue(result.next());
+					assertEquals(6, result.getInt(1));
+					assertNotNull(result.getTimestamp(2));
+					assertNull(result.getTimestamp(3));
+				}
+			}
+			// A second connection resumes the persisted session, not a local cache.
+			Session restarted = new Session(url, user, password);
+			try {
+				assertEquals(next.getId(), CashSession.find(restarted, terminal).getId());
+			} finally {
+				restarted.close();
+			}
+			assertThrows(BasicException.class, () -> CashSession.close(session, terminal, "stale-id", new Date()));
+			assertEquals(next.getId(), CashSession.find(session, terminal).getId());
+			concurrentOpening(session, url, user, password);
+		} finally {
+			session.close();
+		}
+	}
+
+	private void concurrentOpening(Session observer, String url, String user, String password) throws Exception {
+		String terminal = register(observer);
+		CountDownLatch ready = new CountDownLatch(2);
+		CountDownLatch start = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			java.util.concurrent.Callable<String> operation = () -> {
+				Session session = new Session(url, user, password);
+				try {
+					DataLogicSales sales = new DataLogicSales();
+					sales.init(session);
+					ready.countDown();
+					assertTrue(start.await(10, TimeUnit.SECONDS));
+					return sales.savePaymentMovement(movement("cashin"), terminal).getId();
+				} finally {
+					session.close();
+				}
+			};
+			Future<String> first = pool.submit(operation);
+			Future<String> second = pool.submit(operation);
+			assertTrue(ready.await(10, TimeUnit.SECONDS));
+			start.countDown();
+			assertEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+			assertEquals(1, sessions(observer, terminal));
+		} finally {
+			start.countDown();
+			pool.shutdownNow();
+		}
+	}
+
+	private String register(Session session) throws Exception {
+		String id = UUID.randomUUID().toString();
+		try (PreparedStatement insert = session.getConnection()
+				.prepareStatement("INSERT INTO TERMINALS (ID, LEGACY_RESOURCE, LOCATION_ID) VALUES (?, ?, '0')")) {
+			insert.setString(1, id);
+			insert.setString(2, "test-" + id);
+			insert.executeUpdate();
+		}
+		return id;
+	}
+
+	private TicketInfo ticket(int type) {
+		TicketInfo ticket = new TicketInfo();
+		ticket.setTicketType(type);
+		ticket.setUser(new UserInfo("0", "Administrator"));
+		ticket.setDate(new Date());
+		double sign = type == TicketInfo.RECEIPT_REFUND ? -1.0 : 1.0;
+		if (type != TicketInfo.RECEIPT_PAYMENT) {
+			TaxInfo tax = new TaxInfo("000", "Tax Exempt", "000", new Date(0L), null, null, 0.0, false, null);
+			ticket.addLine(new TicketLineInfo("gift-voucher-10", "Test product", "000", sign, 10.0, tax));
+			ticket.getPayments().add(new PaymentInfoCash(sign * 10, sign * 10));
+		}
+		return ticket;
+	}
+
+	private Object[] movement(String method) {
+		return new Object[]{UUID.randomUUID().toString(), null, new Date(), UUID.randomUUID().toString(), method,
+				"cashout".equals(method) ? -10.0 : 10.0};
+	}
+
+	private int sessions(Session session, String terminal) throws Exception {
+		try (PreparedStatement query = session.getConnection()
+				.prepareStatement("SELECT COUNT(*) FROM CLOSEDCASH WHERE HOST = ?")) {
+			query.setString(1, terminal);
+			try (ResultSet result = query.executeQuery()) {
+				result.next();
+				return result.getInt(1);
+			}
+		}
+	}
+
+	private String receiptCash(Session session, String receipt) throws Exception {
+		try (PreparedStatement query = session.getConnection()
+				.prepareStatement("SELECT MONEY FROM RECEIPTS WHERE ID = ?")) {
+			query.setString(1, receipt);
+			try (ResultSet result = query.executeQuery()) {
+				return result.next() ? result.getString(1) : null;
+			}
+		}
+	}
+}

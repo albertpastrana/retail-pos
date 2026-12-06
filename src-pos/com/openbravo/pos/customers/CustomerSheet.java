@@ -114,7 +114,10 @@ public class CustomerSheet extends JDialog {
 		ticket.setDate(new Date());
 		ticket.setCustomer(customer);
 		try {
-			dlSales.saveTicket(ticket, app.getInventoryLocation());
+			com.openbravo.pos.forms.CashSession cash = dlSales.saveTicket(ticket, app.getInventoryLocation(),
+					app.getProperties().getHost());
+			cash.applyTo(app);
+			ticket.setActiveCash(cash.getId());
 			customer = dlSales.loadCustomerExt(customer.getId());
 			debt.setText(formatDebt(customer));
 		} catch (BasicException exception) {

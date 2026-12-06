@@ -972,6 +972,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 
 	public final void saveTicket(final TicketInfo ticket, final String location) throws BasicException {
+		saveTicket(ticket, location, null);
+	}
+
+	/** Opens/reuses the terminal session atomically with the receipt. */
+	public final CashSession saveTicket(final TicketInfo ticket, final String location, final String terminal)
+			throws BasicException {
 		if (ticket.getUser() == null) {
 			LOGGER.severe("event=ticket_save_rejected reason=missing_ticket_user ticket=" + ticket.getId() + " type="
 					+ ticket.getTicketType() + " total=" + ticket.getTotal());
@@ -983,8 +989,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		}
 		validatePaymentTotals(ticket);
 
-		Transaction t = new Transaction(s) {
-			public Object transact() throws BasicException {
+		Transaction<CashSession> t = new Transaction<CashSession>(s) {
+			public CashSession transact() throws BasicException {
+				CashSession cash = terminal == null ? null : CashSession.require(s, terminal, ticket.getDate());
+				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 
 				// Set Receipt Id
 				if (ticket.getTicketId() == 0) {
@@ -1008,7 +1016,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						SerializerWriteParams.INSTANCE).exec(new DataParams() {
 							public void writeValues() throws BasicException {
 								setString(1, ticket.getId());
-								setString(2, ticket.getActiveCash());
+								setString(2, cashId);
 								setTimestamp(3, ticket.getDate());
 								try {
 									ByteArrayOutputStream o = new ByteArrayOutputStream();
@@ -1156,11 +1164,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					LOGGER.info("event=refund_save_success ticket=" + ticket.getId() + " ticketNumber="
 							+ ticket.getTicketId() + " total=" + ticket.getTotal());
 				}
-				return null;
+				return cash;
 			}
 		};
 		try {
-			t.execute();
+			return t.execute();
 		} catch (BasicException e) {
 			LOGGER.log(Level.SEVERE, "event=ticket_save_failed ticket=" + ticket.getId() + " type="
 					+ ticket.getTicketType() + " total=" + ticket.getTotal(), e);
@@ -1530,6 +1538,19 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						new SerializerWriteBasicExt(paymenttabledatas, new int[]{3, 0, 4, 5})).exec(params);
 			}
 		};
+	}
+
+	public final CashSession savePaymentMovement(Object[] movement, String terminal) throws BasicException {
+		return new Transaction<CashSession>(s) {
+			@Override
+			protected CashSession transact() throws BasicException {
+				CashSession cash = CashSession.require(s, terminal, (Date) movement[2]);
+				Object[] values = movement.clone();
+				values[1] = cash.getId();
+				getPaymentMovementInsert().exec(values);
+				return cash;
+			}
+		}.execute();
 	}
 
 	public final SentenceExec getPaymentMovementDelete() {

@@ -53,7 +53,7 @@ class InitialScreenLayoutTest {
 		field(app, "m_jLblSubTitle", JLabel.class).setText("Botiga Sant Antoni");
 		app.renderCashStatus("1", !dark);
 		assertThat(field(app, "tillLabel", JLabel.class).getText())
-				.contains(AppLocal.getIntString(dark ? "Label.CashClosed" : "Label.CashOpen"));
+				.contains(AppLocal.getIntString(dark ? "Label.CashNotOpened" : "Label.CashOpen"));
 		String theme = dark ? "dark" : "light";
 		String prefix = theme + "-" + locale.getLanguage();
 		JButton sales = field(app, "m_jSalesMode", JButton.class);

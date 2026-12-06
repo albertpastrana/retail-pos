@@ -41,6 +41,15 @@ public interface AppView {
 	public Date getActiveCashDateStart();
 	public Date getActiveCashDateEnd();
 
+	default void refreshActiveCash() throws com.openbravo.basic.BasicException {
+		CashSession active = CashSession.find(getSession(), getProperties().getHost());
+		if (active == null) {
+			setActiveCash(null, 0, null, null);
+		} else {
+			active.applyTo(this);
+		}
+	}
+
 	public String getInventoryLocation();
 
 	public void waitCursorBegin();
