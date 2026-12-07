@@ -36,6 +36,13 @@ class CatalogModelsTest(unittest.TestCase):
             ["c", "model-other", "3", "name", "cat", "0", "0", "Renamed", "other"],
         ]
         self.assertEqual(rows[:2], pricing.find_variants(rows, "Renamed", "model"))
+        self.assertEqual([], pricing.find_variants(rows, "Renamed", "arbitrary"))
+        invoice = {"Codi": "2850 032", invoices.DESCRIPTION: "SUJETADOR SELENE"}
+        explicit_selene = [
+            ["a", "arbitrary-S", "1", "SUJETADOR", "cat", "0", "0", "Selene", "06032"],
+            ["b", "different-M", "2", "SUJETADOR", "cat", "0", "0", "Selene", "06032"],
+        ]
+        self.assertEqual(explicit_selene, invoices.selene_matches(invoice, explicit_selene))
 
 
 if __name__ == "__main__":
