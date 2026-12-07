@@ -48,7 +48,7 @@ final class StockWelcomeRepository {
 		String searchText = text == null ? "" : text.trim();
 		List<Object> parameters = new ArrayList<>();
 		String textFilter = SearchTerms.containsAnyExpression(
-				new String[]{"P.NAME", "P.REFERENCE", "P.BRAND", "P.FAMILY", "P.CODE", "C.NAME", "CP.NAME"}, searchText,
+				new String[]{"P.NAME", "P.REFERENCE", "P.BRAND", "P.FAMILY", "P.CODE", "C.NAME"}, searchText,
 				parameters);
 		String sql = "SELECT P.ID, P.NAME, P.REFERENCE, P.CODE, P.PRICESELL, P.SALE_PERCENT, "
 				+ "C.NAME AS CATEGORY_NAME, CP.NAME AS CATEGORY_PARENT, TC.NAME AS TAX_NAME, "

@@ -63,6 +63,7 @@ class StockWelcomeRepositoryTest {
 			assertTrue(repository.search("suje zzz").isEmpty());
 			assertEquals("milk", repository.search("farm dairy").get(0).id);
 			assertEquals("milk", repository.search("sleep dairy").get(0).id);
+			assertTrue(repository.search("farm food").isEmpty());
 			assertTrue(repository.search("farm missing").isEmpty());
 			assertEquals(2, repository.search("").size());
 			StockWelcomeRepository.Queue queue = repository.queue();
