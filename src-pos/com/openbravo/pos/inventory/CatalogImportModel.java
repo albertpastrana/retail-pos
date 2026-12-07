@@ -17,23 +17,43 @@ public final class CatalogImportModel {
 	}
 
 	public static String fromRow(String[] row) {
-		if (row.length > 8 && !row[8].isBlank())
-			return row[8].strip();
+		String explicit = row.length > 8 ? clean(row[8]) : "";
+		if (!explicit.isEmpty())
+			return explicit;
 		return fromLegacyReference(row[1], row.length > 7 ? row[7] : null);
 	}
 
 	public static String fromLegacyReference(String reference, String brand) {
-		String value = reference == null ? "" : reference.trim();
-		Pattern profile = PROFILES.get(brand == null ? "" : brand.trim());
+		String value = clean(reference);
+		Pattern profile = PROFILES.get(clean(brand));
 		if (profile != null) {
 			Matcher match = profile.matcher(value);
 			if (match.find()) {
 				for (int group = 1; group <= match.groupCount(); group++)
 					if (match.group(group) != null)
-						return match.group(group).trim();
+						return clean(match.group(group));
 			}
 		}
 		return value;
+	}
+
+	/**
+	 * Python str.strip whitespace: Unicode whitespace/space separators plus NEL.
+	 */
+	private static String clean(String value) {
+		if (value == null)
+			return "";
+		int start = 0;
+		int end = value.length();
+		while (start < end && whitespace(value.charAt(start)))
+			start++;
+		while (end > start && whitespace(value.charAt(end - 1)))
+			end--;
+		return value.substring(start, end);
+	}
+
+	private static boolean whitespace(char value) {
+		return Character.isWhitespace(value) || Character.isSpaceChar(value) || value == '\u0085';
 	}
 
 	private static Map<String, Pattern> loadProfiles() {

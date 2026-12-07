@@ -53,6 +53,16 @@ public class CatalogFileImporterIT {
 					queryString(session, "SELECT NAME FROM PRODUCTS WHERE CODE = '8430000000001'"));
 			assertEquals("Massana|explicit-model",
 					queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
+			byte[] blank = ("barcode\treference\tname\tcategory\tprice_buy\tprice_sell\tbrand\tmodel\n"
+					+ "8430000000001\tREF-1\tUpdated product\tgift-vouchers\t3.00\t6.00\tMassana\t\n"
+					+ "8430000000002\tREF-2\tBlank-model product\tgift-vouchers\t3.00\t6.00\tMassana\t\n")
+					.getBytes(StandardCharsets.UTF_8);
+			Path blankFile = directory.resolve("products-three.tsv");
+			Files.write(blankFile, blank);
+			Files.write(blankFile.resolveSibling("products-three.tsv.sig"), sign(blank, keyPair));
+			CatalogFileImporter.importAtStartup(session, properties(publicKey));
+			assertEquals(null, queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
+			assertEquals(null, queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000002'"));
 		} finally {
 			session.close();
 		}

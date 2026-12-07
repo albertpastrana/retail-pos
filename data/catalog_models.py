@@ -25,8 +25,17 @@ def load_profiles():
 PROFILES = load_profiles()
 
 
+def has_explicit_model(row: list[str]) -> bool:
+    return len(row) > 8 and bool(row[8].strip())
+
+
+def matches_model(row: list[str], model: str, normalize) -> bool:
+    actual = product_model(row)
+    return actual == model.strip() if has_explicit_model(row) else normalize(actual) == normalize(model)
+
+
 def product_model(row: list[str]) -> str:
-    if len(row) > 8 and row[8].strip():
+    if has_explicit_model(row):
         return row[8].strip()
     reference = row[1].strip()
     profile = PROFILES.get(row[7].strip() if len(row) > 7 else "")

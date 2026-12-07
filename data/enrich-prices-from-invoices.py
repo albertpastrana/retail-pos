@@ -16,7 +16,7 @@ from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
-from catalog_models import product_model
+from catalog_models import product_model, has_explicit_model, matches_model
 
 EQUIVALENCE_COST_FACTOR = Decimal("1.262")
 TAX_FACTOR = Decimal("1.21")
@@ -100,6 +100,7 @@ def selene_matches(
     invoice: dict[str, str], products: list[list[str]]
 ) -> list[list[str]]:
     code_parts = invoice["Codi"].split()
+    expected = None
     if invoice["Codi"].startswith("2850 ") and len(code_parts) > 1:
         supplier_model = code_parts[1].zfill(5)
         expected = "06" + supplier_model[-3:]
@@ -114,6 +115,8 @@ def selene_matches(
     description_words = words(invoice[DESCRIPTION])
     candidates: list[tuple[int, list[str]]] = []
     for row in products:
+        if has_explicit_model(row) and product_model(row) != expected:
+            continue
         if not same_product_kind(invoice[DESCRIPTION], row[3]):
             continue
         common = description_words & words(row[3])
@@ -160,8 +163,8 @@ def find_products(
     products = products_by_brand.get(brand, [])
     if brand == "Selene":
         return selene_matches(invoice, products)
-    wanted = normalized(model)
-    return [row for row in products if normalized(product_model(row)) == wanted]
+    matches = [row for row in products if matches_model(row, model, normalized)]
+    return matches if len({product_model(row) for row in matches}) <= 1 else []
 
 
 def infer_brand(invoice: dict[str, str]) -> str:

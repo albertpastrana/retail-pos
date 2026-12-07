@@ -143,7 +143,7 @@ public final class CatalogFileImporter {
 					inserted++;
 				} else {
 					bindProductUpdate(update, row, category, id);
-					if (!row.has("model")) {
+					if (!row.present("model")) {
 						try (PreparedStatement identity = connection
 								.prepareStatement("SELECT FAMILY, REFERENCE, BRAND FROM PRODUCTS WHERE ID = ?")) {
 							identity.setString(1, id);
@@ -371,7 +371,7 @@ public final class CatalogFileImporter {
 		statement.setString(7, category);
 		statement.setString(8, row.value("brand"));
 		statement.setString(9, com.openbravo.pos.inventory.CatalogFamily
-				.of(row.has("model") ? row.value("model") : row.value("reference"), row.value("brand")));
+				.of(row.present("model") ? row.value("model") : row.value("reference"), row.value("brand")));
 	}
 
 	private static void bindProductUpdate(PreparedStatement statement, Row row, String category, String id)
@@ -383,7 +383,7 @@ public final class CatalogFileImporter {
 		statement.setString(5, category);
 		statement.setString(6, row.value("brand"));
 		statement.setString(7, com.openbravo.pos.inventory.CatalogFamily
-				.of(row.has("model") ? row.value("model") : row.value("reference"), row.value("brand")));
+				.of(row.present("model") ? row.value("model") : row.value("reference"), row.value("brand")));
 		statement.setString(8, id);
 	}
 
@@ -514,6 +514,10 @@ public final class CatalogFileImporter {
 
 		private boolean has(String field) {
 			return fields.containsKey(field) && !fields.get(field).isEmpty();
+		}
+
+		private boolean present(String field) {
+			return fields.containsKey(field);
 		}
 	}
 
