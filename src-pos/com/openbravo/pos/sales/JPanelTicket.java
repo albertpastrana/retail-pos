@@ -720,6 +720,31 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		}
 	}
 
+	private void scanProductBarcode(String code) {
+		try {
+			EmbeddedBarcode.Resolution scan = EmbeddedBarcode.resolve(code, m_App.getProperties(),
+					dlSales::getProductInfoByCode, fullCode -> dlSales.getCatalogProductByCode(fullCode, null, null));
+			if (scan.product() != null) {
+				incProduct(scan.product());
+			} else if (scan.amount() == null) {
+				incProductByCode(code);
+			} else if (scan.amount().kind() == EmbeddedBarcode.Kind.PRICE) {
+				incProductByCodePrice(scan.amount().productCode(), scan.amount().value());
+			} else {
+				ProductInfoExt product = new ProductInfoExt();
+				product.setReference(null);
+				product.setCode(code);
+				product.setName("Ticket " + scan.amount().ticketNumber());
+				product.setPriceSell(scan.amount().value());
+				product.setTaxCategoryID(((TaxCategoryInfo) taxcategoriesmodel.getSelectedItem()).getID());
+				addTicketLine(product, 1.0, includeTaxes(product.getTaxCategoryID(), product.getPriceSell()));
+			}
+		} catch (BasicException error) {
+			stateToZero();
+			new MessageInf(error).show(this);
+		}
+	}
+
 	private ProductInfoExt findOrImportProduct(String code) throws BasicException {
 		LOGGER.log(Level.INFO, "event=sale_product_lookup_start code=\"{0}\"", code);
 		CatalogImportDialog dialog = new CatalogImportDialog(this, m_App, dlSales, taxeslogic, m_oTicket.getDate(),
@@ -1002,21 +1027,8 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						m_App.getAppUserView().showTask("com.openbravo.pos.sales.JPanelTicketEdits",
 								JPanelTicketEdits.class);
 					}
-				} else if (sCode.length() == 13 && sCode.startsWith("250")) {
-					// barcode of the other machine
-					ProductInfoExt oProduct = new ProductInfoExt(); // Es un ticket
-					oProduct.setReference(null); // para que no se grabe
-					oProduct.setCode(sCode);
-					oProduct.setName("Ticket " + sCode.substring(3, 7));
-					oProduct.setPriceSell(Double.parseDouble(sCode.substring(7, 12)) / 100);
-					oProduct.setTaxCategoryID(((TaxCategoryInfo) taxcategoriesmodel.getSelectedItem()).getID());
-					// Se anade directamente una unidad con el precio y todo
-					addTicketLine(oProduct, 1.0, includeTaxes(oProduct.getTaxCategoryID(), oProduct.getPriceSell()));
-				} else if (sCode.length() == 13 && sCode.startsWith("210")) {
-					// barcode of a weigth product
-					incProductByCodePrice(sCode.substring(0, 7), Double.parseDouble(sCode.substring(7, 12)) / 100);
 				} else {
-					incProductByCode(sCode);
+					scanProductBarcode(sCode);
 				}
 			} else {
 				closeCurrentTicket();

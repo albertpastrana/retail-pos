@@ -30,6 +30,36 @@ The local file supplies the database connection and bootstrap settings. Operatio
 
 Update checks run in the background and never prevent startup. When a newer stable release is found, the POS offers to install a verified local package and restart, or open the remote release page in the system browser. Local updates replace only the application directory; configuration and databases remain external. Update diagnostics are written to `<install>.update.log`, while ordinary application logs live in `<install>/logs/`.
 
+### Embedded-amount barcode devices
+
+Ordinary product lookup takes precedence over embedded-amount formats, including
+registered aliases and complete codes in the fallback catalogue. Fallback rows
+still require the normal import confirmation; cancelling does not turn the code
+into a synthetic ticket.
+
+The legacy `250` external-ticket and `210` variable-price formats are **disabled
+by default**. If a terminal uses such a device, explicitly enable its prefixes in
+that terminal's local bootstrap properties file and restart the POS:
+
+```properties
+scanner.embedded.ticketPrefix=250
+scanner.embedded.pricePrefix=210
+```
+
+Either setting may be omitted. Custom prefixes must be three ASCII digits and
+the two prefixes must differ. These settings are local device integration
+options, preserved when saving the local file; they are not shared database
+preferences and are not exposed in the configuration UI. Remove/blank a setting
+to disable its format. A full configuration reset also removes these opt-ins.
+
+The supported layout is a valid EAN-13: three prefix digits, four item/ticket
+digits, five amount digits in cents, and a valid check digit. Registered complete
+codes retain their stored prices. Only unknown complete codes may create the
+configured external ticket or use the seven-digit base product with an embedded
+price. Invalid length, non-digits or a bad checksum use ordinary product lookup.
+Invalid prefix settings disable that format; identical prefixes disable both.
+Configuration diagnostics use `event=embedded_barcode_config_invalid`.
+
 ## First launch and upgrades
 
 First launch against an empty database URL runs Flyway migrations and creates the schema. Default users have empty passwords: Administrator, Manager, Employee and Guest.

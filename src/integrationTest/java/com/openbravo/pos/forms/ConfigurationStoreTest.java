@@ -74,6 +74,8 @@ public class ConfigurationStoreTest {
 			ConfigurationStore.saveForDatabaseRecovery(loaded);
 			assertEquals("legacy-printer", ConfigurationStore.load().getProperty("machine.printer"));
 			loaded.setProperty("machine.window.width", "1032");
+			loaded.setProperty("scanner.embedded.ticketPrefix", "250");
+			loaded.setProperty("scanner.embedded.pricePrefix", "210");
 			ConfigurationStore.save(loaded);
 			Properties bootstrap = new Properties();
 			try (FileInputStream input = new FileInputStream(new File(home.toFile(), ".retail-pos.properties"))) {
@@ -81,6 +83,9 @@ public class ConfigurationStoreTest {
 			}
 			assertNull(bootstrap.getProperty("machine.printer"));
 			assertEquals("1032", bootstrap.getProperty("machine.window.width"));
+			assertEquals("250", bootstrap.getProperty("scanner.embedded.ticketPrefix"));
+			assertEquals("210", bootstrap.getProperty("scanner.embedded.pricePrefix"));
+			assertEquals("250", ConfigurationStore.load().getProperty("scanner.embedded.ticketPrefix"));
 			assertEquals(loaded.getHost(), ConfigurationStore.reset().getHost());
 			assertEquals(loaded.getHost(), ConfigurationStore.load().getHost());
 			assertTrue(new File(home.toFile(), ".retail-pos.properties").isFile());
