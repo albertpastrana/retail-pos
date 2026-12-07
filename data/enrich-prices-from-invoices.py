@@ -16,6 +16,7 @@ from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal, ROUND_CEILING
 from pathlib import Path
+from catalog_models import product_model
 
 EQUIVALENCE_COST_FACTOR = Decimal("1.262")
 TAX_FACTOR = Decimal("1.21")
@@ -93,27 +94,6 @@ def charm_round(value: Decimal) -> Decimal:
         if candidate >= value:
             return candidate
     return Decimal(euros + 1) + Decimal("0.25")
-
-
-def product_model(row: list[str]) -> str:
-    reference, brand = row[1], row[7]
-    if brand in {"Abanderado", "Gisela", "Playtex"}:
-        return reference.split()[0]
-    if brand in {
-        "Avetset",
-        "Massana",
-        "Petrus",
-        "Dusen",
-        "Señoretta",
-        "Egatex",
-        "Soy",
-        "Muslher",
-    }:
-        return reference.split("-")[0]
-    if brand == "Selene":
-        return reference
-    match = re.match(r"\d{4,8}", reference)
-    return match.group(0) if match else reference
 
 
 def selene_matches(

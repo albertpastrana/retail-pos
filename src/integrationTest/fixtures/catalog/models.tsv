@@ -1,0 +1,12 @@
+# reference<TAB>brand<TAB>explicit model<TAB>expected model
+P761237-R64-3XL	Massana		P761237
+P761237-R64-3XL	Massana nova	P761237	P761237
+A5398E2-1SE XXL/60	Abanderado		A5398E2
+P4716P1-001 L	Playtex		P4716P1
+1/10011T NGR XL	Gisela		1/10011T
+1/10011T-NGR-XL	Gisela		1/10011T
+00001-100-TIERRA	Selene		00001
+12733UNGR	Ysabel Mora		12733
+REF-WITH-HYPHENS	Unlisted		REF-WITH-HYPHENS
+REF-WITH-HYPHENS	Massana	custom-model	custom-model
+unrelated-reference	Don Algodón	P761237	P761237

@@ -16,6 +16,7 @@ import tempfile
 import unicodedata
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+from catalog_models import product_model
 
 TAX_FACTOR = Decimal("1.21")
 PRICE_FIELDS = ["barcode", "reference", "price_buy", "price_sell", "brand", "source"]
@@ -50,52 +51,6 @@ def catalog_brand(value: str) -> str:
     if key in BRAND_ALIASES:
         return BRAND_ALIASES[key]
     return value.strip()
-
-
-def product_model(row: list[str]) -> str:
-    reference, brand = row[1], row[7]
-    if brand in {"Abanderado", "Gisela", "Playtex"}:
-        return reference.split()[0]
-    if brand in {
-        "Avetset",
-        "Massana",
-        "Petrus",
-        "Dusen",
-        "Señoretta",
-        "Egatex",
-        "Soy",
-        "Muslher",
-        "Focenza",
-        "Punto Blanco",
-        "Ruipérez",
-        "Intimalia",
-        "Intimissimi",
-        "Naiara",
-        "Babidu",
-        "Punt Nou",
-        "Rodfer",
-        "Pocholina",
-        "Selmark",
-        "Omsa",
-        "Filodoro",
-        "Cotonella",
-        "Dim",
-        "Mariola Playbra",
-        "Ocean",
-        "Princesa",
-        "Berkshire",
-        "Ejecutivo",
-        "Novedades Marcos",
-        "Babysanex",
-        "Sisi",
-        "Set",
-        "Selene",
-        "Gisela",
-    }:
-        return reference.split("-")[0]
-    if brand == "Selene":
-        return reference.split()[0]
-    return reference
 
 
 def parse_properties(path: Path) -> dict[str, str]:
@@ -166,7 +121,8 @@ def insert_rows(properties: Path, categories: Path, batch: Path, repo: Path) -> 
     compile_helpers(repo)
     libs = repo / "build/runtime-libs"
     classpath = ":".join(
-        [str(repo / "build/classes/java/dataHelpers")]
+        [str(repo / "build/classes/java/dataHelpers"),
+         str(repo / "build/classes/java/main"), str(repo / "build/resources/main")]
         + [str(path) for path in sorted(libs.glob("*.jar"))]
     )
     command = [
@@ -271,6 +227,7 @@ def main() -> None:
                             stored(cost),
                             stored(sell),
                             row[7],
+                            product_model(row),
                         ]
                     )
                     + "\n"

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.openbravo.data.loader.Session;
 import com.openbravo.pos.inventory.BrandService;
-import com.openbravo.pos.inventory.CatalogVariantModel;
+import com.openbravo.pos.inventory.CatalogFamily;
 import com.openbravo.pos.inventory.PriceRuleService;
 import com.openbravo.pos.inventory.PriceRule;
 import com.openbravo.pos.forms.AppUser;
@@ -27,7 +27,7 @@ public class BrandServiceTest {
 	}
 
 	@Test
-	void renameRecomputesFamiliesWhenEnteringAndLeavingSpecialBrandConventions() throws Exception {
+	void renamePreservesModelsWhenEnteringAndLeavingSpecialBrandConventions() throws Exception {
 		String url = "jdbc:derby:memory:brandModels" + UUID.randomUUID() + ";create=true";
 		migrate(url);
 		Session session = new Session(url, null, null);
@@ -36,8 +36,8 @@ public class BrandServiceTest {
 			seed(session.getConnection(), id, "Masana", 25);
 			BrandService service = new BrandService(session, () -> user(session, AppUser.ROLE_MANAGER));
 			service.rename(service.preview("Masana", "Massana"), null);
-			assertEquals("Massana|123", value(session.getConnection(), "PRODUCTS", "ID", id, "FAMILY"));
-			assertEquals("Massana|123",
+			assertEquals("Massana|123-M-" + id, value(session.getConnection(), "PRODUCTS", "ID", id, "FAMILY"));
+			assertEquals("Massana|123-M",
 					value(session.getConnection(), "CATALOG_FALLBACK_PRODUCTS", "ID", id, "FAMILY"));
 			service.rename(service.preview("Massana", "New name"), null);
 			assertGroup(session.getConnection(), id, "New name");
@@ -395,7 +395,7 @@ public class BrandServiceTest {
 					() -> service.preview(source, prefix + "-LongerName"));
 			assertEquals(AppLocal.getIntString("brands.familyTooLong"), error.getMessage());
 			try (PreparedStatement update = connection
-					.prepareStatement("UPDATE " + table + " SET REFERENCE = 'short' WHERE ID = ?")) {
+					.prepareStatement("UPDATE " + table + " SET REFERENCE = 'short', FAMILY = 'short' WHERE ID = ?")) {
 				update.setString(1, id);
 				update.executeUpdate();
 			}
@@ -443,11 +443,10 @@ public class BrandServiceTest {
 
 	private static void assertGroup(Connection c, String id, String brand) throws SQLException {
 		assertEquals(brand, value(c, "PRODUCTS", "ID", id, "BRAND"));
-		assertEquals(CatalogVariantModel.family("123-M-" + id, brand), value(c, "PRODUCTS", "ID", id, "FAMILY"));
+		assertEquals(CatalogFamily.of("123-M-" + id, brand), value(c, "PRODUCTS", "ID", id, "FAMILY"));
 		assertEquals(17.0, ((Number) value(c, "PRODUCTS", "ID", id, "PRICESELL")).doubleValue());
 		assertEquals(brand, value(c, "CATALOG_FALLBACK_PRODUCTS", "ID", id, "BRAND"));
-		assertEquals(CatalogVariantModel.family("123-M", brand),
-				value(c, "CATALOG_FALLBACK_PRODUCTS", "ID", id, "FAMILY"));
+		assertEquals(CatalogFamily.of("123-M", brand), value(c, "CATALOG_FALLBACK_PRODUCTS", "ID", id, "FAMILY"));
 		assertEquals(brand, value(c, "CATALOG_FALLBACK_PRICES", "LOOKUP_CODE", id, "BRAND"));
 		assertEquals(17.0,
 				((Number) value(c, "CATALOG_FALLBACK_PRICES", "LOOKUP_CODE", id, "PRICE_SELL")).doubleValue());

@@ -17,7 +17,10 @@ insert/edit. The save path writes `BRAND` but not `FAMILY`.
 Decisions:
 
 - Enable the brand field in insert and edit mode; disable it in delete/empty mode.
-- Recompute `FAMILY` from reference and brand on save, with a live read-only preview.
+- Preserve the stored model when changing brand or reference; update its brand
+  namespace on save and in the read-only preview. A product without a stored
+  model starts with its full reference. This supersedes brand-dependent parsing
+  as recorded in `tickets/todo/explicit-catalog-models.md`.
 - Use an editable combo suggesting existing brands (`getBrandsList()`).
 - Trim the value; store an empty brand as `NULL`.
 - Changing the brand does not reprice the product.

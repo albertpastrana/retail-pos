@@ -41,7 +41,8 @@ import com.openbravo.pos.customers.CustomerInfoExt;
 import com.openbravo.pos.inventory.TaxCustCategoryInfo;
 import com.openbravo.pos.inventory.LocationInfo;
 import com.openbravo.pos.inventory.MovementReason;
-import com.openbravo.pos.inventory.CatalogVariantModel;
+import com.openbravo.pos.inventory.CatalogImportModel;
+import com.openbravo.pos.inventory.CatalogFamily;
 import com.openbravo.pos.inventory.TaxCategoryInfo;
 import com.openbravo.pos.payment.GiftVoucherInfo;
 import com.openbravo.pos.payment.ExternalVoucher;
@@ -397,7 +398,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				return family;
 			}
 			String brand = scanned[7];
-			String model = CatalogVariantModel.fromReference(scanned[1], brand);
+			String model = CatalogImportModel.fromRow(scanned);
 			Map<String, String[]> categories = categoriesPath == null
 					? new HashMap<String, String[]>()
 					: readCategories(categoriesPath);
@@ -406,8 +407,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				String line;
 				while ((line = reader.readLine()) != null) {
 					String[] row = CatalogTsvParser.parse(line);
-					if (row.length >= 8 && brand.equals(row[7])
-							&& model.equals(CatalogVariantModel.fromReference(row[1], row[7]))) {
+					if (row.length >= 8 && brand.equals(row[7]) && model.equals(CatalogImportModel.fromRow(row))) {
 						family.add(legacyCatalogProduct(row, productsPath, categories));
 					}
 				}
@@ -436,6 +436,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		String[] category = categories.get(row[4]);
 		product.setProperty("catalog.category.name", catalogCategoryPath(category, categories, row[4]));
 		product.setProperty("catalog.brand", row[7]);
+		product.setFamily(CatalogFamily.of(CatalogImportModel.fromRow(row), row[7]));
 		product.setProperty("catalog.price.available", Boolean.toString(priceAvailable));
 		return product;
 	}
@@ -463,6 +464,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			productInfo.setPriceBuy(Double.parseDouble(product[5]));
 			productInfo.setPriceSell(Double.parseDouble(product[6]));
 			productInfo.setTaxCategoryID("001");
+			productInfo.setFamily(
+					CatalogFamily.of(CatalogImportModel.fromRow(product), product.length > 7 ? product[7] : null));
 			return importProduct(productInfo, product.length > 7 ? product[7] : null, categoriesPath);
 		} catch (Exception e) {
 			throw new BasicException("Cannot import barcode " + code, e);

@@ -21,6 +21,29 @@ public class CatalogVariantModelTest {
 	private static final String CATEGORIES = FIXTURE_DIR + "import-categories.tsv";
 
 	@Test
+	public void explicitModelsAndLegacyProfilesAgreeWithPython() throws Exception {
+		for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of(FIXTURE_DIR, "models.tsv"))) {
+			if (line.startsWith("#"))
+				continue;
+			String[] fields = line.split("\t", -1);
+			String[] row = {"id", fields[0], "code", "name", "cat", "0", "0", fields[1], fields[2]};
+			assertEquals(fields[3], CatalogImportModel.fromRow(row), line);
+		}
+		assertEquals("New brand|P761237",
+				CatalogFamily.rebrand("Massana|P761237", "changed-reference", "Massana", "New brand"));
+		assertEquals("Massana|model-M",
+				CatalogFamily.rebrand("Other|model-M", "changed-reference", "Other", " Massana "));
+		assertEquals(null, CatalogFamily.rebrand("Other|model", "ref", "Other", " "));
+		assertEquals("Massana|ref-M", CatalogFamily.rebrand(null, "ref-M", "Other", "Massana"));
+		ProcessBuilder command = new ProcessBuilder("python3", "data/test_catalog_models.py")
+				.directory(new java.io.File(System.getProperty("pos.projectDir", "."))).redirectErrorStream(true);
+		command.environment().put("PYTHONDONTWRITEBYTECODE", "1");
+		Process process = command.start();
+		String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+		assertEquals(0, process.waitFor(), output);
+	}
+
+	@Test
 	public void groupsSupplierReferencesByModel() {
 		assertEquals("3267", CatalogVariantModel.fromReference("3267-358-E", "Avetset"));
 		assertEquals("P761237", CatalogVariantModel.fromReference("P761237-R64-3XL", "Massana"));

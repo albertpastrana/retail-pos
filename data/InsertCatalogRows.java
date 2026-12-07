@@ -10,6 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.openbravo.pos.forms.CatalogTsvParser;
+import com.openbravo.pos.inventory.CatalogFamily;
+import com.openbravo.pos.inventory.CatalogImportModel;
 
 public class InsertCatalogRows {
 	public static void main(String[] args) throws Exception {
@@ -29,12 +31,12 @@ public class InsertCatalogRows {
 			Map<String, String[]> categories = readCategories(cats);
 			PreparedStatement find = c.prepareStatement("SELECT ID FROM PRODUCTS WHERE CODE = ?");
 			PreparedStatement update = c.prepareStatement(
-					"UPDATE PRODUCTS SET PRICEBUY = ?, PRICESELL = ?, BRAND = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE CODE = ?");
+					"UPDATE PRODUCTS SET PRICEBUY = ?, PRICESELL = ?, BRAND = ?, FAMILY = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE CODE = ?");
 			PreparedStatement insert = c
 					.prepareStatement("INSERT INTO PRODUCTS (ID, REFERENCE, CODE, CODETYPE, NAME, PRICEBUY, PRICESELL, "
 							+ "CATEGORY, TAXCAT, STOCKCOST, STOCKVOLUME, IMAGE, ISCOM, "
-							+ "ATTRIBUTES, BRAND, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', NULL, NULL, NULL, "
-							+ "NULL, ?, ?, NULL, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+							+ "ATTRIBUTES, BRAND, FAMILY, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', NULL, NULL, NULL, "
+							+ "?, NULL, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
 			PreparedStatement findCat = c.prepareStatement("SELECT PRODUCT FROM PRODUCTS_CAT WHERE PRODUCT = ?");
 			PreparedStatement insertCat = c
 					.prepareStatement("INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, NULL)");
@@ -61,7 +63,8 @@ public class InsertCatalogRows {
 					update.setDouble(1, buy);
 					update.setDouble(2, sell);
 					update.setString(3, p[7]);
-					update.setString(4, p[2]);
+					update.setString(4, CatalogFamily.of(CatalogImportModel.fromRow(p), p[7]));
+					update.setString(5, p[2]);
 					update.executeUpdate();
 					updated++;
 				} else {
@@ -74,8 +77,8 @@ public class InsertCatalogRows {
 					insert.setDouble(6, sell);
 					insert.setString(7, p[4]);
 					insert.setBoolean(8, false);
-					insert.setBoolean(9, false);
-					insert.setString(10, p[7]);
+					insert.setString(9, p[7]);
+					insert.setString(10, CatalogFamily.of(CatalogImportModel.fromRow(p), p[7]));
 					insert.executeUpdate();
 					inserted++;
 				}
@@ -98,7 +101,7 @@ public class InsertCatalogRows {
 			c.close();
 			if (url.startsWith("jdbc:derby:")) {
 				try {
-					DriverManager.getConnection("jdbc:derby:;shutdown=true");
+					DriverManager.getConnection(url + ";shutdown=true");
 				} catch (Exception ignored) {
 				}
 			}
@@ -109,7 +112,7 @@ public class InsertCatalogRows {
 		if (url.startsWith("jdbc:postgresql:")) {
 			Class.forName("org.postgresql.Driver");
 		} else if (url.startsWith("jdbc:derby:")) {
-			Class.forName("org.apache.derby.jdbc.EmbeddedDriver");
+			Class.forName("org.apache.derby.iapi.jdbc.AutoloadedDriver");
 		} else if (url.startsWith("jdbc:mysql:")) {
 			Class.forName("com.mysql.cj.jdbc.Driver");
 		} else {

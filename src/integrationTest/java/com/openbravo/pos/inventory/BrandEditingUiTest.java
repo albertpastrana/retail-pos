@@ -60,18 +60,18 @@ class BrandEditingUiTest {
 							assertTrue(brand.getItemCount() > 0);
 							brand.setSelectedItem("  Massana  ");
 							assertTrue(dirty.isDirty());
-							assertEquals("Massana|123", family.getText());
+							assertEquals("Massana|123-M", family.getText());
 							assertTrue(editor.captureBatchDraft(row).otherChanged);
 							Object[] edited = (Object[]) editor.createValue();
 							assertEquals("Massana", edited[18]);
 							assertEquals(17.0, edited[6]);
 							sales.getProductCatUpdate().exec(edited);
-							assertEquals("Massana|123", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
+							assertEquals("Massana|123-M", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
 									"ID", "brand-edit", "FAMILY"));
 							editor.writeValueEdit(edited);
 							assertEquals("Massana", input.getText());
 							reference.setText("456-XL");
-							assertEquals("Massana|456", family.getText());
+							assertEquals("Massana|123-M", family.getText());
 							input.setText("\u2003");
 							edited = (Object[]) editor.createValue();
 							assertNull(edited[18]);
@@ -95,7 +95,7 @@ class BrandEditingUiTest {
 							created[5] = 5.0;
 							created[6] = 17.0;
 							sales.getProductCatInsert().exec(created);
-							assertEquals("Ysabel Mora|12345", BrandServiceTest.value(session.getConnection(),
+							assertEquals("Ysabel Mora|" + created[1], BrandServiceTest.value(session.getConnection(),
 									"PRODUCTS", "ID", (String) created[0], "FAMILY"));
 							for (int width : new int[]{480, 600, 1024, 1280}) {
 								editor.setSize(width, 720);
@@ -172,8 +172,8 @@ class BrandEditingUiTest {
 								driveRename(rename, true);
 								assertEquals("Massana", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
 										"ID", "brand-ui", "BRAND"));
-								assertEquals("Massana|123", BrandServiceTest.value(session.getConnection(), "PRODUCTS",
-										"ID", "brand-ui", "FAMILY"));
+								assertEquals("Massana|123-M-brand-ui", BrandServiceTest.value(session.getConnection(),
+										"PRODUCTS", "ID", "brand-ui", "FAMILY"));
 							}
 						} catch (Exception e) {
 							throw new RuntimeException(e);

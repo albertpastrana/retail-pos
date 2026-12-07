@@ -18,10 +18,13 @@ Decisions:
 
 - Add Brands under Inventory, listing distinct names, product counts and search.
 - Preview affected row counts before confirmation.
-- One transaction updates all four tables and recomputes product/fallback families.
+- One transaction updates all four tables and rebrands product/fallback family
+  namespaces while preserving their stored models.
 - Renaming to an existing brand warns that the merge cannot later be split by rename.
 - If both brands have price rules, explicitly choose which rule to keep.
-- Test renames into/out of hard-coded `CatalogVariantModel` brand conventions.
+- Test that renames into/out of legacy supplier names do not reinterpret models.
+  This supersedes the original parser-based contract; see
+  `tickets/todo/explicit-catalog-models.md`.
 - Restrict visibility and execution to managers/administrators; log old/new names
   and per-table counts as a generic flow event.
 - Use existing role IDs for the built-in manager/admin grant so older databases

@@ -280,6 +280,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void writeValueEOF() {
+		storedModel = null;
 		batchOtherBaseline = null;
 
 		reportlock = true;
@@ -347,6 +348,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void writeValueInsert() {
+		storedModel = null;
 		batchOtherBaseline = null;
 
 		reportlock = true;
@@ -522,10 +524,13 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 				productAttributes.batchSnapshot());
 	}
 
+	private String storedModel;
+
 	public void writeValueEdit(Object value) {
 
 		reportlock = true;
 		Object[] myprod = (Object[]) value;
+		storedModel = CatalogFamily.model((String) myprod[17], (String) myprod[18]);
 		m_jTitle.setText(Formats.STRING.formatValue(myprod[1]) + " - " + Formats.STRING.formatValue(myprod[3]));
 		m_id = myprod[0];
 		LOGGER.info("event=product_edit_loaded product_id=" + m_id + " code=" + Formats.STRING.formatValue(myprod[2]));
@@ -618,7 +623,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		// Keep the editor extras after the products row fields; FAMILY and BRAND are
 		// fields 17 and 18.
 		myprod[18] = brandValue();
-		myprod[17] = CatalogVariantModel.family(m_jRef.getText(), (String) myprod[18]);
+		myprod[17] = CatalogFamily.of(storedModel == null ? m_jRef.getText() : storedModel, (String) myprod[18]);
 		myprod[19] = Formats.DOUBLE.parseValue(m_jStock.getText());
 		myprod[20] = m_App.getInventoryLocation();
 		myprod[21] = m_pendingFactory > 0.0 ? new Double(m_pendingFactory) : null;
@@ -639,7 +644,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 
 	private void updateFamilyPreview() {
 		if (!reportlock) {
-			m_jFamily.setText(CatalogVariantModel.family(m_jRef.getText(), brandValue()));
+			m_jFamily.setText(CatalogFamily.of(storedModel == null ? m_jRef.getText() : storedModel, brandValue()));
 			m_jFamily.setToolTipText(m_jFamily.getText());
 		}
 	}
