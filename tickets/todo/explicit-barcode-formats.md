@@ -63,6 +63,14 @@ Decisions:
 - No labels or layout geometry changed. Physical scanner/device acceptance and
   an interactive complete fallback-import cancellation check remain pending;
   keep this ticket in todo until accepted.
-- Both audit PRs add test methods independently. When integrating both changes,
-  reconcile the explicit `verifyTestLaneCoverage` count to 323 (317 model-branch
-  methods plus six barcode methods), retaining both branches' lane entries.
+- After PR #193 reached main with green checks and a clean final CodeRabbit
+  review, GitHub could not automatically rebase #194 because of the test registry
+  conflict. This change is republished from `origin/main` on
+  `explicit-barcode-formats-main` as a replacement PR; #194 is superseded.
+  Both lane entries are retained and `verifyTestLaneCoverage` now expects 323
+  methods (317 model-branch methods plus six barcode methods).
+- The combined checkout passes `spotlessApply`, targeted barcode/configuration
+  tests, test-lane verification and full `ciCheck` with fresh disposable
+  Derby/MySQL/PostgreSQL services. The `audit-barcodes` containers and volumes
+  were removed afterwards. Final-head remote CI and CodeRabbit review are required
+  before the user-authorized rebase merge.
