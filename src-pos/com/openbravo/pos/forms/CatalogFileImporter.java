@@ -121,10 +121,10 @@ public final class CatalogFileImporter {
 		try (PreparedStatement findCategory = connection.prepareStatement("SELECT ID FROM CATEGORIES WHERE ID = ?");
 				PreparedStatement find = connection.prepareStatement("SELECT ID FROM PRODUCTS WHERE CODE = ?");
 				PreparedStatement update = connection.prepareStatement("UPDATE PRODUCTS SET REFERENCE = ?, NAME = ?, "
-						+ "PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, BRAND = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE ID = ?");
+						+ "PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, BRAND = ?, FAMILY = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE ID = ?");
 				PreparedStatement insert = connection.prepareStatement("INSERT INTO PRODUCTS (ID, REFERENCE, CODE, "
-						+ "CODETYPE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, ISCOM, BRAND, CREATED_AT, "
-						+ "UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', 0, ?, CURRENT_TIMESTAMP, "
+						+ "CODETYPE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, ISCOM, BRAND, FAMILY, CREATED_AT, "
+						+ "UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', 0, ?, ?, CURRENT_TIMESTAMP, "
 						+ "CURRENT_TIMESTAMP)");
 				PreparedStatement productCategory = connection
 						.prepareStatement("INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, NULL)")) {
@@ -143,6 +143,18 @@ public final class CatalogFileImporter {
 					inserted++;
 				} else {
 					bindProductUpdate(update, row, category, id);
+					if (!row.has("model")) {
+						try (PreparedStatement identity = connection
+								.prepareStatement("SELECT FAMILY, REFERENCE, BRAND FROM PRODUCTS WHERE ID = ?")) {
+							identity.setString(1, id);
+							try (ResultSet existing = identity.executeQuery()) {
+								existing.next();
+								update.setString(7,
+										com.openbravo.pos.inventory.CatalogFamily.rebrand(existing.getString(1),
+												existing.getString(2), existing.getString(3), row.value("brand")));
+							}
+						}
+					}
 					update.executeUpdate();
 					updated++;
 				}
@@ -223,7 +235,8 @@ public final class CatalogFileImporter {
 		}
 		Set<String> allowed = new HashSet<String>();
 		if ("products".equals(type)) {
-			allowed.addAll(List.of("barcode", "reference", "name", "category", "price_buy", "price_sell", "brand"));
+			allowed.addAll(
+					List.of("barcode", "reference", "name", "category", "price_buy", "price_sell", "brand", "model"));
 		} else {
 			allowed.addAll(List.of("barcode", "reference", "name", "category_id", "category_name", "price_buy",
 					"price_sell", "brand", "family"));
@@ -357,6 +370,8 @@ public final class CatalogFileImporter {
 		setDouble(statement, 6, required(row, "price_sell"));
 		statement.setString(7, category);
 		statement.setString(8, row.value("brand"));
+		statement.setString(9, com.openbravo.pos.inventory.CatalogFamily
+				.of(row.has("model") ? row.value("model") : row.value("reference"), row.value("brand")));
 	}
 
 	private static void bindProductUpdate(PreparedStatement statement, Row row, String category, String id)
@@ -367,7 +382,9 @@ public final class CatalogFileImporter {
 		setDouble(statement, 4, required(row, "price_sell"));
 		statement.setString(5, category);
 		statement.setString(6, row.value("brand"));
-		statement.setString(7, id);
+		statement.setString(7, com.openbravo.pos.inventory.CatalogFamily
+				.of(row.has("model") ? row.value("model") : row.value("reference"), row.value("brand")));
+		statement.setString(8, id);
 	}
 
 	private static void bindFallback(PreparedStatement statement, String id, String barcode, Row row)

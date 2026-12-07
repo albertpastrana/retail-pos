@@ -53,6 +53,7 @@ sourceSets {
     }
     create("integrationTest") {
         java.setSrcDirs(listOf("src/integrationTest/java"))
+		compileClasspath += sourceSets["dataHelpers"].output
         compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
         runtimeClasspath += output + compileClasspath + sourceSets.main.get().runtimeClasspath
     }
@@ -177,6 +178,10 @@ tasks.named("processIntegrationTestResources") {
     dependsOn(syncRunJars)
 }
 
+tasks.named("processDataHelpersResources") {
+    dependsOn(syncRunJars)
+}
+
 tasks.named("compileIntegrationTestJava") {
     mustRunAfter(syncRunJars)
 }
@@ -288,6 +293,7 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.pos.forms.CatalogModelHelpersIT",
 	"com.openbravo.pos.forms.ProductSearchIT.derby",
 	"com.openbravo.pos.inventory.CategoryOrderUiTest",
 	"com.openbravo.pos.forms.CategoryOrderIT.derby",
@@ -298,7 +304,7 @@ val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.BrandServiceTest.derby",
 	"com.openbravo.pos.forms.BrandServiceTest.cleanupFailuresReportCommittedRenameWithoutRollingItBack",
 	"com.openbravo.pos.forms.BrandServiceTest.bulkRepricingReadsRuleMembershipInsideSerializableTransaction",
-	"com.openbravo.pos.forms.BrandServiceTest.renameRecomputesFamiliesWhenEnteringAndLeavingSpecialBrandConventions",
+	"com.openbravo.pos.forms.BrandServiceTest.renamePreservesModelsWhenEnteringAndLeavingSpecialBrandConventions",
 	"db.migration.LoyaltyRedemptionFlagTest",
 	"db.migration.ProductNameCleanupTest",
 	"com.openbravo.pos.forms.CatalogFileImporterIT",
@@ -376,8 +382,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 315 || uncovered.isNotEmpty()) {
-			error("Expected 315 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 317 || uncovered.isNotEmpty()) {
+			error("Expected 317 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

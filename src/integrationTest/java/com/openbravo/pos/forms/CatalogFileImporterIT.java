@@ -27,8 +27,8 @@ public class CatalogFileImporterIT {
 		DatabaseMigrator.migrate(url, null, null);
 		KeyPair keyPair = keyPair();
 		Path publicKey = writePublicKey(keyPair);
-		byte[] content = ("barcode\treference\tname\tcategory\tprice_buy\tprice_sell\tbrand\n"
-				+ "8430000000001\tREF-1\tImported product\tgift-vouchers\t2.50\t5.00\tBrand\n")
+		byte[] content = ("barcode\treference\tname\tcategory\tprice_buy\tprice_sell\tbrand\tmodel\n"
+				+ "8430000000001\tREF-1\tImported product\tgift-vouchers\t2.50\t5.00\tBrand\texplicit-model\n")
 				.getBytes(StandardCharsets.UTF_8);
 		Path file = directory.resolve("products-one.tsv");
 		Files.write(file, content);
@@ -38,10 +38,12 @@ public class CatalogFileImporterIT {
 		try {
 			CatalogFileImporter.importAtStartup(session, properties(publicKey));
 			assertEquals(1, queryInt(session, "SELECT COUNT(*) FROM PRODUCTS WHERE CODE = '8430000000001'"));
+			assertEquals("Brand|explicit-model",
+					queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
 			CatalogFileImporter.importAtStartup(session, properties(publicKey));
 			assertEquals(1, queryInt(session, "SELECT COUNT(*) FROM PRODUCTS WHERE CODE = '8430000000001'"));
 			byte[] update = ("barcode\treference\tname\tcategory\tprice_buy\tprice_sell\tbrand\n"
-					+ "8430000000001\tREF-1\tUpdated product\tgift-vouchers\t3.00\t6.00\tBrand\n")
+					+ "8430000000001\tREF-1\tUpdated product\tgift-vouchers\t3.00\t6.00\tMassana\n")
 					.getBytes(StandardCharsets.UTF_8);
 			Path updateFile = directory.resolve("products-two.tsv");
 			Files.write(updateFile, update);
@@ -49,6 +51,8 @@ public class CatalogFileImporterIT {
 			CatalogFileImporter.importAtStartup(session, properties(publicKey));
 			assertEquals("Updated product",
 					queryString(session, "SELECT NAME FROM PRODUCTS WHERE CODE = '8430000000001'"));
+			assertEquals("Massana|explicit-model",
+					queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
 		} finally {
 			session.close();
 		}

@@ -57,7 +57,7 @@ There is one sellable SKU per barcode. Colour and size are part of the product r
 Catalogue source files are UTF-8 and tab-separated. Product and category files have no header; the price file has a header. Fields may be double-quoted, and the importer handles tabs or double quotes within quoted fields:
 
 - `data/import-categories.tsv`: `id`, `name`, optional `parentid`.
-- `data/import-products.tsv`: `id`, `reference`, `barcode`, `name`, `category_id`, `price_buy`, `price_sell`, optional `brand`.
+- `data/import-products.tsv`: `id`, `reference`, `barcode`, `name`, `category_id`, `price_buy`, `price_sell`, optional `brand`, optional `model` (ninth column).
 - `data/import-prices.tsv`: header followed by `barcode`, `reference`, `price_buy`, `price_sell`, `brand`, `source`.
 - `data/import-reference-prices.tsv`: invoice costs with only a supplier reference, description, supplier, invoice and date.
 
@@ -68,6 +68,19 @@ Prices in the files are **before tax**. Imported products are assigned tax categ
 ```sh
 python3 data/enrich-prices-from-invoices.py --write
 ```
+
+Use the ninth `model` column for new catalogue data: it is authoritative even if
+the brand or reference spelling changes. Eight-column legacy files use
+`resources/catalog-reference-profiles.tsv`, shared by Java and Python, only when
+importing. Stored `FAMILY` keys retain their model during brand changes; the
+product editor never chooses a parser from the display brand. Without a stored
+model, a manually created product starts with its whole reference. Signed
+`products-*` files also accept an optional `model` column; omitting it on an
+update preserves the existing model, while a blank value explicitly clears it.
+Signed fallback files continue to accept explicit `family` keys. Reimporting an
+old unsigned source can restore its original brand/model; update source metadata
+before reimporting a renamed catalogue. Python 3 is needed for the shared-profile
+regression test in `fastTest` and for the pricing helpers.
 
 To prepare all sizes and colours of one model, supply the cost before tax and the retail price including VAT:
 

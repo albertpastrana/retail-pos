@@ -64,7 +64,7 @@ public final class BrandService {
 		requireManager();
 		Map<String, Integer> counts = new TreeMap<>();
 		// Compare the stored spelling in Java: MySQL's usual collation ignores case
-		// and accents, whereas the family model uses exact brand names.
+		// and accents, whereas stored brand identities use exact spelling.
 		for (String table : List.of("PRODUCTS", "PRICE_RULES", "CATALOG_FALLBACK_PRODUCTS",
 				"CATALOG_FALLBACK_PRICES")) {
 			try (PreparedStatement select = session.getConnection()
@@ -123,12 +123,12 @@ public final class BrandService {
 	private static void validateFamilies(Connection connection, String table, String source, String target)
 			throws SQLException {
 		try (PreparedStatement select = connection
-				.prepareStatement("SELECT REFERENCE, BRAND FROM " + table + " WHERE BRAND = ?")) {
+				.prepareStatement("SELECT REFERENCE, BRAND, FAMILY FROM " + table + " WHERE BRAND = ?")) {
 			select.setString(1, source);
 			try (ResultSet rows = select.executeQuery()) {
 				while (rows.next()) {
 					if (source.equals(rows.getString(2))) {
-						String family = CatalogVariantModel.family(rows.getString(1), target);
+						String family = CatalogFamily.rebrand(rows.getString(3), rows.getString(1), source, target);
 						if (family != null && family.length() > 255)
 							throw new IllegalArgumentException(AppLocal.getIntString("brands.familyTooLong"));
 					}
@@ -288,12 +288,12 @@ public final class BrandService {
 	private static int renameFamilies(Connection connection, String table, Preview preview) throws SQLException {
 		List<String[]> products = new ArrayList<>();
 		try (PreparedStatement select = connection
-				.prepareStatement("SELECT ID, REFERENCE, BRAND FROM " + table + " WHERE BRAND = ?")) {
+				.prepareStatement("SELECT ID, REFERENCE, BRAND, FAMILY FROM " + table + " WHERE BRAND = ?")) {
 			select.setString(1, preview.oldName());
 			try (ResultSet rows = select.executeQuery()) {
 				while (rows.next()) {
 					if (preview.oldName().equals(rows.getString(3)))
-						products.add(new String[]{rows.getString(1), rows.getString(2)});
+						products.add(new String[]{rows.getString(1), rows.getString(2), rows.getString(4)});
 				}
 			}
 		}
@@ -302,7 +302,8 @@ public final class BrandService {
 				.prepareStatement("UPDATE " + table + " SET BRAND = ?, FAMILY = ?" + timestamp + " WHERE ID = ?")) {
 			for (String[] product : products) {
 				update.setString(1, preview.newName());
-				update.setString(2, CatalogVariantModel.family(product[1], preview.newName()));
+				update.setString(2,
+						CatalogFamily.rebrand(product[2], product[1], preview.oldName(), preview.newName()));
 				update.setString(3, product[0]);
 				update.addBatch();
 			}

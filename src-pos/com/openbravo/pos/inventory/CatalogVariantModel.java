@@ -3,6 +3,10 @@ package com.openbravo.pos.inventory;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Frozen compatibility for released migration V36. Current imports use
+ * CatalogImportModel; editing and renaming use the stored CatalogFamily model.
+ */
 public final class CatalogVariantModel {
 
 	private static final Pattern YSABEL_MODEL = Pattern.compile("^(\\d{5})");

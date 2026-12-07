@@ -11,7 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.openbravo.pos.forms.CatalogTsvParser;
-import com.openbravo.pos.inventory.CatalogVariantModel;
+import com.openbravo.pos.inventory.CatalogFamily;
+import com.openbravo.pos.inventory.CatalogImportModel;
 
 /** Replaces the shared fallback catalogue from the source TSV files. */
 public class LoadFallbackCatalog {
@@ -74,7 +75,7 @@ public class LoadFallbackCatalog {
 			setDouble(insert, 7, row[5]);
 			setDouble(insert, 8, row[6]);
 			insert.setString(9, row.length > 7 ? row[7] : null);
-			insert.setString(10, CatalogVariantModel.family(row[1], row.length > 7 ? row[7] : null));
+			insert.setString(10, CatalogFamily.of(CatalogImportModel.fromRow(row), row.length > 7 ? row[7] : null));
 			insert.addBatch();
 			count++;
 			if (count % 500 == 0) {
@@ -220,7 +221,7 @@ public class LoadFallbackCatalog {
 		if (url.startsWith("jdbc:postgresql:")) {
 			Class.forName("org.postgresql.Driver");
 		} else if (url.startsWith("jdbc:derby:")) {
-			Class.forName("org.apache.derby.jdbc.EmbeddedDriver");
+			Class.forName("org.apache.derby.iapi.jdbc.AutoloadedDriver");
 		} else if (url.startsWith("jdbc:mysql:")) {
 			Class.forName("com.mysql.cj.jdbc.Driver");
 		} else {

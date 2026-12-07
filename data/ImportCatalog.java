@@ -11,13 +11,15 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.openbravo.pos.forms.CatalogTsvParser;
+import com.openbravo.pos.inventory.CatalogFamily;
+import com.openbravo.pos.inventory.CatalogImportModel;
 
 public class ImportCatalog {
 	public static void main(String[] args) throws Exception {
 		String db = args[0];
 		String cats = args[1];
 		String prods = args[2];
-		Class.forName("org.apache.derby.jdbc.EmbeddedDriver");
+		Class.forName("org.apache.derby.iapi.jdbc.AutoloadedDriver");
 		Connection c = DriverManager.getConnection("jdbc:derby:" + db);
 		c.setAutoCommit(false);
 		Statement s = c.createStatement();
@@ -56,7 +58,7 @@ public class ImportCatalog {
 
 			Map<String, String[]> prices = readPrices(new File(new File(prods).getParentFile(), "import-prices.tsv"));
 			PreparedStatement insProd = c.prepareStatement(
-					"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, CODETYPE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, STOCKCOST, STOCKVOLUME, IMAGE, ISCOM, ATTRIBUTES, BRAND, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', NULL, NULL, NULL, 0, NULL, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+					"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, CODETYPE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, STOCKCOST, STOCKVOLUME, IMAGE, ISCOM, ATTRIBUTES, BRAND, FAMILY, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, 'EAN13', ?, ?, ?, ?, '001', NULL, NULL, NULL, 0, NULL, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
 			PreparedStatement insProdCat = c
 					.prepareStatement("INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES (?, NULL)");
 			int nProd = 0;
@@ -81,6 +83,7 @@ public class ImportCatalog {
 				insProd.setDouble(6, Double.parseDouble(sell));
 				insProd.setString(7, p[4]);
 				insProd.setString(8, p.length > 7 ? p[7] : null);
+				insProd.setString(9, CatalogFamily.of(CatalogImportModel.fromRow(p), p.length > 7 ? p[7] : null));
 				insProd.addBatch();
 				insProdCat.setString(1, p[0]);
 				insProdCat.addBatch();
@@ -101,7 +104,7 @@ public class ImportCatalog {
 		} finally {
 			c.close();
 			try {
-				DriverManager.getConnection("jdbc:derby:;shutdown=true");
+				DriverManager.getConnection("jdbc:derby:" + db + ";shutdown=true");
 			} catch (Exception ignored) {
 			}
 		}
