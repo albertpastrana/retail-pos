@@ -149,9 +149,13 @@ public final class CatalogFileImporter {
 							identity.setString(1, id);
 							try (ResultSet existing = identity.executeQuery()) {
 								existing.next();
+								String family = existing.getString(1);
 								update.setString(7,
-										com.openbravo.pos.inventory.CatalogFamily.rebrand(existing.getString(1),
-												existing.getString(2), existing.getString(3), row.value("brand")));
+										family == null
+												? null
+												: com.openbravo.pos.inventory.CatalogFamily.rebrand(family,
+														existing.getString(2), existing.getString(3),
+														row.value("brand")));
 							}
 						}
 					}

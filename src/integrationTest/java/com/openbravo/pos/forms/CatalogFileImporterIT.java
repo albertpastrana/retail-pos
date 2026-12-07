@@ -63,6 +63,11 @@ public class CatalogFileImporterIT {
 			CatalogFileImporter.importAtStartup(session, properties(publicKey));
 			assertEquals(null, queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
 			assertEquals(null, queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000002'"));
+			Path omittedFile = directory.resolve("products-four.tsv");
+			Files.write(omittedFile, update);
+			Files.write(omittedFile.resolveSibling("products-four.tsv.sig"), sign(update, keyPair));
+			CatalogFileImporter.importAtStartup(session, properties(publicKey));
+			assertEquals(null, queryString(session, "SELECT FAMILY FROM PRODUCTS WHERE CODE = '8430000000001'"));
 		} finally {
 			session.close();
 		}
