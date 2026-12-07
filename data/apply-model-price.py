@@ -91,6 +91,7 @@ def find_variants(products: list[list[str]], brand: str, model: str) -> list[lis
         for row in products
         if len(row) >= 8
         and row[7] == wanted_brand
+        and (len(row) <= 8 or not row[8].strip())
         and normalized(row[1]).startswith(wanted_model)
     ]
     models = sorted({product_model(row) for row in prefix})

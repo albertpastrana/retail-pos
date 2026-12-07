@@ -106,7 +106,7 @@ def selene_matches(
         direct = [
             row
             for row in products
-            if row[1] == expected and same_product_kind(invoice[DESCRIPTION], row[3])
+            if product_model(row) == expected and same_product_kind(invoice[DESCRIPTION], row[3])
         ]
         if direct:
             return direct
