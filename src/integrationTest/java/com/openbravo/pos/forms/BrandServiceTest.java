@@ -34,13 +34,41 @@ public class BrandServiceTest {
 		try {
 			String id = "models-" + UUID.randomUUID();
 			seed(session.getConnection(), id, "Masana", 25);
+			for (String table : new String[]{"PRODUCTS", "CATALOG_FALLBACK_PRODUCTS"}) {
+				try (PreparedStatement update = session.getConnection()
+						.prepareStatement("UPDATE " + table + " SET FAMILY = 'Masana|MODEL-7' WHERE ID = ?")) {
+					update.setString(1, id);
+					update.executeUpdate();
+				}
+			}
 			BrandService service = new BrandService(session, () -> user(session, AppUser.ROLE_MANAGER));
 			service.rename(service.preview("Masana", "Massana"), null);
-			assertEquals("Massana|123-M-" + id, value(session.getConnection(), "PRODUCTS", "ID", id, "FAMILY"));
-			assertEquals("Massana|123-M",
+			assertEquals("Massana|MODEL-7", value(session.getConnection(), "PRODUCTS", "ID", id, "FAMILY"));
+			assertEquals("Massana|MODEL-7",
 					value(session.getConnection(), "CATALOG_FALLBACK_PRODUCTS", "ID", id, "FAMILY"));
 			service.rename(service.preview("Massana", "New name"), null);
-			assertGroup(session.getConnection(), id, "New name");
+			for (String table : new String[]{"PRODUCTS", "CATALOG_FALLBACK_PRODUCTS"})
+				assertEquals("New name|MODEL-7", value(session.getConnection(), table, "ID", id, "FAMILY"));
+			for (boolean historical : new boolean[]{false, true}) {
+				String source = "\u2003Old " + historical + "\u2003";
+				String paddedId = "padded-" + historical;
+				seed(session.getConnection(), paddedId, source, 25);
+				String family = historical
+						? com.openbravo.pos.inventory.CatalogVariantModel.family("MODEL-7", source)
+						: CatalogFamily.of("MODEL-7", source);
+				for (String table : new String[]{"PRODUCTS", "CATALOG_FALLBACK_PRODUCTS"}) {
+					try (PreparedStatement update = session.getConnection()
+							.prepareStatement("UPDATE " + table + " SET FAMILY = ? WHERE ID = ?")) {
+						update.setString(1, family);
+						update.setString(2, paddedId);
+						update.executeUpdate();
+					}
+				}
+				String target = "Clean " + historical;
+				service.rename(service.preview(source, target), null);
+				for (String table : new String[]{"PRODUCTS", "CATALOG_FALLBACK_PRODUCTS"})
+					assertEquals(target + "|MODEL-7", value(session.getConnection(), table, "ID", paddedId, "FAMILY"));
+			}
 		} finally {
 			session.close();
 		}

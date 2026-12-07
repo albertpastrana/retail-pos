@@ -38,6 +38,24 @@ barcode precedence as two independent PRs.
 
 ## Implementation and verification
 
+CodeRabbit follow-up: preserve literal model identities when matching, prevent
+description guesses from overriding explicit models, distinguish blank model
+cells from omitted columns, align Unicode import whitespace, accept both
+historical/current brand namespaces, and quote helper insertion batches. Keep
+the physical-line TSV format: embedded newlines must be rejected before insertion.
+
+All eight initial findings are addressed with regression checks. Explicit model
+matching is exact; normalized legacy matches spanning multiple model identities
+are rejected by the pricing CLI and left unmatched by invoice enrichment. Selene
+description fallback can only use legacy rows or a compatible explicit model.
+Shared import whitespace follows Python's Unicode whitespace policy. Rename
+tests use models different from their references and exercise Unicode-padded
+brands written by both current and V36 writers. Signed imports cover omitted,
+nonblank and blank model cells on insert/update. Insertion batches use CSV quoting
+for tabs/quotes and reject CR/LF because Java helpers consume physical lines.
+`spotlessApply`, targeted tests and full `ciCheck` pass after these fixes (317
+methods); fresh `audit-models` services were removed afterwards.
+
 - `CatalogFamily` preserves stored models in brand rename and product editing.
   `CatalogImportModel` and Python `catalog_models` share the packaged legacy
   profiles. All three legacy Java import helpers persist the explicit model;

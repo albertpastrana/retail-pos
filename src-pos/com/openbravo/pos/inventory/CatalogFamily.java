@@ -15,8 +15,13 @@ public final class CatalogFamily {
 	public static String model(String family, String brand) {
 		if (family == null || family.isBlank())
 			return null;
-		String prefix = brand == null ? "" : brand.trim() + "|";
-		return !prefix.isEmpty() && family.startsWith(prefix) ? family.substring(prefix.length()) : family;
+		if (brand != null) {
+			// Current writers strip Unicode whitespace; frozen V36 used trim().
+			for (String prefix : new String[]{brand.strip() + "|", brand.trim() + "|"})
+				if (family.startsWith(prefix))
+					return family.substring(prefix.length());
+		}
+		return family;
 	}
 
 	/**

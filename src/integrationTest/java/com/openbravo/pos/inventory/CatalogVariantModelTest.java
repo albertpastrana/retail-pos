@@ -35,6 +35,11 @@ public class CatalogVariantModelTest {
 				CatalogFamily.rebrand("Other|model-M", "changed-reference", "Other", " Massana "));
 		assertEquals(null, CatalogFamily.rebrand("Other|model", "ref", "Other", " "));
 		assertEquals("Massana|ref-M", CatalogFamily.rebrand(null, "ref-M", "Other", "Massana"));
+		String padded = "\u2003Old\u2003";
+		for (String family : new String[]{CatalogFamily.of("M1", padded), CatalogVariantModel.family("M1", padded)}) {
+			assertEquals("M1", CatalogFamily.model(family, padded));
+			assertEquals("New|M1", CatalogFamily.rebrand(family, "unrelated-reference", padded, "New"));
+		}
 		ProcessBuilder command = new ProcessBuilder("python3", "data/test_catalog_models.py")
 				.directory(new java.io.File(System.getProperty("pos.projectDir", "."))).redirectErrorStream(true);
 		command.environment().put("PYTHONDONTWRITEBYTECODE", "1");

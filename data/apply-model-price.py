@@ -16,7 +16,7 @@ import tempfile
 import unicodedata
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
-from catalog_models import product_model
+from catalog_models import product_model, matches_model
 
 TAX_FACTOR = Decimal("1.21")
 PRICE_FIELDS = ["barcode", "reference", "price_buy", "price_sell", "brand", "source"]
@@ -82,9 +82,12 @@ def find_variants(products: list[list[str]], brand: str, model: str) -> list[lis
         for row in products
         if len(row) >= 8
         and row[7] == wanted_brand
-        and normalized(product_model(row)) == wanted_model
+        and matches_model(row, model, normalized)
     ]
     if matches:
+        models = sorted({product_model(row) for row in matches})
+        if len(models) > 1:
+            raise SystemExit(f"Ambiguous {wanted_brand} {model}; matches {', '.join(models)}")
         return matches
     prefix = [
         row
@@ -153,6 +156,14 @@ def compile_helpers(repo: Path) -> None:
     )
 
 
+def write_insert_batch(handle, variants, cost, sell):
+    rows = [row[:5] + [stored(cost), stored(sell), row[7], product_model(row)] for row in variants]
+    # Java's legacy TSV helpers read one physical line per product.
+    if any("\n" in field or "\r" in field for row in rows for field in row):
+        raise ValueError("Catalogue insertion fields must not contain line breaks")
+    csv.writer(handle, delimiter="\t", lineterminator="\n").writerows(rows)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("brand")
@@ -213,31 +224,11 @@ def main() -> None:
     if args.insert:
         if not args.properties.is_file():
             raise SystemExit(f"Missing {args.properties}")
-        with tempfile.NamedTemporaryFile(
-            "w", encoding="utf-8", suffix=".tsv", delete=False
-        ) as handle:
-            for row in variants:
-                handle.write(
-                    "\t".join(
-                        [
-                            row[0],
-                            row[1],
-                            row[2],
-                            row[3],
-                            row[4],
-                            stored(cost),
-                            stored(sell),
-                            row[7],
-                            product_model(row),
-                        ]
-                    )
-                    + "\n"
-                )
-            batch = Path(handle.name)
-        try:
+        with tempfile.TemporaryDirectory(prefix="catalog-model-") as directory:
+            batch = Path(directory) / "batch.tsv"
+            with batch.open("w", encoding="utf-8", newline="") as handle:
+                write_insert_batch(handle, variants, cost, sell)
             print(insert_rows(args.properties, args.categories, batch, Path.cwd()))
-        finally:
-            batch.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
