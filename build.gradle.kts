@@ -222,6 +222,7 @@ fun registerTestLane(
 }
 
 val fastTestPatterns = listOf(
+	"com.openbravo.pos.sales.EmbeddedBarcodeTest",
 	"com.openbravo.data.loader.DatabaseLoggingTest",
 	"com.openbravo.data.loader.ImageUtilsTest",
 	"com.openbravo.pos.admin.AdminEditorLayoutTest",
@@ -294,6 +295,7 @@ val fastTestPatterns = listOf(
 
 val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.CatalogModelHelpersIT",
+	"com.openbravo.pos.sales.ScannerBarcodeIT",
 	"com.openbravo.pos.forms.ProductSearchIT.derby",
 	"com.openbravo.pos.inventory.CategoryOrderUiTest",
 	"com.openbravo.pos.forms.CategoryOrderIT.derby",
@@ -382,8 +384,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 317 || uncovered.isNotEmpty()) {
-			error("Expected 317 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 323 || uncovered.isNotEmpty()) {
+			error("Expected 323 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

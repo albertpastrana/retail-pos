@@ -115,7 +115,7 @@ public class AppConfig implements AppProperties {
 			if (key.equals("terminal.id") || key.startsWith("db.") || key.startsWith("demo.")
 					|| key.startsWith("production.db.") || key.equals("backup.dir") || key.equals("backup.pg_dump")
 					|| key.equals("update.dir") || key.startsWith("catalog.import.")
-					|| key.startsWith("machine.window.")) {
+					|| key.startsWith("machine.window.") || key.startsWith("scanner.embedded.")) {
 				bootstrap.setProperty(key, m_propsconfig.getProperty(key));
 			}
 		}
