@@ -56,6 +56,12 @@ for tabs/quotes and reject CR/LF because Java helpers consume physical lines.
 `spotlessApply`, targeted tests and full `ciCheck` pass after these fixes (317
 methods); fresh `audit-models` services were removed afterwards.
 
+Second CodeRabbit review identified one further edge case: a blank-model clear
+must remain cleared when a later signed update omits `model`. The signed update
+now preserves a null family, with a blank-then-omitted regression. Targeted signed
+import tests and formatting pass; final-head remote checks/review are required
+before the user-authorized rebase merge.
+
 - `CatalogFamily` preserves stored models in brand rename and product editing.
   `CatalogImportModel` and Python `catalog_models` share the packaged legacy
   profiles. All three legacy Java import helpers persist the explicit model;
