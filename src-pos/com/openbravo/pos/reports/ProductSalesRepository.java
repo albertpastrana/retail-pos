@@ -90,10 +90,13 @@ public final class ProductSalesRepository {
 		}
 
 		Map<String, Map<String, Double>> baseByReceiptTax = new HashMap<>();
+		Map<String, Set<String>> lineTaxIdsByReceipt = new HashMap<>();
 		for (LineSales line : lines) {
 			add(baseByReceiptTax, line.receipt, line.taxId, line.base);
+			lineTaxIdsByReceipt.computeIfAbsent(line.receipt, ignored -> new HashSet<>()).add(line.taxId);
 		}
-		Map<String, Map<String, Double>> taxByReceiptTax = taxAmountsByTaxAncestor(connection, parameters, taxesById);
+		Map<String, Map<String, Double>> taxByReceiptTax = taxAmountsByLineTax(connection, parameters, taxesById,
+				lineTaxIdsByReceipt);
 		Map<ProductKey, ProductTotals> products = new HashMap<>();
 		for (LineSales line : lines) {
 			double taxBase = value(baseByReceiptTax, line.receipt, line.taxId);
@@ -130,8 +133,9 @@ public final class ProductSalesRepository {
 		return taxes;
 	}
 
-	private Map<String, Map<String, Double>> taxAmountsByTaxAncestor(Connection connection,
-			SalesSummaryParameters parameters, Map<String, TaxInfo> taxesById) throws SQLException {
+	private Map<String, Map<String, Double>> taxAmountsByLineTax(Connection connection,
+			SalesSummaryParameters parameters, Map<String, TaxInfo> taxesById,
+			Map<String, Set<String>> lineTaxIdsByReceipt) throws SQLException {
 		Map<String, Map<String, Double>> resultByReceipt = new HashMap<>();
 		try (PreparedStatement statement = connection.prepareStatement(TAXLINES_SQL)) {
 			statement.setTimestamp(1, new java.sql.Timestamp(parameters.getStartInclusive().getTime()));
@@ -141,11 +145,18 @@ public final class ProductSalesRepository {
 					String receipt = result.getString(1);
 					String taxId = result.getString(2);
 					double amount = result.getDouble(3);
+					Set<String> lineTaxIds = lineTaxIdsByReceipt.get(receipt);
+					String allocatedTaxId = lineTaxIds != null && lineTaxIds.contains(taxId) ? taxId : null;
 					Set<String> seen = new HashSet<>();
-					while (taxId != null && seen.add(taxId)) {
-						add(resultByReceipt, receipt, taxId, amount);
+					while (allocatedTaxId == null && taxId != null && seen.add(taxId)) {
 						TaxInfo tax = taxesById.get(taxId);
 						taxId = tax == null ? null : tax.getParentID();
+						if (taxId != null && lineTaxIds != null && lineTaxIds.contains(taxId)) {
+							allocatedTaxId = taxId;
+						}
+					}
+					if (allocatedTaxId != null) {
+						add(resultByReceipt, receipt, allocatedTaxId, amount);
 					}
 				}
 			}
