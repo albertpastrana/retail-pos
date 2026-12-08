@@ -311,7 +311,7 @@ shown as unavailable when net totals cannot produce a meaningful proportion.
   stored payment family rather than falling into an unrelated category.
 - Week start: Monday as in the mockup; the last-year baseline starts 364 days
   earlier so its seven bars use the same weekdays.
-- 29 February and month lengths: a year-ago baseline is cut at the same day-of-year; the operator confirmed the period-navigation/comparison behavior.
+- Month and year comparisons end on the same calendar date one year earlier, as confirmed in the period-navigation behavior.
 - **Resolved (2026-12-07):** show sales with tax included, matching the amount paid at the till.
 - Stamps earned (issued) remain omitted; showing them needs the same per-line eligibility rules as `LoyaltyStamps.stampsEarned` and is a separate feature.
 - Figures aggregate across tills/locations; no location filter is included for this single-shop workflow.
@@ -325,9 +325,13 @@ dark themes, at the smallest supported window size.
 
 Completed the reports landing screen, period comparisons and navigation, operational
 insights, linked report cards, historical loyalty-redemption reporting, and
-top-products aggregation by model with tax-inclusive amounts. Hour-of-day sales
+top-products aggregation by model with tax-inclusive amounts. Tax allocation
+includes compound-tax descendants and remains correct for zero-net-base exchanges;
+model labels decode brands containing the family delimiter. Hour-of-day sales
 were excluded by operator decision. The operator confirmed manual review in all
 three languages, both themes, and the smallest supported window, and confirmed
 period navigation/comparison and clearing stale What sold data while loading.
-Verification: `./gradlew spotlessApply`, targeted
-`WelcomeSalesRepositoryTest` and `ProductSalesTest`, and `./gradlew check` pass.
+Verification: `./gradlew spotlessApply`, `verifyTestLaneCoverage`, targeted
+`WelcomeSalesRepositoryTest` and `ProductSalesTest`, `./gradlew check`, and full
+`./gradlew ciCheck` pass with 326 registered tests across Derby, MySQL and
+PostgreSQL.
