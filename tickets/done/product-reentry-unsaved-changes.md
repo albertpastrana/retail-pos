@@ -34,8 +34,10 @@ Cancel/Discard/Save semantics. No pricing, family, schema or scanner changes.
 
 ## Shipped
 
-Implemented and verified on `fix-product-reentry-dirty`, based on `origin/main`
-at `86b27456`. The user authorized publication and GitHub rebase merge after
+Initially implemented and verified on `fix-product-reentry-dirty`, based on
+`origin/main` at `86b27456`. Republished on `fix-product-reentry-dirty-main` from
+current main `05f780c1` after its test-registry changes conflicted with PR #197.
+The user authorized publication and GitHub rebase merge after
 green final-head CI and completed CodeRabbit review; those remote checks are
 required before integration.
 
@@ -55,6 +57,13 @@ required before integration.
   and restores its resource cache when modelling separate starts in one JVM.
 
 ## Verification
+
+- PR #197 reached green CI after the graphical-lane correction, but main then
+  incorporated independent report tests (327 methods). The replacement branch
+  preserves all of those changes and adds these two regressions, for 329 methods.
+  Full combined `ciCheck` and formatting pass on fresh `product-reentry-check`
+  services; test containers/volumes were removed afterwards. The production fix
+  and its translated dialog are unchanged by this integration refresh.
 
 - PR #197 initially failed the headless fast lane with `HeadlessException` in the
   real modal-dialog regression. That test belongs to the existing graphical local
