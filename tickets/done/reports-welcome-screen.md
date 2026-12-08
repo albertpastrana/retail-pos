@@ -333,5 +333,5 @@ three languages, both themes, and the smallest supported window, and confirmed
 period navigation/comparison and clearing stale What sold data while loading.
 Verification: `./gradlew spotlessApply`, `verifyTestLaneCoverage`, targeted
 `WelcomeSalesRepositoryTest` and `ProductSalesTest`, `./gradlew check`, and full
-`./gradlew ciCheck` pass with 326 registered tests across Derby, MySQL and
+`./gradlew ciCheck` pass with 327 registered tests across Derby, MySQL and
 PostgreSQL.

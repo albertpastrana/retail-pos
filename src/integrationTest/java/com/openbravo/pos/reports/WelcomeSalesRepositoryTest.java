@@ -148,6 +148,40 @@ public class WelcomeSalesRepositoryTest {
 	}
 
 	@Test
+	public void savedTaxAmountIsAllocatedOnlyToTheNearestUsedLineTax() throws Exception {
+		try (Connection connection = connection()) {
+			createSchema(connection);
+			try (Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO CATEGORIES VALUES ('clothes', 'Clothes', NULL)");
+				statement.executeUpdate("INSERT INTO TAXES VALUES "
+						+ "('root', 'Root tax', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0, FALSE, 1), "
+						+ "('middle', 'Middle tax', 'cat', '2020-01-01 00:00:00', NULL, 'root', 0, FALSE, 2), "
+						+ "('leaf', 'Leaf tax', 'cat', '2020-01-01 00:00:00', NULL, 'middle', 0.15, FALSE, 3)");
+				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+						+ "('p-middle', '123-M', 'Middle model', 'clothes', 'Acme', 'Acme|M'), "
+						+ "('p-root', '456-M', 'Root model', 'clothes', 'Acme', 'Acme|R')");
+				statement.executeUpdate("INSERT INTO TICKETS VALUES ('reparented-tax', 0)");
+				statement.executeUpdate("INSERT INTO RECEIPTS VALUES ('reparented-tax', '2026-10-10 12:00:00')");
+				statement.executeUpdate(
+						"INSERT INTO TICKETLINES VALUES " + "('reparented-tax', 'p-middle', 1, 100, 'middle'), "
+								+ "('reparented-tax', 'p-root', 1, 100, 'root')");
+				statement.executeUpdate("INSERT INTO TAXLINES VALUES ('leaf-tax', 'reparented-tax', 'leaf', 100, 15)");
+				statement.executeUpdate(
+						"INSERT INTO PAYMENTS (RECEIPT, PAYMENT, TOTAL) " + "VALUES ('reparented-tax', 'cash', 215)");
+			}
+
+			List<WelcomeSalesRepository.ProductInsight> products = load(connection).getProducts();
+			WelcomeSalesRepository.ProductInsight middle = products.stream()
+					.filter(product -> "Acme M".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			WelcomeSalesRepository.ProductInsight root = products.stream()
+					.filter(product -> "Acme R".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			assertEquals(115, middle.getRow().getAmount(), 0.000001);
+			assertEquals(100, root.getRow().getAmount(), 0.000001);
+			assertEquals(215, products.stream().mapToDouble(product -> product.getRow().getAmount()).sum(), 0.000001);
+		}
+	}
+
+	@Test
 	public void exchangeWithZeroReceiptTaxBaseStillShowsTaxPerModel() throws Exception {
 		try (Connection connection = connection()) {
 			createSchema(connection);
