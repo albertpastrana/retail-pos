@@ -278,8 +278,9 @@ public class BrowsableEditableData {
 	private boolean confirmPendingChanges() throws BasicException {
 		if (!m_Dirty.isDirty())
 			return true;
-		int result = JConfirmationDialog.show(m_navigationComponent, "Tens canvis sense desar.", "Canvis sense desar",
-				"Cancel·la", "Descartar", "Desar", false);
+		int result = JConfirmationDialog.show(m_navigationComponent, LocalRes.getIntString("message.pendingchanges"),
+				LocalRes.getIntString("title.pendingchanges"), LocalRes.getIntString("confirm.cancel"),
+				LocalRes.getIntString("confirm.discard"), LocalRes.getIntString("confirm.save"), false);
 		if (result == JOptionPane.YES_OPTION) {
 			saveData();
 			return true;
