@@ -10,6 +10,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -79,21 +80,26 @@ public class WelcomeSalesRepositoryTest {
 			createSchema(connection);
 			try (Statement statement = connection.createStatement()) {
 				statement.executeUpdate("INSERT INTO CATEGORIES VALUES ('clothes', 'Clothes', NULL)");
+				statement.executeUpdate("INSERT INTO TAXES VALUES "
+						+ "('vat21', 'VAT 21', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.21, FALSE, 1), "
+						+ "('vat05', 'VAT 5', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.05, FALSE, 1)");
 				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
 						+ "('p-m', '123-M', 'Pyjama blue M', 'clothes', 'Acme', 'Acme|123'), "
 						+ "('p-l', '123-L', 'Pyjama blue L', 'clothes', 'Acme', 'Acme|123'), "
-						+ "('p-other', '456-M', 'Nightshirt M', 'clothes', 'Acme', 'Acme|456')");
+						+ "('p-other', '456-M', 'Nightshirt M', 'clothes', 'Acme', 'Acme|456'), "
+						+ "('p-pipe', '789-M', 'Piped brand shirt', 'clothes', 'A|B', 'A|B|789')");
 				statement.executeUpdate("INSERT INTO TICKETS VALUES ('now-model', 0), ('last-model', 0)");
 				statement.executeUpdate("INSERT INTO RECEIPTS VALUES "
 						+ "('now-model', '2026-10-10 12:00:00'), ('last-model', '2025-10-10 12:00:00')");
 				statement.executeUpdate("INSERT INTO TICKETLINES VALUES "
-						+ "('now-model', 'p-m', 2, 10.00, 'vat'), ('now-model', 'p-l', 1, 11.00, 'vat'), "
-						+ "('last-model', 'p-m', 1, 10.00, 'vat'), ('last-model', 'p-l', 1, 10.00, 'vat')");
-				statement
-						.executeUpdate("INSERT INTO TAXLINES VALUES " + "('tax-now', 'now-model', 'vat', 31.00, 6.51), "
-								+ "('tax-last', 'last-model', 'vat', 20.00, 1.00)");
+						+ "('now-model', 'p-m', 2, 10.00, 'vat21'), ('now-model', 'p-l', 1, 11.00, 'vat21'), "
+						+ "('now-model', 'p-other', 1, 5.00, 'vat21'), ('now-model', 'p-pipe', 2, 4.00, 'vat21'), "
+						+ "('last-model', 'p-m', 1, 10.00, 'vat05'), ('last-model', 'p-l', 1, 10.00, 'vat05')");
+				statement.executeUpdate(
+						"INSERT INTO TAXLINES VALUES " + "('tax-now', 'now-model', 'vat21', 44.00, 9.24), "
+								+ "('tax-last', 'last-model', 'vat05', 20.00, 1.00)");
 				statement.executeUpdate("INSERT INTO PAYMENTS (RECEIPT, PAYMENT, TOTAL) VALUES "
-						+ "('now-model', 'cash', 37.51), ('last-model', 'cash', 21.00)");
+						+ "('now-model', 'cash', 53.24), ('last-model', 'cash', 21.00)");
 			}
 
 			WelcomeSalesRepository.WelcomeSalesData data = load(connection);
@@ -102,8 +108,72 @@ public class WelcomeSalesRepositoryTest {
 			assertEquals(3, model.getRow().getUnits(), 0.000001);
 			assertEquals(37.51, model.getRow().getAmount(), 0.000001);
 			assertEquals(21.00, model.getPrevious(), 0.000001);
-			assertEquals(1, data.getProducts().stream()
-					.filter(product -> "Acme 123".equals(product.getRow().getProductName())).count());
+			WelcomeSalesRepository.ProductInsight other = data.getProducts().stream()
+					.filter(product -> "Acme 456".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			assertEquals(1, other.getRow().getUnits(), 0.000001);
+			assertEquals(6.05, other.getRow().getAmount(), 0.000001);
+			WelcomeSalesRepository.ProductInsight pipedBrand = data.getProducts().stream()
+					.filter(product -> "A|B 789".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			assertEquals(9.68, pipedBrand.getRow().getAmount(), 0.000001);
+			assertEquals(3, data.getProducts().size());
+		}
+	}
+
+	@Test
+	public void compoundTaxChildrenAreIncludedWhenTheLineStoresItsParentTax() throws Exception {
+		try (Connection connection = connection()) {
+			createSchema(connection);
+			try (Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO CATEGORIES VALUES ('clothes', 'Clothes', NULL)");
+				statement.executeUpdate("INSERT INTO TAXES VALUES "
+						+ "('compound', 'Combined tax', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0, FALSE, 1), "
+						+ "('regional', 'Regional', 'cat', '2020-01-01 00:00:00', NULL, 'compound', 0.05, FALSE, 2), "
+						+ "('national', 'National', 'cat', '2020-01-01 00:00:00', NULL, 'compound', 0.10, FALSE, 3)");
+				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+						+ "('p', '123-M', 'Pyjama blue M', 'clothes', 'Acme', 'Acme|123')");
+				statement.executeUpdate("INSERT INTO TICKETS VALUES ('compound-sale', 0)");
+				statement.executeUpdate("INSERT INTO RECEIPTS VALUES ('compound-sale', '2026-10-10 12:00:00')");
+				statement.executeUpdate("INSERT INTO TICKETLINES VALUES ('compound-sale', 'p', 1, 100, 'compound')");
+				statement.executeUpdate(
+						"INSERT INTO TAXLINES VALUES " + "('regional-line', 'compound-sale', 'regional', 100, 5), "
+								+ "('national-line', 'compound-sale', 'national', 100, 10)");
+				statement.executeUpdate(
+						"INSERT INTO PAYMENTS (RECEIPT, PAYMENT, TOTAL) VALUES ('compound-sale', 'cash', 115)");
+			}
+
+			WelcomeSalesRepository.ProductInsight model = load(connection).getProducts().get(0);
+			assertEquals("Acme 123", model.getRow().getProductName());
+			assertEquals(115, model.getRow().getAmount(), 0.000001);
+		}
+	}
+
+	@Test
+	public void exchangeWithZeroReceiptTaxBaseStillShowsTaxPerModel() throws Exception {
+		try (Connection connection = connection()) {
+			createSchema(connection);
+			try (Statement statement = connection.createStatement()) {
+				statement.executeUpdate("INSERT INTO CATEGORIES VALUES ('clothes', 'Clothes', NULL)");
+				statement.executeUpdate("INSERT INTO TAXES VALUES "
+						+ "('vat21', 'VAT 21', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.21, FALSE, 1)");
+				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+						+ "('p-in', '123-M', 'Incoming model', 'clothes', 'Acme', 'Acme|IN'), "
+						+ "('p-out', '456-M', 'Returned model', 'clothes', 'Acme', 'Acme|OUT')");
+				statement.executeUpdate("INSERT INTO TICKETS VALUES ('exchange', 0)");
+				statement.executeUpdate("INSERT INTO RECEIPTS VALUES ('exchange', '2026-10-10 12:00:00')");
+				statement.executeUpdate("INSERT INTO TICKETLINES VALUES "
+						+ "('exchange', 'p-in', 1, 100, 'vat21'), ('exchange', 'p-out', -1, 100, 'vat21')");
+				statement.executeUpdate("INSERT INTO TAXLINES VALUES ('exchange-tax', 'exchange', 'vat21', 0, 0)");
+				statement
+						.executeUpdate("INSERT INTO PAYMENTS (RECEIPT, PAYMENT, TOTAL) VALUES ('exchange', 'cash', 0)");
+			}
+
+			List<WelcomeSalesRepository.ProductInsight> products = load(connection).getProducts();
+			WelcomeSalesRepository.ProductInsight incoming = products.stream()
+					.filter(product -> "Acme IN".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			WelcomeSalesRepository.ProductInsight returned = products.stream()
+					.filter(product -> "Acme OUT".equals(product.getRow().getProductName())).findFirst().orElseThrow();
+			assertEquals(121, incoming.getRow().getAmount(), 0.000001);
+			assertEquals(-121, returned.getRow().getAmount(), 0.000001);
 		}
 	}
 
@@ -134,6 +204,9 @@ public class WelcomeSalesRepositoryTest {
 					"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), PRODUCT VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE, TAXID VARCHAR(255))");
 			statement.executeUpdate(
 					"CREATE TABLE TAXLINES (ID VARCHAR(255), RECEIPT VARCHAR(255), TAXID VARCHAR(255), BASE DOUBLE, AMOUNT DOUBLE)");
+			statement.executeUpdate("CREATE TABLE TAXES (ID VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), "
+					+ "VALIDFROM TIMESTAMP, CUSTCATEGORY VARCHAR(255), PARENTID VARCHAR(255), RATE DOUBLE, "
+					+ "RATECASCADE BOOLEAN, RATEORDER INTEGER)");
 			statement.executeUpdate("CREATE TABLE TICKETS (ID VARCHAR(255), TICKETTYPE INTEGER)");
 			statement.executeUpdate("CREATE TABLE RECEIPTS (ID VARCHAR(255), DATENEW TIMESTAMP)");
 			statement.executeUpdate("CREATE TABLE PAYMENTS (RECEIPT VARCHAR(255), PAYMENT VARCHAR(255), "

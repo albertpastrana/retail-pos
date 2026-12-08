@@ -1,5 +1,6 @@
 package com.openbravo.pos.reports;
 
+import com.openbravo.pos.inventory.CatalogFamily;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -62,14 +63,11 @@ public final class WelcomeSalesRepository {
 	}
 
 	private String modelName(ProductSalesRow row) {
-		String family = row.getFamily();
-		if (family == null || family.trim().isEmpty()) {
+		String model = CatalogFamily.model(row.getFamily(), row.getBrand());
+		if (model == null || model.trim().isEmpty()) {
 			return row.getProductName();
 		}
-		int separator = family.indexOf('|');
-		return separator >= 0 && separator + 1 < family.length()
-				? family.substring(separator + 1)
-				: row.getProductName();
+		return model;
 	}
 
 	private static final class ProductTotals {
