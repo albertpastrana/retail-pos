@@ -19,7 +19,7 @@ import javax.swing.*;
  * Date-only interval calendar. A cancelled or incomplete selection is never
  * applied.
  */
-final class ReportDateRangeDialog extends JDialog {
+public final class ReportDateRangeDialog extends JDialog {
 	private final JPanel days = new JPanel(new GridLayout(7, 7, 4, 4));
 	private final JLabel monthLabel = new JLabel("", SwingConstants.CENTER);
 	private final JLabel selection = new JLabel();
@@ -158,13 +158,13 @@ final class ReportDateRangeDialog extends JDialog {
 		}
 	}
 
-	static LocalDate[] showRange(Component parent, LocalDate start, LocalDate end) {
+	public static LocalDate[] showRange(Component parent, LocalDate start, LocalDate end) {
 		ReportDateRangeDialog dialog = new ReportDateRangeDialog(parent, start, end);
 		dialog.setVisible(true);
 		return dialog.accepted ? new LocalDate[]{dialog.first, dialog.last} : null;
 	}
 
-	static String format(LocalDate date) {
+	public static String format(LocalDate date) {
 		return date.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM));
 	}
 

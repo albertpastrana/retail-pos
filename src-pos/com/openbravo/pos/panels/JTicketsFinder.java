@@ -35,7 +35,6 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
 
 import com.openbravo.basic.BasicException;
-import com.openbravo.beans.JCalendarDialog;
 import com.openbravo.data.gui.ComboBoxValModel;
 import com.openbravo.data.gui.ListQBFModelNumber;
 import com.openbravo.data.gui.MessageInf;
@@ -49,6 +48,9 @@ import com.openbravo.pos.customers.JCustomerFinder;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.DataLogicSales;
 import com.openbravo.pos.inventory.TaxCategoryInfo;
+import com.openbravo.pos.reports.ReportDateRangeDialog;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import com.openbravo.pos.ticket.FindTicketsInfo;
 
 public class JTicketsFinder extends JDialog implements EditorCreator {
@@ -65,8 +67,10 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 	private JScrollPane resultScrollPane;
 	private JTextField ticketIdField;
 	private JComboBox<String> ticketTypeCombo;
-	private JTextField startDateField;
-	private JTextField endDateField;
+	private LocalDate startDate;
+	private LocalDate endDate;
+	private JButton dateRangeButton;
+	private JButton clearDatesButton;
 	private JTextField customerField;
 	private JComboBox userCombo;
 	private JComboBox moneyCompareCombo;
@@ -134,8 +138,9 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 		ticketTypeCombo.setSelectedIndex(0);
 		moneyCompareCombo.setSelectedItem(((ListQBFModelNumber) moneyCompareCombo.getModel()).getElementAt(0));
 		moneyField.setText("");
-		startDateField.setText("");
-		endDateField.setText("");
+		startDate = null;
+		endDate = null;
+		updateDateRange();
 		customerField.setText("");
 	}
 
@@ -143,8 +148,6 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 		searchTimer = new Timer(300, event -> executeSearch());
 		searchTimer.setRepeats(false);
 		addDebouncedListener(ticketIdField);
-		addDebouncedListener(startDateField);
-		addDebouncedListener(endDateField);
 		addDebouncedListener(customerField);
 		addDebouncedListener(moneyField);
 		addDebouncedListener(ticketTypeCombo);
@@ -207,12 +210,11 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 
 		filter[5] = Formats.CURRENCY.parseValue(moneyField.getText());
 		filter[4] = filter[5] == null ? QBFCompareEnum.COMP_NONE : moneyCompareCombo.getSelectedItem();
-		Date startDate = (Date) Formats.TIMESTAMP.parseValue(startDateField.getText());
-		Date endDate = (Date) Formats.TIMESTAMP.parseValue(endDateField.getText());
+		ZoneId zone = ZoneId.systemDefault();
 		filter[6] = startDate == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_GREATEROREQUALS;
-		filter[7] = startDate;
+		filter[7] = startDate == null ? null : Date.from(startDate.atStartOfDay(zone).toInstant());
 		filter[8] = endDate == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_LESS;
-		filter[9] = endDate;
+		filter[9] = endDate == null ? null : Date.from(endDate.plusDays(1).atStartOfDay(zone).toInstant());
 
 		Object user = userCombo.getSelectedItem();
 		filter[10] = user == null ? QBFCompareEnum.COMP_NONE : QBFCompareEnum.COMP_EQUALS;
@@ -229,8 +231,16 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 
 		ticketIdField = new JTextField();
 		ticketTypeCombo = new JComboBox<>();
-		startDateField = new JTextField();
-		endDateField = new JTextField();
+		dateRangeButton = new JButton();
+		dateRangeButton.addActionListener(event -> selectDateRange());
+		clearDatesButton = new JButton(AppLocal.getIntString("button.cleardaterange"));
+		clearDatesButton.addActionListener(event -> {
+			startDate = null;
+			endDate = null;
+			updateDateRange();
+			searchTimer.restart();
+		});
+		updateDateRange();
 		customerField = new JTextField();
 		userCombo = new JComboBox();
 		moneyCompareCombo = new JComboBox();
@@ -240,10 +250,8 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 
 		addFilterRow(filterPanel, 0, AppLocal.getIntString("label.ticketid"), ticketIdField, ticketTypeCombo,
 				AppLocal.getIntString("label.sales"));
-		addDateRow(filterPanel, 1, AppLocal.getIntString("Label.StartDate"), startDateField,
-				createDateButton(startDateField));
-		addDateRow(filterPanel, 2, AppLocal.getIntString("Label.EndDate"), endDateField,
-				createDateButton(endDateField));
+		addFilterRow(filterPanel, 1, AppLocal.getIntString("label.daterange"), dateRangeButton, clearDatesButton,
+				AppLocal.getIntString("label.daterange"));
 		addCustomerRow(filterPanel, 3);
 		addSingleRow(filterPanel, 4, AppLocal.getIntString("label.user"), userCombo);
 		addFilterRow(filterPanel, 5, AppLocal.getIntString("label.totalcash"), moneyCompareCombo, moneyField,
@@ -295,12 +303,6 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 		panel.add(second, secondConstraints);
 	}
 
-	private void addDateRow(JPanel panel, int row, String label, JTextField field, JButton button) {
-		panel.add(new JLabel(label), constraints(0, row, 0, 0, GridBagConstraints.LINE_END));
-		panel.add(field, constraints(1, row, 1, 1, GridBagConstraints.LINE_START));
-		panel.add(button, constraints(2, row, 0, 0, GridBagConstraints.LINE_START));
-	}
-
 	private void addCustomerRow(JPanel panel, int row) {
 		panel.add(new JLabel(AppLocal.getIntString("label.customer")),
 				constraints(0, row, 0, 0, GridBagConstraints.LINE_END));
@@ -329,22 +331,28 @@ public class JTicketsFinder extends JDialog implements EditorCreator {
 		return constraints;
 	}
 
-	private JButton createDateButton(JTextField field) {
-		JButton button = new JButton("...");
-		button.addActionListener(event -> selectDate(field));
-		return button;
+	private void selectDateRange() {
+		LocalDate today = LocalDate.now();
+		LocalDate[] selected = ReportDateRangeDialog.showRange(this, startDate == null ? today : startDate,
+				endDate == null ? today : endDate);
+		if (selected != null) {
+			startDate = selected[0];
+			endDate = selected[1];
+			updateDateRange();
+			searchTimer.restart();
+		}
 	}
 
-	private void selectDate(JTextField field) {
-		Date date;
-		try {
-			date = (Date) Formats.TIMESTAMP.parseValue(field.getText());
-		} catch (BasicException exception) {
-			date = null;
+	private void updateDateRange() {
+		dateRangeButton.setText(startDate == null
+				? AppLocal.getIntString("reports.cash.choose")
+				: ReportDateRangeDialog.format(startDate) + " – " + ReportDateRangeDialog.format(endDate));
+		clearDatesButton.setEnabled(startDate != null);
+		for (JButton button : new JButton[]{dateRangeButton, clearDatesButton}) {
+			button.setPreferredSize(null);
+			java.awt.Dimension preferred = button.getPreferredSize();
+			button.setPreferredSize(new java.awt.Dimension(preferred.width + 16, Math.max(48, preferred.height)));
 		}
-		date = JCalendarDialog.showCalendarTimeHours(this, date);
-		if (date != null)
-			field.setText(Formats.TIMESTAMP.formatValue(date));
 	}
 
 	private void selectCustomer() {

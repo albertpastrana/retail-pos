@@ -272,9 +272,9 @@ public class ProductSalesTest {
 			((JToggleButton) buttons.getComponent(5)).doClick();
 			javax.swing.JPanel detail = (javax.swing.JPanel) selector.getComponent(1);
 			javax.swing.JPanel fields = (javax.swing.JPanel) detail.getComponent(1);
-			javax.swing.JPanel startPicker = (javax.swing.JPanel) fields.getComponent(1);
-			((JTextField) startPicker.getComponent(0)).postActionEvent();
-			assertEquals(5, loads.get());
+			assertEquals(1, fields.getComponentCount());
+			assertTrue(fields.getComponent(0) instanceof javax.swing.JButton);
+			assertEquals(4, loads.get());
 			assertEquals(1, new ReportPeriodSelector().getComponentCount());
 		});
 	}
