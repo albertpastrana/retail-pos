@@ -37,6 +37,9 @@ Cancel/Discard/Save semantics. No pricing, family, schema or scanner changes.
 Initially implemented and verified on `fix-product-reentry-dirty`, based on
 `origin/main` at `86b27456`. Republished on `fix-product-reentry-dirty-main` from
 current main `05f780c1` after its test-registry changes conflicted with PR #197.
+PR #199 was subsequently rebased on main `8a040488` after the shared date-range
+tests landed. The user explicitly authorized `--force-with-lease` only for
+`fix-product-reentry-dirty-main` so this PR can be retained during integration.
 The user authorized publication and GitHub rebase merge after
 green final-head CI and completed CodeRabbit review; those remote checks are
 required before integration.
@@ -57,6 +60,11 @@ required before integration.
   and restores its resource cache when modelling separate starts in one JVM.
 
 ## Verification
+
+- Latest combined registry contains 332 methods (330 on main plus these two
+  regressions). `spotlessApply`, lane coverage and full `ciCheck` pass after the
+  rebase on `8a040488`; fresh `product-reentry-check` services were removed. The
+  production Java, translations and regression implementations are unchanged.
 
 - PR #197 reached green CI after the graphical-lane correction, but main then
   incorporated independent report tests (327 methods). The replacement branch
