@@ -39,7 +39,6 @@ public class JProductFinder extends JDialog {
 	private TaxesLogic taxesLogic;
 	private Date ticketDate;
 	private CustomerInfoExt customer;
-	private boolean showTaxInclusivePrice;
 	private Map<String, Double> productStocks = java.util.Collections.emptyMap();
 
 	public static final int PRODUCT_ALL = 0;
@@ -60,9 +59,16 @@ public class JProductFinder extends JDialog {
 	private ProductInfoExt init(DataLogicSales dlSales, int productsType, String actionKey, TaxesLogic taxesLogic,
 			Date ticketDate, CustomerInfoExt customer) {
 		this.taxesLogic = taxesLogic;
-		this.ticketDate = ticketDate;
+		this.ticketDate = ticketDate == null ? new Date() : ticketDate;
 		this.customer = customer;
-		this.showTaxInclusivePrice = taxesLogic != null;
+		if (this.taxesLogic == null) {
+			try {
+				this.taxesLogic = new TaxesLogic(dlSales.getTaxList().list());
+			} catch (BasicException exception) {
+				LOGGER.log(java.util.logging.Level.WARNING, "event=product_search_taxes_failed", exception);
+				this.taxesLogic = new TaxesLogic(java.util.Collections.emptyList());
+			}
+		}
 		try {
 			this.productStocks = dlSales.getProductStocks();
 		} catch (BasicException exception) {
@@ -145,20 +151,18 @@ public class JProductFinder extends JDialog {
 		private final TaxesLogic taxesLogic;
 		private final Date ticketDate;
 		private final CustomerInfoExt customer;
-		private final boolean showTaxInclusivePrice;
 		private final String[] columns;
 
 		ProductTableModel(List<ProductInfoExt> products, Map<String, Double> productStocks, TaxesLogic taxesLogic,
-				Date ticketDate, CustomerInfoExt customer, boolean showTaxInclusivePrice) {
+				Date ticketDate, CustomerInfoExt customer) {
 			this.products = products;
 			this.productStocks = productStocks;
 			this.taxesLogic = taxesLogic;
 			this.ticketDate = ticketDate;
 			this.customer = customer;
-			this.showTaxInclusivePrice = showTaxInclusivePrice;
 			columns = new String[]{AppLocal.getIntString("label.prodref"), AppLocal.getIntString("label.prodname"),
 					AppLocal.getIntString("label.productfinder.stock"),
-					AppLocal.getIntString(showTaxInclusivePrice ? "label.productfinder.pvp" : "label.price")};
+					AppLocal.getIntString("label.productfinder.pvp")};
 		}
 
 		@Override
@@ -184,7 +188,7 @@ public class JProductFinder extends JDialog {
 				case 2 :
 					return Formats.DOUBLE.formatValue(productStocks.getOrDefault(product.getID(), 0.0));
 				case 3 :
-					return formatPrice(product, showTaxInclusivePrice ? taxesLogic : null, ticketDate, customer);
+					return formatPrice(product, taxesLogic, ticketDate, customer);
 				default :
 					return "";
 			}
@@ -193,9 +197,6 @@ public class JProductFinder extends JDialog {
 
 	static String formatPrice(ProductInfoExt product, TaxesLogic taxesLogic, Date ticketDate,
 			CustomerInfoExt customer) {
-		if (taxesLogic == null) {
-			return Formats.CURRENCY.formatValue(Double.valueOf(product.getPriceSell()));
-		}
 		TaxInfo tax = taxesLogic.getTaxInfo(product.getTaxCategoryID(), ticketDate, customer);
 		return tax == null ? product.printPriceSell() : product.printPriceSellTax(tax);
 	}
@@ -218,7 +219,7 @@ public class JProductFinder extends JDialog {
 		jTableProducts.setFillsViewportHeight(true);
 		jTableProducts.setRowHeight(32);
 		jTableProducts.setModel(new ProductTableModel(java.util.Collections.emptyList(), productStocks, taxesLogic,
-				ticketDate, customer, showTaxInclusivePrice));
+				ticketDate, customer));
 		jTableProducts
 				.setPreferredScrollableViewportSize(new java.awt.Dimension(900, jTableProducts.getRowHeight() * 8));
 		configureColumnAlignments();
@@ -273,8 +274,7 @@ public class JProductFinder extends JDialog {
 	private void executeSearch() {
 		try {
 			List<ProductInfoExt> products = lpr.loadData();
-			jTableProducts.setModel(new ProductTableModel(products, productStocks, taxesLogic, ticketDate, customer,
-					showTaxInclusivePrice));
+			jTableProducts.setModel(new ProductTableModel(products, productStocks, taxesLogic, ticketDate, customer));
 			configureColumnAlignments();
 			if (products.isEmpty()) {
 				showProductMessage("message.productfilter.empty");

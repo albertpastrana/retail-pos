@@ -26,11 +26,4 @@ public class JProductFinderPriceTest {
 		assertThat(displayedPrice).isEqualTo(product.printPriceSellTax(tax));
 	}
 
-	@Test
-	public void keepsNetSellPriceWhenTaxInclusiveDisplayIsNotRequested() {
-		ProductInfoExt product = new ProductInfoExt();
-		product.setPriceSell(10.0);
-
-		assertThat(JProductFinder.formatPrice(product, null, new Date(), null)).isEqualTo(product.printPriceSell());
-	}
 }
