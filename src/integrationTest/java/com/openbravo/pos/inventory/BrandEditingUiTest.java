@@ -24,6 +24,50 @@ import org.junit.jupiter.api.Test;
 class BrandEditingUiTest {
 
 	@Test
+	void refreshingProductChoicesDoesNotInventEditsOrLoseExistingChanges() throws Exception {
+		String url = "jdbc:derby:memory:productChoices" + UUID.randomUUID() + ";create=true";
+		BrandServiceTest.migrate(url);
+		Session session = new Session(url, null, null);
+		Locale previous = Locale.getDefault();
+		try {
+			DataLogicSales sales = new DataLogicSales();
+			sales.init(session);
+			BrandServiceTest.product(session.getConnection(), "brand-edit", "Misspelt");
+			for (String language : List.of("en", "es", "ca")) {
+				AppLocal.setLocale(Locale.forLanguageTag(language));
+				SwingUtilities.invokeAndWait(() -> {
+					try {
+						DirtyManager dirty = new DirtyManager();
+						ProductsEditor editor = new ProductsEditor(
+								app(session, BrandServiceTest.user(session, AppUser.ROLE_MANAGER)), sales, dirty);
+						editor.activate();
+						Object[] product = row();
+						product[8] = "001";
+						editor.writeValueEdit(product);
+						dirty.setDirty(false);
+						Object[] before = (Object[]) editor.createValue();
+						editor.activate();
+						assertFalse(dirty.isDirty(), "Refreshing choices is not a product edit: " + language);
+						assertArrayEquals(before, (Object[]) editor.createValue());
+						JComboBox<?> brands = field(editor, "m_jBrand", JComboBox.class);
+						((JTextField) brands.getEditor().getEditorComponent()).setText("Operator edit");
+						assertTrue(dirty.isDirty(), "A real edit must still be tracked");
+						Object[] pending = (Object[]) editor.createValue();
+						editor.activate();
+						assertTrue(dirty.isDirty(), "Refreshing choices must not erase a pending edit");
+						assertArrayEquals(pending, (Object[]) editor.createValue());
+					} catch (Exception error) {
+						throw new RuntimeException(error);
+					}
+				});
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+			session.close();
+		}
+	}
+
+	@Test
 	void editorPersistsBrandAndFamilyWithoutRepricingInAllLanguages() throws Exception {
 		String url = "jdbc:derby:memory:brandEditor" + UUID.randomUUID() + ";create=true";
 		BrandServiceTest.migrate(url);

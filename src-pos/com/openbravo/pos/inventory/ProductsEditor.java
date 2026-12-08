@@ -245,35 +245,47 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void activate() throws BasicException {
-		if (priceRuleService != null) {
-			try {
-				priceTaxRegime = priceRuleService.getTaxRegime();
-			} catch (SQLException e) {
-				throw new BasicException(AppLocal.getIntString("message.pricerules.loaderror"), e);
+		boolean wasDirty = m_dirty.isDirty();
+		boolean wasReportLocked = reportlock;
+		reportlock = true;
+		try {
+			if (priceRuleService != null) {
+				try {
+					priceTaxRegime = priceRuleService.getTaxRegime();
+				} catch (SQLException e) {
+					throw new BasicException(AppLocal.getIntString("message.pricerules.loaderror"), e);
+				}
 			}
+			jLabelPriceSecondary.setText(ProductPriceMath.secondaryLabel(priceTaxRegime));
+			boolean normalAccounting = priceTaxRegime == TaxRegime.NORMAL;
+			jLabelMarginNet.setVisible(normalAccounting);
+			m_jmargin.setVisible(normalAccounting);
+			jLabelWholesaleMarginNet.setVisible(normalAccounting);
+			m_jmarginWholesale.setVisible(normalAccounting);
+
+			// Load the taxes logic
+			taxeslogic = new TaxesLogic(taxsent.list());
+
+			m_jCategory.setCategories(m_sentcat.list());
+			Object selectedBrand = m_jBrand.getEditor().getItem();
+			m_jBrand.removeAllItems();
+			for (Object brand : m_dlSales.getBrandsList().list()) {
+				m_jBrand.addItem((String) brand);
+			}
+			m_jBrand.setSelectedItem(selectedBrand);
+
+			Object selectedTax = taxcatmodel.getSelectedKey();
+			taxcatmodel = new ComboBoxValModel(taxcatsent.list());
+			m_jTax.setModel(taxcatmodel);
+			taxcatmodel.setSelectedKey(selectedTax);
+
+			if (!wasDirty)
+				productAttributes.load((String) m_id);
+		} finally {
+			// Reloading choices emits document/action events, not operator edits.
+			reportlock = wasReportLocked;
+			m_dirty.setDirty(wasDirty);
 		}
-		jLabelPriceSecondary.setText(ProductPriceMath.secondaryLabel(priceTaxRegime));
-		boolean normalAccounting = priceTaxRegime == TaxRegime.NORMAL;
-		jLabelMarginNet.setVisible(normalAccounting);
-		m_jmargin.setVisible(normalAccounting);
-		jLabelWholesaleMarginNet.setVisible(normalAccounting);
-		m_jmarginWholesale.setVisible(normalAccounting);
-
-		// Load the taxes logic
-		taxeslogic = new TaxesLogic(taxsent.list());
-
-		m_jCategory.setCategories(m_sentcat.list());
-		Object selectedBrand = m_jBrand.getEditor().getItem();
-		m_jBrand.removeAllItems();
-		for (Object brand : m_dlSales.getBrandsList().list()) {
-			m_jBrand.addItem((String) brand);
-		}
-		m_jBrand.setSelectedItem(selectedBrand);
-
-		taxcatmodel = new ComboBoxValModel(taxcatsent.list());
-		m_jTax.setModel(taxcatmodel);
-
-		productAttributes.load((String) m_id);
 	}
 
 	public void refresh() {
