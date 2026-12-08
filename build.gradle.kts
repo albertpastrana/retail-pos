@@ -222,7 +222,6 @@ fun registerTestLane(
 }
 
 val fastTestPatterns = listOf(
-	"com.openbravo.data.user.PendingChangesDialogTest",
 	"com.openbravo.pos.sales.EmbeddedBarcodeTest",
 	"com.openbravo.data.loader.DatabaseLoggingTest",
 	"com.openbravo.data.loader.ImageUtilsTest",
@@ -295,6 +294,7 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.data.user.PendingChangesDialogTest",
 	"com.openbravo.pos.forms.CatalogModelHelpersIT",
 	"com.openbravo.pos.sales.ScannerBarcodeIT",
 	"com.openbravo.pos.forms.ProductSearchIT.derby",

@@ -56,6 +56,11 @@ required before integration.
 
 ## Verification
 
+- PR #197 initially failed the headless fast lane with `HeadlessException` in the
+  real modal-dialog regression. That test belongs to the existing graphical local
+  UI lane (`derbyTest`, run through Xvfb on CI); its explicit assignment was moved
+  there rather than disabling the test or adding a headless skip.
+
 - Ran `./gradlew spotlessApply` after Java changes and the targeted editor/dialog
   tests. The new editor test failed on the original code before the fix.
 - Full `./gradlew ciCheck` passes with 325 uniquely assigned test methods,
