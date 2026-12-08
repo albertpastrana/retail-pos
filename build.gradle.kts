@@ -332,6 +332,7 @@ val derbyTestPatterns = listOf(
 	"com.openbravo.pos.inventory.StockSessionRepositoryTest",
 	"com.openbravo.pos.inventory.StockWelcomeRepositoryTest",
 	"com.openbravo.pos.reports.CashClosingTest",
+	"com.openbravo.pos.reports.SharedDateRangeTest",
 	"com.openbravo.pos.reports.CustomerDebtTest",
 	"com.openbravo.pos.reports.ReportsWelcomeElapsedComparisonTest",
 	"com.openbravo.pos.reports.ReportsWelcomeScreenshotsTest",
@@ -384,8 +385,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 327 || uncovered.isNotEmpty()) {
-			error("Expected 327 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 330 || uncovered.isNotEmpty()) {
+			error("Expected 330 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

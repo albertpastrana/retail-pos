@@ -1,6 +1,5 @@
 package com.openbravo.pos.reports;
 
-import com.openbravo.beans.JCalendarDialog;
 import com.openbravo.format.Formats;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.theme.RetailPOSColors;
@@ -11,15 +10,15 @@ import java.awt.FlowLayout;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.Date;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
 import javax.swing.ButtonGroup;
 import javax.swing.AbstractAction;
 import javax.swing.JToggleButton;
@@ -30,12 +29,10 @@ final class ReportPeriodSelector extends JPanel {
 
 	private Date startDate;
 	private Date endDate;
-	private JTextField startField;
-	private JTextField endField;
+	private JButton rangePicker;
 	private final Runnable onChange;
 	private JPanel customDates;
 	private JPanel weekNavigation;
-	private JLabel validation;
 	private JLabel range;
 	private JToggleButton[] presets;
 	private SearchHeader searchHeader;
@@ -46,8 +43,7 @@ final class ReportPeriodSelector extends JPanel {
 	}
 
 	/**
-	 * Preset mode is opt-in; existing report screens retain their date pickers and
-	 * Load buttons.
+	 * Preset mode is opt-in; other report screens retain their Load buttons.
 	 */
 	ReportPeriodSelector(Runnable onChange) {
 		this.onChange = onChange;
@@ -57,10 +53,10 @@ final class ReportPeriodSelector extends JPanel {
 				BorderFactory.createEmptyBorder(16, 16, 16, 16)));
 		customDates = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
 		customDates.setOpaque(false);
-		customDates.add(new JLabel(AppLocal.getIntString("label.reportstart")));
-		customDates.add(createDatePicker(true));
-		customDates.add(new JLabel(AppLocal.getIntString("label.reportend")));
-		customDates.add(createDatePicker(false));
+		rangePicker = new JButton();
+		rangePicker.setToolTipText(AppLocal.getIntString("reports.cash.choose"));
+		rangePicker.addActionListener(e -> chooseRange());
+		customDates.add(rangePicker);
 		if (onChange == null) {
 			add(customDates, BorderLayout.CENTER);
 		} else {
@@ -97,16 +93,12 @@ final class ReportPeriodSelector extends JPanel {
 				});
 				weekNavigation.add(button);
 			}
-			validation = new JLabel(AppLocal.getIntString("message.reportperiod"));
-			validation.setForeground(RetailPOSColors.warning());
-			validation.setVisible(false);
 			range = new JLabel();
 			range.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
 			range.setForeground(RetailPOSColors.inkMuted());
 			detail.add(range);
 			detail.add(customDates);
 			detail.add(weekNavigation);
-			detail.add(validation);
 			searchHeader = new SearchHeader(top);
 			add(searchHeader, BorderLayout.NORTH);
 			add(detail, BorderLayout.CENTER);
@@ -126,8 +118,7 @@ final class ReportPeriodSelector extends JPanel {
 		Calendar yesterday = (Calendar) today.clone();
 		yesterday.add(Calendar.DAY_OF_MONTH, -1);
 		startDate = startOfDay(yesterday.getTime());
-		startField.setText(Formats.DATE.formatValue(startDate));
-		endField.setText(Formats.DATE.formatValue(endDate));
+		showRange();
 		if (onChange != null) {
 			choose(3, false);
 		}
@@ -142,7 +133,6 @@ final class ReportPeriodSelector extends JPanel {
 		presets[preset].setSelected(true);
 		customDates.setVisible(preset == 5);
 		weekNavigation.setVisible(preset == 2);
-		validation.setVisible(false);
 		if (preset != 5) {
 			Calendar today = Calendar.getInstance();
 			startDate = startOfDay(today.getTime());
@@ -168,9 +158,6 @@ final class ReportPeriodSelector extends JPanel {
 				default :
 					break;
 			}
-		} else {
-			startField.setText(Formats.DATE.formatValue(startDate));
-			endField.setText(Formats.DATE.formatValue(endDate));
 		}
 		revalidate();
 		showRange();
@@ -180,8 +167,13 @@ final class ReportPeriodSelector extends JPanel {
 	}
 
 	private void showRange() {
+		rangePicker.setText(Formats.DATE.formatValue(startDate) + " – " + Formats.DATE.formatValue(endDate));
+		rangePicker.setPreferredSize(null);
+		Dimension preferred = rangePicker.getPreferredSize();
+		rangePicker.setPreferredSize(new Dimension(preferred.width + 16, Math.max(48, preferred.height)));
 		if (range != null) {
 			range.setText(Formats.DATE.formatValue(startDate) + " – " + Formats.DATE.formatValue(endDate));
+			range.setVisible(selectedPreset != 5);
 		}
 	}
 
@@ -206,60 +198,18 @@ final class ReportPeriodSelector extends JPanel {
 		return new SalesSummaryParameters(startOfDay(startDate), nextDay(startOfDay(endDate)));
 	}
 
-	private JPanel createDatePicker(final boolean isStart) {
-		final JTextField field = new JTextField(10);
-		field.setEditable(false);
-		field.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(15f));
-		field.setPreferredSize(new Dimension(112, 48));
-		field.setText(Formats.DATE.formatValue(isStart ? startDate : endDate));
-		if (isStart) {
-			startField = field;
-		} else {
-			endField = field;
-		}
-		if (onChange != null) {
-			field.addActionListener(e -> confirmCustomRange());
-		}
-
-		JButton calendar = new JButton(new ImageIcon(getClass().getResource("/com/openbravo/images/date.png")));
-		calendar.setToolTipText(AppLocal.getIntString("button.selectdate"));
-		calendar.setPreferredSize(new Dimension(48, 48));
-		calendar.setFocusPainted(false);
-		calendar.setOpaque(true);
-		calendar.setBackground(RetailPOSColors.surface200());
-		calendar.setForeground(RetailPOSColors.ink());
-		calendar.setBorder(BorderFactory.createLineBorder(RetailPOSColors.border()));
-		calendar.addActionListener(e -> {
-			Date selected = JCalendarDialog.showCalendar(ReportPeriodSelector.this, isStart ? startDate : endDate);
-			if (selected != null) {
-				selected = startOfDay(selected);
-				if (isStart) {
-					startDate = selected;
-					startField.setText(Formats.DATE.formatValue(startDate));
-				} else {
-					endDate = selected;
-					endField.setText(Formats.DATE.formatValue(endDate));
-				}
-				if (onChange != null && selectedPreset == 5) {
-					showRange();
-					confirmCustomRange();
-				}
-			}
-		});
-
-		JPanel picker = new JPanel(new BorderLayout(4, 0));
-		picker.setOpaque(false);
-		picker.add(field, BorderLayout.CENTER);
-		picker.add(calendar, BorderLayout.LINE_END);
-		return picker;
-	}
-
-	private void confirmCustomRange() {
-		if (selectedPreset != 5) {
+	private void chooseRange() {
+		ZoneId zone = ZoneId.systemDefault();
+		LocalDate[] selected = ReportDateRangeDialog.showRange(this, startDate.toInstant().atZone(zone).toLocalDate(),
+				endDate.toInstant().atZone(zone).toLocalDate());
+		if (selected == null) {
 			return;
 		}
-		validation.setVisible(startDate.after(endDate));
-		if (!startDate.after(endDate)) {
+		startDate = Date.from(selected[0].atStartOfDay(zone).toInstant());
+		endDate = Date.from(selected[1].atStartOfDay(zone).toInstant());
+		showRange();
+		revalidate();
+		if (onChange != null) {
 			onChange.run();
 		}
 	}
