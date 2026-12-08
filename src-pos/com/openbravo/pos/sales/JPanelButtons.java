@@ -50,6 +50,7 @@ public class JPanelButtons extends javax.swing.JPanel {
 
 		props = new Properties();
 		// These actions are part of the till, not an installation-specific resource.
+		props.setProperty("pricevisible", "true");
 		props.setProperty("taxesincluded", "true");
 		props.setProperty("taxcategoryid", "001");
 		addButton("button.print", "Button.Print", AppLocal.getIntString("button.print"), "Printer.TicketPreview");
