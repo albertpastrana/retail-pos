@@ -2,7 +2,7 @@
 
 Captured: 2026-12-12
 
-Status: production publication authorised; preparing a documentation-only PR from latest origin/main.
+Status: published to the principal website and verified.
 
 Related: `tickets/todo/credit-return-to-account.md`
 
@@ -95,8 +95,26 @@ screenshots, in its existing English and Catalan guides and downloadable PDFs.
 - Review corrections match the English cash input's actual `Given` label and
   keep this publication ticket's status consistent with its `in-progress/` path.
 
-## Pending publication
+## Shipped
 
-Review the draft, then deliver the source via its PR and required checks. Publish
-production from reviewed, merged, latest `origin/main` using the existing process
-in `docs/development.md`. The ticket remains in `in-progress/` during publication.
+- Documentation PR: https://github.com/albertpastrana/retail-pos/pull/205.
+  Both commits were merged with GitHub rebase after website, formatting, fast,
+  Derby, external-database and check jobs passed. The two valid review comments
+  were corrected before merging.
+- Built again from clean, latest `origin/main` at
+  `69cb126af35e67990a4b112c0db6cb1b29a4f49f`, preserving newer release notes.
+  Checked immediately before publishing that main had not advanced and the
+  production deploy was still `6b13330753a23e191bcb22dd`.
+- Production deploy: `6b1da98c3e59208ed53c2dad`, published 2026-12-12 with source
+  commit and PR recorded in the deploy message. Netlify reports it as the current
+  ready deploy of the existing `retail-pos-docs` site.
+- Live guides:
+  https://retail-pos-docs.netlify.app/docs/ca/use-cases/compte-client/
+  and https://retail-pos-docs.netlify.app/docs/en/use-cases/customer-account/.
+- Post-publication verification passed against the actual principal hostname:
+  `SITE_BASE=/ CHECK_ORIGIN=https://retail-pos-docs.netlify.app npm run check:browser`.
+  This checks desktop/mobile layouts, light/dark themes, screenshots, navigation,
+  partial-payment anchors, print view, search and PDF links. Both published PDF
+  downloads returned HTTP 200 with `application/pdf` content.
+- Verified the release-status notice is visible on the principal Catalan guide;
+  account-return application changes remain separate from this docs publication.
