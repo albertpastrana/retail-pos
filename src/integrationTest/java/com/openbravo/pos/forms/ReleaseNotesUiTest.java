@@ -49,7 +49,7 @@ class ReleaseNotesUiTest {
 				config.setProperty("machine.printer", "screen");
 				config.setProperty("update.check", "false");
 				if (run == 0) {
-					config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.0.0");
+					config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.1.0");
 				}
 				var session = AppViewConnection.createSession(config);
 				try {
@@ -87,8 +87,7 @@ class ReleaseNotesUiTest {
 								assertThat(root.getAppUserView()).isNotNull();
 								assertThat(((JPrincipalApp) root.getAppUserView())
 										.isCurrentTask("com.openbravo.pos.sales.JPanelTicketSales")).isFalse();
-								assertThat(children(dialog, JEditorPane.class).getFirst().getText())
-										.contains("Clearer cash control");
+								assertSummaryForCurrentVersion(dialog);
 								shown[0]++;
 								dialog.getRootPane().getDefaultButton().doClick();
 							} catch (Throwable e) {
@@ -135,7 +134,7 @@ class ReleaseNotesUiTest {
 			owner.set(frame);
 			try {
 				summary.set(ReleaseNotesDialog.summary(frame.getRootPane(),
-						new ReleaseNotes().note("3.1.0", Locale.getDefault()), "3.0.0"));
+						new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault()), "3.1.0"));
 				SwingUtilities.invokeLater(() -> summary.get().setVisible(true));
 			} catch (Exception e) {
 				throw new RuntimeException(e);
@@ -160,7 +159,7 @@ class ReleaseNotesUiTest {
 			SwingUtilities.invokeAndWait(() -> {
 				try {
 					summary.set(ReleaseNotesDialog.summary(owner.get().getRootPane(),
-							new ReleaseNotes().note("3.1.0", Locale.getDefault()), "3.0.0"));
+							new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault()), "3.1.0"));
 					SwingUtilities.invokeLater(() -> summary.get().setVisible(true));
 				} catch (Exception e) {
 					throw new RuntimeException(e);
@@ -209,15 +208,15 @@ class ReleaseNotesUiTest {
 						owner.setSize(1024, 768);
 						owner.setVisible(true);
 						try {
-							ReleaseNotes.Note note = new ReleaseNotes().note("3.1.0", Locale.getDefault());
-							assertThat(note.language())
-									.isEqualTo(ReleaseNotesTest.bundledLanguage("3.1.0", Locale.getDefault()));
-							JDialog summary = ReleaseNotesDialog.summary(owner.getRootPane(), note, "3.0.0");
+							ReleaseNotes.Note note = new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault());
+							assertThat(note.language()).isEqualTo(
+									ReleaseNotesTest.bundledLanguage(AppLocal.APP_VERSION, Locale.getDefault()));
+							JDialog summary = ReleaseNotesDialog.summary(owner.getRootPane(), note, "3.1.0");
 							try {
 								String previousLabel = switch (language) {
-									case "ca" -> "Versió mostrada anteriorment: 3.0.0";
-									case "es" -> "Versión mostrada anteriormente: 3.0.0";
-									default -> "Previously shown version: 3.0.0";
+									case "ca" -> "Versió mostrada anteriorment: 3.1.0";
+									case "es" -> "Versión mostrada anteriormente: 3.1.0";
+									default -> "Previously shown version: 3.1.0";
 								};
 								assertThat(children(summary, javax.swing.JLabel.class).stream()
 										.map(javax.swing.JLabel::getText)).contains(previousLabel);
@@ -239,19 +238,18 @@ class ReleaseNotesUiTest {
 								}
 								assertThat(summary.getRootPane().getDefaultButton().getText())
 										.isEqualTo(AppLocal.getIntString("whatsnew.gotIt"));
-								if (note.language().equals("en")) {
-									assertThat(children(summary, JEditorPane.class).getFirst().getText())
-											.contains("Clearer cash control", "Updating from 3.0.0");
-								}
+								assertSummaryForCurrentVersion(summary);
 							} finally {
 								summary.dispose();
 							}
 							JPanelReleaseNotes full = new JPanelReleaseNotes();
 							assertMenuRoutes();
 							JComboBox<?> versions = children(full, JComboBox.class).getFirst();
-							assertThat(versions.getItemAt(0)).isEqualTo("3.1.0");
-							assertThat(versions.getItemAt(1)).isEqualTo("3.0.0");
+							assertThat(versions.getSelectedItem()).isEqualTo(AppLocal.APP_VERSION);
+							List<String> bundledVersions = new ReleaseNotes().versions();
+							assertThat(versions.getItemCount()).isEqualTo(bundledVersions.size());
 							for (int version = 0; version < versions.getItemCount(); version++) {
+								assertThat(versions.getItemAt(version)).isEqualTo(bundledVersions.get(version));
 								versions.setSelectedIndex(version);
 								for (Dimension size : new Dimension[]{new Dimension(760, 600),
 										new Dimension(560, 420)}) {
@@ -337,7 +335,7 @@ class ReleaseNotesUiTest {
 				owner.setVisible(true);
 				AppConfig config = ConfigurationStore.load();
 				config.setProperty("update.check", "false");
-				config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.0.0");
+				config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.1.0");
 				Timer closer = new Timer(250, null);
 				int[] stage = {0};
 				closer.addActionListener(event -> {
@@ -347,8 +345,7 @@ class ReleaseNotesUiTest {
 						}
 						try {
 							if (stage[0] == 0) {
-								assertThat(children(dialog, JEditorPane.class).getFirst().getText())
-										.contains("Clearer cash control");
+								assertSummaryForCurrentVersion(dialog);
 								stage[0]++;
 								JButton seeAll = children(dialog, JButton.class).stream().filter(
 										button -> AppLocal.getIntString("whatsnew.seeAll").equals(button.getText()))
@@ -387,6 +384,14 @@ class ReleaseNotesUiTest {
 			System.setProperty("user.home", home);
 			AppLocal.setLocale(originalLocale);
 		}
+	}
+
+	private static void assertSummaryForCurrentVersion(JDialog dialog) throws Exception {
+		ReleaseNotes.Note note = new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault());
+		String firstHeading = note.markdown().lines().filter(line -> line.startsWith("## ")).findFirst().orElseThrow()
+				.substring(3);
+		var document = children(dialog, JEditorPane.class).getFirst().getDocument();
+		assertThat(document.getText(0, document.getLength()).replaceAll("\\s+", " ")).contains(firstHeading);
 	}
 
 	private static void layout(Container parent) {
