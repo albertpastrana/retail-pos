@@ -89,9 +89,14 @@ screenshots, in its existing English and Catalan guides and downloadable PDFs.
   Both checked 43 pages, links and image sources, search, screenshots, responsive
   browser flows and the English/Catalan PDFs. No application source or build
   configuration changes are included in this publication branch.
+- PR #205's first pull-request Derby run failed in the pre-existing
+  `ReplenishmentModesLayoutTest.selectedRequestRemainsVisibleWhenDetailDockNarrowsScrolledList`;
+  the identical push run passed and rerunning the failed pull-request job passed.
+- Review corrections match the English cash input's actual `Given` label and
+  keep this publication ticket's status consistent with its `in-progress/` path.
 
 ## Pending publication
 
 Review the draft, then deliver the source via its PR and required checks. Publish
 production from reviewed, merged, latest `origin/main` using the existing process
-in `docs/development.md`. The ticket remains in `todo/` until that publication.
+in `docs/development.md`. The ticket remains in `in-progress/` during publication.
