@@ -50,6 +50,6 @@ Les instal·lacions que utilitzen els formats antics de tiquet extern o preu var
 
 Fes una còpia de seguretat de la base de dades de la botiga abans d’instal·lar l’actualització. El pas de la 3.1.0 a la 3.2.0 no afegeix cap migració de base de dades; les instal·lacions de versions anteriors sí que apliquen les actualitzacions intermèdies.
 
-Si cal tornar a la versió anterior, conserva conjuntament l’aplicació anterior i la còpia de la base de dades feta abans d’actualitzar. Restaurar aquesta còpia elimina de la base restaurada les vendes i altres operacions registrades després de fer-la. Abans de restaurar, desa també una còpia de la base de dades actual i fes-la servir per conciliar les operacions posteriors a l’actualització que calgui conservar.
+Si cal tornar a la versió anterior, conserva conjuntament l’aplicació anterior i la còpia de la base de dades feta abans d’actualitzar. Restaurar aquesta còpia elimina de la base restaurada les vendes i altres operacions registrades després de fer-la. Atura tots els terminals i qualsevol altre procés que escrigui a la base de dades abans de copiar la base actual, i mantén-los aturats fins que s’hagi completat la restauració. Fes servir la còpia conservada de la base actual per conciliar les operacions posteriors a l’actualització que calgui conservar.
 
 Hi ha paquets portables per a Windows, Linux, Mac Intel i Mac amb Apple Silicon, amb Java 21 inclòs.

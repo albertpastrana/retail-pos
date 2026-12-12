@@ -50,6 +50,6 @@ Installations using the legacy embedded-ticket or variable-price formats should 
 
 Back up the shop database before installing the update. There is no new database migration when moving from 3.1.0 to 3.2.0; installations coming from earlier versions still apply the intervening upgrades.
 
-If an installation needs to be rolled back, keep the previous application and the pre-update database backup together. Restoring that backup removes sales and other transactions recorded after it was taken from the restored database. Preserve a copy of the current database before restoring, and use it to reconcile any post-update transactions that must be retained.
+If an installation needs to be rolled back, keep the previous application and the pre-update database backup together. Restoring that backup removes sales and other transactions recorded after it was taken from the restored database. Stop all terminals and other database writers before preserving a copy of the current database, and keep them stopped until restoration is complete. Use the preserved current copy to reconcile any post-update transactions that must be retained.
 
 Portable packages are available for Windows, Linux, Intel Macs and Apple Silicon Macs, with Java 21 included.

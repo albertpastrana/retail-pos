@@ -50,6 +50,6 @@ Las instalaciones que utilizan los formatos antiguos de ticket externo o precio 
 
 Haz una copia de seguridad de la base de datos de la tienda antes de instalar la actualización. El paso de la 3.1.0 a la 3.2.0 no añade ninguna migración de base de datos; las instalaciones de versiones anteriores sí aplican las actualizaciones intermedias.
 
-Si es necesario volver a la versión anterior, conserva conjuntamente la aplicación anterior y la copia de la base de datos realizada antes de actualizar. Restaurar esa copia elimina de la base restaurada las ventas y otras operaciones registradas después de hacerla. Antes de restaurar, guarda también una copia de la base de datos actual y utilízala para conciliar las operaciones posteriores a la actualización que deban conservarse.
+Si es necesario volver a la versión anterior, conserva conjuntamente la aplicación anterior y la copia de la base de datos realizada antes de actualizar. Restaurar esa copia elimina de la base restaurada las ventas y otras operaciones registradas después de hacerla. Detén todos los terminales y cualquier otro proceso que escriba en la base de datos antes de copiar la base actual, y mantenlos detenidos hasta que se haya completado la restauración. Utiliza la copia conservada de la base actual para conciliar las operaciones posteriores a la actualización que deban conservarse.
 
 Hay paquetes portables para Windows, Linux, Mac Intel y Mac con Apple Silicon, con Java 21 incluido.
