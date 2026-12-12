@@ -53,13 +53,14 @@ public class CreditReturnUiTest {
 				sql.executeUpdate(
 						"INSERT INTO TERMINALS (ID, LEGACY_RESOURCE, LOCATION_ID) VALUES ('credit-ui-terminal', 'credit-ui', '0')");
 				sql.executeUpdate(
-						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, CURDEBT) VALUES ('credit-ui', 'credit-ui', 'Test account', 50)");
+						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, CURDEBT) VALUES ('credit-ui', 'credit-ui', 'Test account', 0)");
 			}
 			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
 					(proxy, method, args) -> switch (method.getName()) {
 						case "getBean" -> args[0] == DataLogicSystem.class ? system : sales;
 						case "getAppUserView" -> userView;
 						case "getSession" -> session;
+						case "getDeviceTicket" -> new com.openbravo.pos.printer.DeviceTicket();
 						case "getProperties" -> config;
 						case "getInventoryLocation" -> "0";
 						default -> null;
@@ -127,12 +128,23 @@ public class CreditReturnUiTest {
 							refund.getOwner().dispose();
 						}
 					});
-					try (var sql = session.getConnection().createStatement()) {
-						sql.executeUpdate("UPDATE CUSTOMERS SET CURDEBT = 50 WHERE ID = 'credit-ui'");
-					}
+					var startingCustomer = sales.loadCustomerExt("credit-ui");
+					double amount = 50 - com.openbravo.pos.customers.CustomerAccount
+							.money(startingCustomer.getCurdebt()).doubleValue();
+					var sale = new com.openbravo.pos.ticket.TicketInfo();
+					sale.setCustomer(startingCustomer);
+					sale.setUser(new com.openbravo.pos.ticket.UserInfo("0", "Administrator"));
+					var tax = new com.openbravo.pos.ticket.TaxInfo("000", "Tax Exempt", "000", new java.util.Date(0),
+							null, null, 0, false, null);
+					sale.addLine(new com.openbravo.pos.ticket.TicketLineInfo("gift-voucher-10", "Test product", "000",
+							1, amount, tax));
+					sale.getPayments().add(new com.openbravo.pos.payment.PaymentInfoTicket(amount, "debt"));
+					sales.saveTicket(sale, "0", config.getHost());
 					CustomerInfoExt debtor = sales.loadCustomerExt("credit-ui");
 					SwingUtilities.invokeAndWait(() -> verifyCustomerSheet(app, debtor));
 					assertThat(sales.loadCustomerExt("credit-ui").getCurdebt()).isEqualTo(30);
+					assertThat(com.openbravo.pos.customers.CustomerAccount
+							.load(session, sales.loadCustomerExt("credit-ui")).matches()).isTrue();
 				}
 			}
 		} finally {
@@ -150,6 +162,16 @@ public class CreditReturnUiTest {
 			JDialog sheet = constructor.newInstance(null, app, customer);
 			AtomicReference<Throwable> failure = new AtomicReference<>();
 			Timer outer = once(() -> {
+				JTabbedPane tabs = find(sheet, JTabbedPane.class);
+				assertThat(tabs.getTitleAt(1)).isEqualTo(AppLocal.getIntString("customer.account.tab"));
+				tabs.setSelectedIndex(1);
+				for (int width : new int[]{760, 1024}) {
+					sheet.setSize(width, 560);
+					sheet.validate();
+					JButton close = button(sheet, AppLocal.getIntString("customer.close"));
+					assertThat(close.getX() + close.getWidth()).isLessThanOrEqualTo(close.getParent().getWidth());
+					assertThat(close.getHeight()).isGreaterThanOrEqualTo(48);
+				}
 				Timer payment = once(() -> {
 					try {
 						for (Window window : Window.getWindows()) {
@@ -157,6 +179,15 @@ public class CreditReturnUiTest {
 								assertPaymentLayout(selector);
 								find(selector, JTextField.class).setText("20");
 								assertThat(selector.getRootPane().getDefaultButton().isEnabled()).isTrue();
+								once(() -> {
+									for (Window confirmation : Window.getWindows()) {
+										if (confirmation instanceof JDialog dialog && dialog.isVisible()
+												&& find(dialog, javax.swing.JOptionPane.class) != null) {
+											find(dialog, javax.swing.JOptionPane.class)
+													.setValue(javax.swing.JOptionPane.OK_OPTION);
+										}
+									}
+								});
 								selector.getRootPane().getDefaultButton().doClick();
 								return;
 							}
@@ -172,6 +203,24 @@ public class CreditReturnUiTest {
 				try {
 					button(sheet, AppLocal.getIntString("customer.paydebt")).doClick();
 					assertThat(labels(sheet)).contains("30.0");
+					var table = find(sheet, javax.swing.JTable.class);
+					assertThat(table.getValueAt(0, 3))
+							.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(-20.0));
+					assertThat(table.getValueAt(0, 4))
+							.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(30.0));
+					assertThat(table.getValueAt(1, 5).toString())
+							.contains(AppLocal.getIntString("customer.account.pending"));
+					button(sheet, AppLocal.getIntString("customer.account.statement")).doClick();
+					var image = new java.awt.image.BufferedImage(sheet.getWidth(), sheet.getHeight(),
+							java.awt.image.BufferedImage.TYPE_INT_RGB);
+					var graphics = image.createGraphics();
+					sheet.paint(graphics);
+					graphics.dispose();
+					var directory = java.nio.file.Path.of("build/reports/customer-account");
+					java.nio.file.Files.createDirectories(directory);
+					javax.imageio.ImageIO.write(image, "png", directory.resolve(
+							javax.swing.UIManager.getLookAndFeel().getName() + "-" + tabs.getTitleAt(1) + ".png")
+							.toFile());
 				} catch (Throwable error) {
 					failure.set(error);
 				} finally {

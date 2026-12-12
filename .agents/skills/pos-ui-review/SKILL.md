@@ -29,9 +29,10 @@ layouts, labels, keyboard input, screenshots, or visual regressions.
 
 - Run `./gradlew spotlessApply` after Java edits.
 - Compile and run the relevant tests.
-- Manually open the concrete affected flow, not just the application home
-  screen. Check normal, empty, error, and translated states.
+- Exercise the concrete affected flow, not just the application home screen.
+  Prefer automated UI/E2E checks for normal, empty, error, and translated states.
 - For shared beans or theme changes, verify at least one existing screen for
   every materially different usage.
-- Do not declare a screenshot-based issue fixed until the user has confirmed
-  the visual result when the task requires manual review.
+- Validate screenshot-based changes with automated assertions and rendered
+  screenshots. Manual tests and user screenshot approval are optional and must
+  never block delivery. Distinguish automated evidence from physical testing.

@@ -24,6 +24,14 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JScrollPane;
+import javax.swing.table.DefaultTableModel;
+import com.openbravo.format.Formats;
+import com.openbravo.pos.forms.DataLogicSystem;
+import com.openbravo.pos.printer.TicketParser;
+import com.openbravo.pos.printer.TicketPrinterException;
 
 public class CustomerSheet extends JDialog {
 
@@ -34,8 +42,24 @@ public class CustomerSheet extends JDialog {
 	private int result = CLOSED;
 	private final AppView app;
 	private final DataLogicSales dlSales;
-	private CustomerInfoExt customer;
+	private final CustomerInfoExt customer;
 	private final JLabel debt = new JLabel();
+	private final JLabel accountBalance = new JLabel();
+	private final JLabel debtLimit = new JLabel();
+	private final JLabel mismatch = new JLabel();
+	private final JButton pay = new JButton(AppLocal.getIntString("customer.paydebt"));
+	private final JButton print = new JButton(AppLocal.getIntString("customer.account.statement"));
+	private final DefaultTableModel movements = new DefaultTableModel(new Object[]{
+			AppLocal.getIntString("customer.account.date"), AppLocal.getIntString("customer.account.movement"),
+			AppLocal.getIntString("customer.account.receipt"), AppLocal.getIntString("customer.account.amount"),
+			AppLocal.getIntString("customer.account.balance"), AppLocal.getIntString("customer.account.status")}, 0) {
+		@Override
+		public boolean isCellEditable(int row, int column) {
+			return false;
+		}
+	};
+	private CustomerAccount account;
+	private final JTable table = new JTable(movements);
 
 	private CustomerSheet(Window parent, AppView app, CustomerInfoExt customer) {
 		super(parent, ModalityType.APPLICATION_MODAL);
@@ -55,10 +79,25 @@ public class CustomerSheet extends JDialog {
 		debt.setText(formatDebt(customer));
 		details.add(debt);
 		details.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 14, 4, 14));
-		add(details, BorderLayout.CENTER);
+		JTabbedPane tabs = new JTabbedPane();
+		tabs.addTab(AppLocal.getIntString("customer.title"), details);
+		JPanel accountPanel = new JPanel(new BorderLayout(8, 8));
+		JPanel summary = new JPanel(new GridLayout(0, 1, 8, 8));
+		summary.add(new JLabel(customer.getName()));
+		summary.add(accountBalance);
+		summary.add(debtLimit);
+		summary.add(mismatch);
+		accountPanel.add(summary, BorderLayout.NORTH);
+		table.setRowHeight(Math.max(com.formdev.flatlaf.util.UIScale.scale(48), table.getRowHeight()));
+		table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+		table.setPreferredScrollableViewportSize(new java.awt.Dimension(680, 288));
+		accountPanel.add(new JScrollPane(table), BorderLayout.CENTER);
+		accountPanel.add(print, BorderLayout.SOUTH);
+		accountPanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 14, 14, 14));
+		tabs.addTab(AppLocal.getIntString("customer.account.tab"), accountPanel);
+		add(tabs, BorderLayout.CENTER);
 
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-		JButton pay = new JButton(AppLocal.getIntString("customer.paydebt"));
 		JButton change = new JButton(AppLocal.getIntString("customer.change"));
 		JButton remove = new JButton(AppLocal.getIntString("customer.remove"));
 		JButton close = new JButton(AppLocal.getIntString("customer.close"));
@@ -79,7 +118,71 @@ public class CustomerSheet extends JDialog {
 			dispose();
 		});
 		close.addActionListener(e -> dispose());
+		for (JButton button : new JButton[]{pay, change, remove, close, print}) {
+			java.awt.Dimension size = button.getPreferredSize();
+			button.setPreferredSize(new java.awt.Dimension(size.width,
+					Math.max(com.formdev.flatlaf.util.UIScale.scale(48), size.height)));
+		}
+		print.addActionListener(e -> {
+			if (refreshAccount())
+				printAccount(null);
+		});
+		getRootPane().registerKeyboardAction(e -> dispose(), javax.swing.KeyStroke.getKeyStroke("ESCAPE"),
+				javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+		refreshAccount();
 		pack();
+		setMinimumSize(new java.awt.Dimension(Math.max(600, actions.getPreferredSize().width + 32),
+				Math.max(360, getHeight() - table.getPreferredScrollableViewportSize().height + table.getRowHeight())));
+	}
+
+	private boolean refreshAccount() {
+		try {
+			CustomerInfoExt current = dlSales.loadCustomerExt(customer.getId());
+			// The sales screen shares this object: keep its balance fresh after collection.
+			customer.setCurdebt(current.getCurdebt());
+			customer.setCurdate(current.getCurdate());
+			customer.setMaxdebt(current.getMaxdebt());
+			account = CustomerAccount.load(app.getSession(), customer);
+			debt.setText(formatDebt(customer));
+			accountBalance.setText(AppLocal.getIntString("customer.debt") + ": " + customer.printCurDebt());
+			debtLimit.setText(AppLocal.getIntString("customer.account.limit") + ": " + customer.printMaxDebt());
+			mismatch.setText(account.matches()
+					? " "
+					: AppLocal.getIntString("customer.account.mismatch") + " "
+							+ CustomerAccountPrint.amount(account.balance()));
+			movements.setRowCount(0);
+			for (var item : account.movements())
+				movements.addRow(
+						new Object[]{Formats.TIMESTAMP.formatValue(item.date()), CustomerAccountPrint.movement(item),
+								CustomerAccountPrint.reference(item), CustomerAccountPrint.amount(item.amount()),
+								CustomerAccountPrint.amount(item.balance()), CustomerAccountPrint.status(item)});
+			for (int column = 0; column < table.getColumnCount(); column++) {
+				int width = table.getTableHeader().getFontMetrics(table.getTableHeader().getFont())
+						.stringWidth(table.getColumnName(column));
+				for (int row = 0; row < table.getRowCount(); row++) {
+					width = Math.max(width, table.getFontMetrics(table.getFont())
+							.stringWidth(table.getValueAt(row, column).toString()));
+				}
+				table.getColumnModel().getColumn(column).setPreferredWidth(width + 24);
+			}
+			pay.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0);
+			print.setEnabled(true);
+			return true;
+		} catch (BasicException exception) {
+			pay.setEnabled(false);
+			print.setEnabled(false);
+			mismatch.setText(AppLocal.getIntString("customer.account.loaderror"));
+			return false;
+		}
+	}
+
+	private void printAccount(TicketInfo collected) {
+		try {
+			new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class))
+					.printTicket(CustomerAccountPrint.document(customer, account, collected));
+		} catch (TicketPrinterException exception) {
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.account.printerror"));
+		}
 	}
 
 	public static int showDialog(Component parent, AppView app, CustomerInfoExt customer) {
@@ -91,6 +194,8 @@ public class CustomerSheet extends JDialog {
 	}
 
 	private void payDebt() {
+		if (!refreshAccount() || CustomerAccount.money(customer.getCurdebt()).signum() <= 0)
+			return;
 		if (!SupervisorAuthorization.authorize(this, app, AppLocal.getIntString("message.authorizeddebt"))) {
 			return;
 		}
@@ -104,6 +209,16 @@ public class CustomerSheet extends JDialog {
 		for (PaymentInfo item : payments) {
 			total += item.getTotal();
 		}
+		if (!Double.isFinite(total) || total <= 0
+				|| CustomerAccount.money(total).compareTo(CustomerAccount.money(customer.getCurdebt())) > 0) {
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.account.overpayment"));
+			return;
+		}
+		String remaining = CustomerAccountPrint
+				.amount(CustomerAccount.money(customer.getCurdebt()).subtract(CustomerAccount.money(total)));
+		if (JOptionPane.showConfirmDialog(this, AppLocal.getIntString("customer.account.confirm") + " " + remaining,
+				AppLocal.getIntString("customer.paydebt"), JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
+			return;
 		payments.add(new PaymentInfoTicket(-total, "debtpaid"));
 		TicketInfo ticket = new TicketInfo();
 		ticket.setTicketType(TicketInfo.RECEIPT_PAYMENT);
@@ -119,8 +234,9 @@ public class CustomerSheet extends JDialog {
 			cash.applyTo(app);
 			ticket.setActiveCash(cash.getId());
 			ticket.setDate(cash.getOperationTime());
-			customer = dlSales.loadCustomerExt(customer.getId());
-			debt.setText(formatDebt(customer));
+			refreshAccount();
+			if (payment.isPrintSelected())
+				printAccount(ticket);
 		} catch (BasicException exception) {
 			JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.payerror"),
 					AppLocal.getIntString("customer.title"), JOptionPane.WARNING_MESSAGE);
