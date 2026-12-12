@@ -1,0 +1,92 @@
+package com.openbravo.pos.forms;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.Locale;
+import org.junit.jupiter.api.Test;
+
+class ReleaseNotesTest {
+	@Test
+	void prefersBundledTranslationAndFallsBackPerVersion() throws Exception {
+		var resources = java.util.Map.of("index.txt", "3.1.0 en\n3.0.0 en\n3.0.0 ca\n3.0.0 es\n",
+				"release-notes-3.1.0-en.md", "# New version\n\nEnglish lead.", "release-notes-3.0.0-en.md",
+				"# Previous version\n\nEnglish lead.", "release-notes-3.0.0-ca.md",
+				"# Versió anterior\n\nNovetats en català.", "release-notes-3.0.0-es.md",
+				"# Versión anterior\n\nNovedades en español.");
+		ReleaseNotes notes = new ReleaseNotes(resources::get);
+		assertThat(notes.note("3.0.0", Locale.forLanguageTag("ca-ES")).markdown()).contains("Novetats en català");
+		assertThat(notes.note("3.0.0", Locale.forLanguageTag("es-ES")).markdown()).contains("Novedades en español");
+		assertThat(notes.note("3.0.0", Locale.FRENCH).markdown()).contains("English lead");
+		assertThat(notes.note("3.1.0", Locale.forLanguageTag("ca-ES")).markdown()).contains("English lead");
+	}
+
+	@Test
+	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
+		ReleaseNotes notes = new ReleaseNotes();
+		assertThat(notes.versions()).containsExactly("3.1.0", "3.0.0");
+		for (String language : new String[]{"ca", "es", "en"}) {
+			Locale locale = Locale.forLanguageTag(language);
+			ReleaseNotes.Note latest = notes.note("3.1.0", locale);
+			assertThat(latest.language()).isEqualTo("en");
+			assertThat(latest.markdown()).contains("Back up the shop database before upgrading.");
+			assertThat(latest.summary())
+					.contains("Clearer cash control.", "## Keep brands consistent with less effort",
+							"Correcting a brand no longer means repeating the same change product by product.")
+					.doesNotContain("Managers can rename it", "Portable packages");
+			assertThat(notes.note("3.0.0", locale).language()).isEqualTo("en");
+		}
+	}
+
+	@Test
+	void gatesFirstRunUpgradeRepeatAndDowngradeNumerically() {
+		assertThat(ReleaseNotes.shouldShow("3.1.0", null)).isTrue();
+		assertThat(ReleaseNotes.shouldShow("3.1.0", "")).isTrue();
+		assertThat(ReleaseNotes.shouldShow("3.1.0", "invalid")).isTrue();
+		assertThat(ReleaseNotes.shouldShow("3.1.0", "3.0.0")).isTrue();
+		assertThat(ReleaseNotes.shouldShow("3.10.0", "3.9.0")).isTrue();
+		assertThat(ReleaseNotes.shouldShow("3.1.0", "3.1.0")).isFalse();
+		assertThat(ReleaseNotes.shouldShow("3.0.0", "3.1.0")).isFalse();
+		assertThat(ReleaseNotes.shouldShow("3.1.0", "3.1.0+build2")).isFalse();
+	}
+
+	@Test
+	void terminalBootstrapPersistsSeenVersionWithoutSharingIt() throws Exception {
+		AppConfig first = new AppConfig();
+		first.load(null);
+		first.ensureTerminalId();
+		first.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.1.0");
+		ByteArrayOutputStream output = new ByteArrayOutputStream();
+		first.store(output);
+		AppConfig restarted = new AppConfig();
+		restarted.load(new ByteArrayInputStream(output.toByteArray()));
+		assertThat(restarted.getProperty(ReleaseNotes.LAST_SEEN_KEY)).isEqualTo("3.1.0");
+		assertThat(ReleaseNotes.shouldShow("3.1.0", restarted.getProperty(ReleaseNotes.LAST_SEEN_KEY))).isFalse();
+		AppConfig second = new AppConfig();
+		second.load(null);
+		second.ensureTerminalId();
+		assertThat(second.getHost()).isNotEqualTo(first.getHost());
+		assertThat(ReleaseNotes.shouldShow("3.1.0", second.getProperty(ReleaseNotes.LAST_SEEN_KEY))).isTrue();
+	}
+
+	@Test
+	void fullNotesRenderTablesListsAndWarningsWithoutLoadingExternalContent() throws Exception {
+		String html = ReleaseNotes.html(new ReleaseNotes().note("3.0.0", Locale.ENGLISH).markdown());
+		assertThat(html).contains("<table", "<li>", "Keep a backup before the transition", "development guide")
+				.doesNotContain("href=", "src=");
+		assertThat(ReleaseNotes.html("<img src='https://invalid/image'>\n\n**Warning:** A & B"))
+				.contains("&lt;img", "<b>Warning:</b>", "A &amp; B").doesNotContain("<img");
+	}
+
+	@Test
+	void historyNeedsNoRolePermissionInEitherWorkspace() {
+		for (String role : new String[]{AppUser.ROLE_SELLER, AppUser.ROLE_MANAGER, AppUser.ROLE_ADMINISTRATOR,
+				"custom"}) {
+			AppUser user = new AppUser("test", "test", null, null, role, null);
+			for (boolean administration : new boolean[]{true, false}) {
+				user.setAdministrationMode(administration);
+				assertThat(user.hasPermission(JPanelReleaseNotes.class.getName())).isTrue();
+			}
+		}
+	}
+}

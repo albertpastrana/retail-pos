@@ -105,7 +105,33 @@ val runtimeLibs by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("runtime-libs"))
 }
 
+val bundleReleaseNotes by tasks.registering {
+    val notes = fileTree("docs") { include("release-notes-*-*.md") }
+    val output = layout.buildDirectory.dir("generated/release-notes")
+    inputs.files(notes)
+    inputs.property("appVersion", version.toString())
+    outputs.dir(output)
+    doLast {
+        val pattern = Regex("release-notes-(.+)-([a-z]{2}).md")
+        val files = notes.files.sortedBy { it.name }
+        val entries = files.map { file ->
+            val match = pattern.matchEntire(file.name) ?: error("Invalid release notes filename: ${file.name}")
+            Triple(match.groupValues[1], match.groupValues[2], file)
+        }
+        val english = entries.filter { it.second == "en" }.map { it.first }.toSet()
+        check(version.toString() in english) { "Missing English release notes for ${version}" }
+        entries.forEach { check(it.first in english) { "Missing English release notes for ${it.first}" } }
+        project.delete(output)
+        val directory = output.get().dir("release-notes").asFile
+        directory.mkdirs()
+        entries.forEach { it.third.copyTo(directory.resolve(it.third.name)) }
+        directory.resolve("index.txt").writeText(entries.joinToString("\n") { "${it.first} ${it.second}" } + "\n")
+    }
+}
+
 tasks.processResources {
+    dependsOn(bundleReleaseNotes)
+    from(layout.buildDirectory.dir("generated/release-notes"))
     val appVersion = version.toString()
     val revision = gitRevision
     inputs.property("appVersion", appVersion)
@@ -241,6 +267,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.forms.SupervisorAuthorizationTest",
 	"com.openbravo.pos.forms.TypeSafeBeanLookupTest",
 	"com.openbravo.pos.forms.UpdateCheckerTest",
+	"com.openbravo.pos.forms.ReleaseNotesTest",
 	"com.openbravo.pos.forms.WorkflowCatalogueTest",
 	"com.openbravo.pos.inventory.CatalogVariantModelTest",
 	"com.openbravo.pos.inventory.CategoryPickerTest",
@@ -294,6 +321,7 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.pos.forms.ReleaseNotesUiTest",
 	"com.openbravo.data.user.PendingChangesDialogTest",
 	"com.openbravo.pos.forms.CatalogModelHelpersIT",
 	"com.openbravo.pos.sales.ScannerBarcodeIT",
@@ -386,8 +414,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 332 || uncovered.isNotEmpty()) {
-			error("Expected 332 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 342 || uncovered.isNotEmpty()) {
+			error("Expected 342 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }

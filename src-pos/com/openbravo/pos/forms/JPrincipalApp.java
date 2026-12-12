@@ -187,6 +187,8 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 				com.openbravo.pos.admin.DemoModeAction.class);
 
 		group = menu.addGroup("Menu.System");
+		group.addPanel("/com/openbravo/images/menu-sales-reports.png", "Menu.WhatsNew",
+				JPanelReleaseNotes.class.getName(), JPanelReleaseNotes.class);
 		group.addChangePasswordAction();
 		group.addPanel("/com/openbravo/images/menu-configuration.png", "Menu.Configuration",
 				"com.openbravo.pos.config.JPanelConfiguration", com.openbravo.pos.config.JPanelConfiguration.class);
