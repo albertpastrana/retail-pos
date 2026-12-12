@@ -56,10 +56,14 @@ public final class CustomerAccountPrint {
 	}
 	private static void line(StringBuilder xml, String text) {
 		// Standard receipt paper has 42 columns; wrap before escaping XML entities.
-		for (int start = 0; start < text.length(); start += 42) {
-			String part = text.substring(start, Math.min(start + 42, text.length()));
+		for (int start = 0; start < text.length();) {
+			int end = Math.min(start + 42, text.length());
+			if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1)))
+				end--;
+			String part = text.substring(start, end);
 			xml.append("<line><text>").append(part.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 					.append("</text></line>");
+			start = end;
 		}
 	}
 }

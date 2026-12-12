@@ -30,15 +30,23 @@ import java.awt.Window;
  * @author adrianromero
  */
 public class JPaymentSelectCustomer extends JPaymentSelect {
+	private final javax.swing.JLabel accountRemaining = new javax.swing.JLabel();
+
+	private void addAccountPreview() {
+		accountRemaining.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 12, 12, 12));
+		getContentPane().add(accountRemaining, java.awt.BorderLayout.NORTH);
+	}
 
 	/** Creates new form JPaymentSelect */
 	protected JPaymentSelectCustomer(java.awt.Frame parent, boolean modal, ComponentOrientation o) {
 		super(parent, modal, o);
+		addAccountPreview();
 	}
 
 	/** Creates new form JPaymentSelect */
 	protected JPaymentSelectCustomer(java.awt.Dialog parent, boolean modal, ComponentOrientation o) {
 		super(parent, modal, o);
+		addAccountPreview();
 	}
 
 	public static JPaymentSelect getDialog(Component parent) {
@@ -61,6 +69,11 @@ public class JPaymentSelectCustomer extends JPaymentSelect {
 	}
 
 	protected void setStatusPanel(boolean isPositive, boolean isComplete) {
+		Double remaining = getBalanceAfterCurrentPayment();
+		accountRemaining.setText(remaining == null
+				? " "
+				: com.openbravo.pos.forms.AppLocal.getIntString("customer.account.confirm") + " "
+						+ com.openbravo.format.Formats.CURRENCY.formatValue(remaining));
 
 		setAddEnabled(isPositive && !isComplete);
 		setOKEnabled(isPositive);

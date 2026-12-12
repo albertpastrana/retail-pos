@@ -80,6 +80,11 @@ public class JPaymentPaper extends JPanel implements JPaymentInterface {
 		return this;
 	}
 
+	@Override
+	public Double getPaymentAmount() {
+		return paymentAmount;
+	}
+
 	private void validateCode() {
 		voucherCode = null;
 		paymentAmount = 0.0;

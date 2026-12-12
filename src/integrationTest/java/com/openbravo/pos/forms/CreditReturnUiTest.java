@@ -162,45 +162,48 @@ public class CreditReturnUiTest {
 			JDialog sheet = constructor.newInstance(null, app, customer);
 			AtomicReference<Throwable> failure = new AtomicReference<>();
 			Timer outer = once(() -> {
-				JTabbedPane tabs = find(sheet, JTabbedPane.class);
-				assertThat(tabs.getTitleAt(1)).isEqualTo(AppLocal.getIntString("customer.account.tab"));
-				tabs.setSelectedIndex(1);
-				for (int width : new int[]{760, 1024}) {
-					sheet.setSize(width, 560);
-					sheet.validate();
-					JButton close = button(sheet, AppLocal.getIntString("customer.close"));
-					assertThat(close.getX() + close.getWidth()).isLessThanOrEqualTo(close.getParent().getWidth());
-					assertThat(close.getHeight()).isGreaterThanOrEqualTo(48);
-				}
-				Timer payment = once(() -> {
-					try {
-						for (Window window : Window.getWindows()) {
-							if (window instanceof JPaymentSelect selector && selector.isVisible()) {
-								assertPaymentLayout(selector);
-								find(selector, JTextField.class).setText("20");
-								assertThat(selector.getRootPane().getDefaultButton().isEnabled()).isTrue();
-								once(() -> {
-									for (Window confirmation : Window.getWindows()) {
-										if (confirmation instanceof JDialog dialog && dialog.isVisible()
-												&& find(dialog, javax.swing.JOptionPane.class) != null) {
-											find(dialog, javax.swing.JOptionPane.class)
-													.setValue(javax.swing.JOptionPane.OK_OPTION);
-										}
-									}
-								});
-								selector.getRootPane().getDefaultButton().doClick();
-								return;
-							}
-						}
-						throw new AssertionError("Customer payment dialog not shown");
-					} catch (Throwable error) {
-						failure.set(error);
-						for (Window window : Window.getWindows())
-							if (window instanceof JPaymentSelect)
-								window.dispose();
-					}
-				});
+				Timer payment = null;
 				try {
+					JTabbedPane tabs = find(sheet, JTabbedPane.class);
+					assertThat(tabs.getTitleAt(1)).isEqualTo(AppLocal.getIntString("customer.account.tab"));
+					tabs.setSelectedIndex(1);
+					for (int width : new int[]{760, 1024}) {
+						sheet.setSize(width, 560);
+						sheet.validate();
+						JButton close = button(sheet, AppLocal.getIntString("customer.close"));
+						assertThat(close.getX() + close.getWidth()).isLessThanOrEqualTo(close.getParent().getWidth());
+						assertThat(close.getHeight()).isGreaterThanOrEqualTo(48);
+					}
+					payment = once(() -> {
+						try {
+							for (Window window : Window.getWindows()) {
+								if (window instanceof JPaymentSelect selector && selector.isVisible()) {
+									assertPaymentLayout(selector);
+									find(selector, JTextField.class).setText("10");
+									selector.addSelectedPayment();
+									JTabbedPane methods = find(selector, JTabbedPane.class);
+									methods.setSelectedIndex(2);
+									assertThat(labels(selector))
+											.contains(AppLocal.getIntString("customer.account.confirm") + " "
+													+ com.openbravo.format.Formats.CURRENCY.formatValue(0.0));
+									methods.setSelectedIndex(0);
+									find(selector, JTextField.class).setText("10");
+									assertThat(selector.getRootPane().getDefaultButton().isEnabled()).isTrue();
+									assertThat(labels(selector))
+											.contains(AppLocal.getIntString("customer.account.confirm") + " "
+													+ com.openbravo.format.Formats.CURRENCY.formatValue(30.0));
+									selector.getRootPane().getDefaultButton().doClick();
+									return;
+								}
+							}
+							throw new AssertionError("Customer payment dialog not shown");
+						} catch (Throwable error) {
+							failure.set(error);
+							for (Window window : Window.getWindows())
+								if (window instanceof JPaymentSelect)
+									window.dispose();
+						}
+					});
 					button(sheet, AppLocal.getIntString("customer.paydebt")).doClick();
 					assertThat(labels(sheet)).contains("30.0");
 					var table = find(sheet, javax.swing.JTable.class);
@@ -224,7 +227,8 @@ public class CreditReturnUiTest {
 				} catch (Throwable error) {
 					failure.set(error);
 				} finally {
-					payment.stop();
+					if (payment != null)
+						payment.stop();
 					sheet.dispose();
 				}
 			});
