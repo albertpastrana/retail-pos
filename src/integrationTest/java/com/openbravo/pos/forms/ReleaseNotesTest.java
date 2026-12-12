@@ -25,17 +25,33 @@ class ReleaseNotesTest {
 	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
 		ReleaseNotes notes = new ReleaseNotes();
 		assertThat(notes.versions()).containsExactly("3.1.0", "3.0.0");
+		ReleaseNotes.Note english = notes.note("3.1.0", Locale.ENGLISH);
+		assertThat(english.markdown()).contains("Back up the shop database before upgrading.");
+		assertThat(english.summary())
+				.contains("Clearer cash control.", "## Keep brands consistent with less effort",
+						"Correcting a brand no longer means repeating the same change product by product.")
+				.doesNotContain("Managers can rename it", "Portable packages");
 		for (String language : new String[]{"ca", "es", "en"}) {
 			Locale locale = Locale.forLanguageTag(language);
-			ReleaseNotes.Note latest = notes.note("3.1.0", locale);
-			assertThat(latest.language()).isEqualTo("en");
-			assertThat(latest.markdown()).contains("Back up the shop database before upgrading.");
-			assertThat(latest.summary())
-					.contains("Clearer cash control.", "## Keep brands consistent with less effort",
-							"Correcting a brand no longer means repeating the same change product by product.")
-					.doesNotContain("Managers can rename it", "Portable packages");
-			assertThat(notes.note("3.0.0", locale).language()).isEqualTo("en");
+			for (String version : notes.versions()) {
+				ReleaseNotes.Note note = notes.note(version, locale);
+				String expectedLanguage = bundledLanguage(version, locale);
+				assertThat(note.language()).isEqualTo(expectedLanguage);
+				try (var input = ReleaseNotesTest.class.getResourceAsStream(
+						"/release-notes/release-notes-" + version + "-" + expectedLanguage + ".md")) {
+					assertThat(input).isNotNull();
+					assertThat(note.markdown())
+							.isEqualTo(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+				}
+			}
 		}
+	}
+
+	static String bundledLanguage(String version, Locale locale) {
+		return ReleaseNotesTest.class
+				.getResource("/release-notes/release-notes-" + version + "-" + locale.getLanguage() + ".md") == null
+						? "en"
+						: locale.getLanguage();
 	}
 
 	@Test

@@ -32,6 +32,8 @@ class ReleaseNotesUiTest {
 	void realLoginWaitsUntilAuthenticationAndShowsIndependentlyOnEachTerminal() throws Exception {
 		assertThat(System.getenv(ConfigurationStore.CONFIG_ENVIRONMENT_VARIABLE)).isNull();
 		String originalHome = System.getProperty("user.home");
+		Locale originalLocale = Locale.getDefault();
+		AppLocal.setLocale(Locale.ENGLISH);
 		Path temporary = Files.createTempDirectory("release-notes-login-");
 		String database = "jdbc:derby:" + temporary.resolve("shop") + ";create=true";
 		try {
@@ -116,6 +118,7 @@ class ReleaseNotesUiTest {
 			}
 		} finally {
 			System.setProperty("user.home", originalHome);
+			AppLocal.setLocale(originalLocale);
 		}
 	}
 
@@ -207,6 +210,8 @@ class ReleaseNotesUiTest {
 						owner.setVisible(true);
 						try {
 							ReleaseNotes.Note note = new ReleaseNotes().note("3.1.0", Locale.getDefault());
+							assertThat(note.language())
+									.isEqualTo(ReleaseNotesTest.bundledLanguage("3.1.0", Locale.getDefault()));
 							JDialog summary = ReleaseNotesDialog.summary(owner.getRootPane(), note, "3.0.0");
 							try {
 								String previousLabel = switch (language) {
@@ -234,8 +239,10 @@ class ReleaseNotesUiTest {
 								}
 								assertThat(summary.getRootPane().getDefaultButton().getText())
 										.isEqualTo(AppLocal.getIntString("whatsnew.gotIt"));
-								assertThat(children(summary, JEditorPane.class).getFirst().getText())
-										.contains("Clearer cash control", "Updating from 3.0.0");
+								if (note.language().equals("en")) {
+									assertThat(children(summary, JEditorPane.class).getFirst().getText())
+											.contains("Clearer cash control", "Updating from 3.0.0");
+								}
 							} finally {
 								summary.dispose();
 							}
@@ -255,8 +262,9 @@ class ReleaseNotesUiTest {
 									assertThat(scroll.getHorizontalScrollBar().isVisible()).isFalse();
 									JEditorPane reader = children(full, JEditorPane.class).getFirst();
 									assertThat(reader.getCaretPosition()).isZero();
-									assertThat(reader.getDocument().getProperty("releaseNotes.language"))
-											.isEqualTo("en");
+									assertThat(reader.getDocument().getProperty("releaseNotes.language")).isEqualTo(
+											ReleaseNotesTest.bundledLanguage((String) versions.getSelectedItem(),
+													Locale.getDefault()));
 									snapshot(full, (dark ? "dark-" : "light-") + language + "-full-" + version + "-"
 											+ size.width);
 								}
@@ -317,6 +325,8 @@ class ReleaseNotesUiTest {
 	void postLoginShowsOnceWithUpdateChecksDisabledAndSeeAllOpensHistory() throws Exception {
 		assertThat(System.getenv(ConfigurationStore.CONFIG_ENVIRONMENT_VARIABLE)).isNull();
 		String home = System.getProperty("user.home");
+		Locale originalLocale = Locale.getDefault();
+		AppLocal.setLocale(Locale.ENGLISH);
 		Path temporary = Files.createTempDirectory("release-notes-terminal-");
 		System.setProperty("user.home", temporary.toString());
 		try {
@@ -375,6 +385,7 @@ class ReleaseNotesUiTest {
 			}
 		} finally {
 			System.setProperty("user.home", home);
+			AppLocal.setLocale(originalLocale);
 		}
 	}
 

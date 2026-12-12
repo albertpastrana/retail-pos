@@ -115,6 +115,14 @@ Decisions:
 
 ## Verification
 
+PR #202 review follow-up: resource-backed tests derive the expected language from bundled
+translation availability. Fixed English-content assertions run only for English
+notes or explicitly English login scenarios; injected multilingual fixtures keep
+the per-version fallback checks independent of future content additions.
+The ten release-note tests also passed with a temporary bundled Catalan 3.1.0
+fixture; the fixture was removed before committing and the clean English-only
+bundle was rechecked.
+
 Verified on 2026-12-12:
 
 - `./gradlew spotlessApply` and `./gradlew check fastTest` passed.
