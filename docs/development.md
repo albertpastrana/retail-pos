@@ -33,6 +33,23 @@ RETAIL_POS_CONFIG="$PWD/dev.properties" ./start.sh
 
 Keep machine-specific paths and credentials out of version control. The [configuration reference](operations/installation-and-maintenance.md#configuration) explains database setup, terminal settings and first-launch migrations.
 
+### Bundled release notes
+
+Add `docs/release-notes-<version>-en.md` before building a new application version.
+`processResources` bundles all `release-notes-<version>-<language>.md` files and
+generates the offline history index; it fails if the running version or any
+bundled version lacks English notes. Optional `ca` and `es` files are selected by
+the application locale, falling back to English separately for each version.
+
+The in-app renderer supports headings, paragraphs, emphasis, lists, tables and
+link labels. Raw HTML is escaped and links are displayed as text, so reading
+notes never requires a network connection. Keep the lead paragraph short and
+put the most useful sentence first under each second-level heading: these form
+the post-login summary.
+
+The local bootstrap property `whatsnew.lastSeenVersion` records the last version
+shown on that terminal. It is independent of database settings and update checks.
+
 ## Checks and test lanes
 
 | Task | Purpose |

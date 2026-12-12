@@ -183,6 +183,9 @@ public class AppUser {
 	}
 
 	public boolean hasPermission(String classname) {
+		if (JPanelReleaseNotes.class.getName().equals(classname)) {
+			return true;
+		}
 		if (com.openbravo.pos.inventory.BrandService.PERMISSION.equals(classname)
 				&& !com.openbravo.pos.inventory.BrandService.isManager(this)) {
 			return false;

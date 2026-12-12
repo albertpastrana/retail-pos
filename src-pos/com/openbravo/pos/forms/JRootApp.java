@@ -840,6 +840,7 @@ public class JRootApp extends JPanel implements AppView {
 
 			updateHeaderStatus();
 
+			ReleaseNotesDialog.showAfterLogin(this, (AppConfig) getProperties());
 			m_principalapp.activate();
 			LOGGER.info("event=mode_open mode=" + (administrationMode ? "administration" : "sales") + " userId="
 					+ user.getId() + " role=" + user.getRole());
