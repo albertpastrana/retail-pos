@@ -19,3 +19,9 @@
 5. Prem **D'acord** per confirmar el pagament mixt complet.
 
 El tiquet s'imprimeix després de confirmar tot el pagament. El mateix circuit serveix quan un val regal només cobreix una part del tiquet: afegeix primer el val i paga la resta amb un altre mètode.
+
+## Pagar només una part d'un deute existent
+
+Deixar part d'un deute pendent és diferent de combinar mètodes en un sol cobrament.
+Des de la fitxa de la clienta, **Paga el deute** permet cobrar 20 € dels 50 € pendents
+i deixar-ne 30 €: escriu 20 € i confirma directament. Consulta [els cobraments parcials del compte](compte-client.md#cobrar-només-una-part-del-deute).

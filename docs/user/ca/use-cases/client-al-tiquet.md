@@ -22,3 +22,6 @@ Els telèfons es cerquen després d'eliminar-ne els espais. Un telèfon no és n
 - Obre la fitxa de la clienta des del xip per veure el deute i l'acció disponible per pagar-lo.
 
 El deute de la clienta és independent del saldo de fidelització en paper.
+
+Per a vendes a compte, devolucions que redueixen el deute i cobraments totals o
+parcials, segueix [la guia del compte de la clienta](compte-client.md).

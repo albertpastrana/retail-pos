@@ -19,3 +19,9 @@
 5. Press **OK** to confirm the complete mixed payment.
 
 The receipt prints after the complete payment is confirmed. The same flow applies when a gift voucher covers only part of the receipt: add the voucher first, then pay the remainder with another method.
+
+## Paying only part of an existing debt
+
+Leaving some debt outstanding is different from splitting the methods used for a
+single payment. From the customer sheet, **Pay debt** can collect €20 of €50 and
+leave €30 owed: enter €20 and confirm directly. See [partial account collections](customer-account.md#collect-only-part-of-the-debt).

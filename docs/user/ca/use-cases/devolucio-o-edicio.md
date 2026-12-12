@@ -17,8 +17,16 @@ Per editar cal autorització d'una supervisora. Si l'acció no està disponible,
 
 1. A **Edició de vendes**, selecciona el tiquet original.
 2. Prem **Retorna**.
-3. A la pantalla de devolució, selecciona una línia i prem **Una unitat**, **Línia** o **Tot** segons el que es retorni. Comprova les quantitats.
-4. Prem **Igual** i revisa l'import. La finestra de pagament selecciona el val com a mètode de devolució per defecte.
-5. Si cal, canvia a efectiu o targeta, confirma el mètode i prem **D'acord** per desar la devolució.
+3. A la pantalla de devolució, selecciona una línia i prem **Retorna'n un**, **Retorna la línia** o **Retorna-ho tot** segons el que es retorni. Comprova les quantitats.
+4. Prem **Igual** i revisa l'import. En una devolució ordinària, el val és el mètode per defecte. A la versió de devolució al compte en preparació, queda preseleccionat **Reduir deute** si la venda original era a compte i la clienta encara té deute.
+5. Revisa el mètode seleccionat i prem **Confirma pagament** per desar la devolució. L'efectiu i la targeta continuen disponibles com a mètodes habituals acordats amb la clienta.
 
-Per fer una devolució cal autorització d'una supervisora. La devolució utilitza el tiquet original com a referència en lloc de crear una venda nova sense relació.
+Per fer una devolució cal autorització d'una supervisora. Parteix del tiquet original per seleccionar els articles que es retornen.
+
+## Retornar articles comprats a compte
+
+A la versió de devolució al compte en preparació, utilitza **Reduir deute** per restar el valor retornat del deute de la clienta
+sense treure efectiu de la caixa. Retornar 150 € d'un deute de 200 € deixa 50 €
+pendents. Si el valor retornat supera el deute, aplica primer la reducció i retorna
+l'excés amb val (per defecte), efectiu o targeta. El rebut de devolució imprimeix
+el nou saldo del compte. Segueix [els passos i exemples del compte de la clienta](compte-client.md).

@@ -11,7 +11,7 @@ const pages = ['index.html', 'releases/3.0.0/index.html', 'docs/index.html', ...
 for (const file of pages) {
   const html = await readFile(join(dist, file), 'utf8');
   if (file.startsWith('docs/')) assert.match(html, /Print this page|Imprimeix aquesta pàgina/);
-  for (const [, href] of html.matchAll(/\bhref="([^"]+)"/g)) {
+  for (const [, href] of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
     if (href.startsWith('#') || /^(?:https?:|mailto:|data:)/.test(href)) continue;
     const path = new URL(href, `https://example.org${base}/${file.replace(/index\.html$/, '')}`).pathname;
     assert.ok(path.startsWith(base + '/'), `Link outside base: ${file}: ${href}`);

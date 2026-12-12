@@ -137,6 +137,14 @@ Core application flows use typed component lookup and code-owned navigation and 
 
 The production site is [retail-pos-docs.netlify.app](https://retail-pos-docs.netlify.app/), the hostname opened by the application's Help action. It uses Astro and Starlight. Its guides come from [English](user/en/index.md) and [Catalan](user/ca/index.md) Markdown sources. Navigation is generated from their index files; there is no separate website copy of the guides to edit.
 
+Guide screenshots live in `docs/user/assets/`. Link them relatively from the
+source Markdown so GitHub can display them. The preparation script copies them
+to the site's `docs-assets/` directory and applies the configured site base;
+the PDF builder embeds the same PNGs so downloaded guides do not depend on image
+URLs or a running website. The credit-account screenshots were captured from the
+verified development application using fictitious data; their guide explicitly
+identifies features that are not yet in the published 3.2.0 application.
+
 Run the following from `website/`, with Node.js 22 or later:
 
 ```sh
@@ -152,6 +160,14 @@ npm run build
 ```
 
 On Linux, use `npx playwright install --with-deps chromium` instead. The build produces the site, Pagefind search index and English/Catalan complete-guide PDFs, then checks links, search and representative browser flows. Output is in `website/dist/`, with PDFs at `downloads/documentation-en.pdf` and `downloads/documentation-ca.pdf`. `npm run build:pdf` regenerates the PDFs after a site build. Each guide page also supports browser printing.
+
+After deploying a draft, the same browser checks can verify its actual public
+pages, screenshot loading, search and download links. For a root-based Netlify
+preview, run from `website/`:
+
+```sh
+SITE_BASE=/ CHECK_ORIGIN=https://DEPLOY-ID--retail-pos-docs.netlify.app npm run check:browser
+```
 
 ### Publish the production site
 
