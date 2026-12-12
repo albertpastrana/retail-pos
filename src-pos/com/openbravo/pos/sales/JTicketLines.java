@@ -74,9 +74,38 @@ public class JTicketLines extends javax.swing.JPanel {
 		m_jTicketTable.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
 		m_jTicketTable.setRowHeight(35);
 		m_jTicketTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		m_jTableModel.addTableModelListener(event -> fitNumericColumns());
+		m_jTicketTable.addPropertyChangeListener("font", event -> fitNumericColumns());
+		fitNumericColumns();
 
 		// reseteo la tabla...
 		m_jTableModel.clear();
+	}
+
+	/** Keep complete monetary values; the article uses the remaining viewport. */
+	private void fitNumericColumns() {
+		TableColumnModel columns = m_jTicketTable.getColumnModel();
+		for (int column = 0; column < columns.getColumnCount(); column++) {
+			javax.swing.table.TableColumn cell = columns.getColumn(column);
+			Component header = cell.getHeaderRenderer().getTableCellRendererComponent(m_jTicketTable,
+					cell.getHeaderValue(), false, false, -1, column);
+			int width = header.getPreferredSize().width + 8;
+			if (column == 0) {
+				cell.setMinWidth(Math.max(width,
+						m_jTicketTable.getFontMetrics(m_jTicketTable.getFont()).stringWidth("MMMMMMMM")));
+				continue;
+			}
+			for (int row = 0; row < m_jTableModel.getRowCount(); row++) {
+				Component renderer = m_jTicketTable.prepareRenderer(m_jTicketTable.getCellRenderer(row, column), row,
+						column);
+				width = Math.max(width, renderer.getPreferredSize().width + 8);
+			}
+			cell.setMaxWidth(Integer.MAX_VALUE);
+			cell.setMinWidth(width);
+			cell.setPreferredWidth(width);
+			cell.setMaxWidth(width);
+		}
+		m_jTicketTable.revalidate();
 	}
 
 	public void addListSelectionListener(ListSelectionListener l) {
@@ -352,11 +381,17 @@ public class JTicketLines extends javax.swing.JPanel {
 	// ">//GEN-BEGIN:initComponents
 	private void initComponents() {
 		m_jScrollTableTicket = new javax.swing.JScrollPane();
-		m_jTicketTable = new javax.swing.JTable();
+		m_jTicketTable = new javax.swing.JTable() {
+			@Override
+			public boolean getScrollableTracksViewportWidth() {
+				return getParent() != null && getParent().getWidth() >= getMinimumSize().width;
+			}
+		};
 
 		setLayout(new java.awt.BorderLayout());
 
-		m_jScrollTableTicket.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+		m_jScrollTableTicket
+				.setHorizontalScrollBarPolicy(javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 		m_jScrollTableTicket.setVerticalScrollBarPolicy(javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
 		m_jTicketTable.setFocusable(false);
 		m_jTicketTable.setIntercellSpacing(new java.awt.Dimension(0, 1));

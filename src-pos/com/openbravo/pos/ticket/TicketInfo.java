@@ -29,6 +29,7 @@ import com.openbravo.format.Formats;
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.loader.LocalRes;
 import com.openbravo.pos.customers.CustomerInfoExt;
+import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.payment.PaymentInfoMagcard;
 import com.openbravo.pos.util.RoundUtils;
 import com.openbravo.pos.util.StringUtils;
@@ -62,6 +63,18 @@ public class TicketInfo implements SerializableRead, Externalizable {
 	private List<PaymentInfo> payments;
 	private List<TicketTaxInfo> taxes;
 	private String m_sResponse;
+
+	public boolean hasAccountReturnBalance() {
+		return tickettype == RECEIPT_REFUND && attributes.getProperty("account.return.balance") != null;
+	}
+
+	public String printAccountReturnBalance() {
+		return Formats.CURRENCY.formatValue(Double.valueOf(attributes.getProperty("account.return.balance")));
+	}
+
+	public String printAccountBalanceLabel() {
+		return AppLocal.getIntString("label.accountbalance");
+	}
 
 	/** Creates new TicketModel */
 	public TicketInfo() {

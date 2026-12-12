@@ -2,7 +2,7 @@
 
 Captured: 2026-12-11
 
-Related: `tickets/todo/credit-return-to-account.md`, `tickets/todo/customer-account-settle-visit.md`
+Related: `tickets/done/credit-return-to-account.md`, `tickets/todo/customer-account-settle-visit.md`
 
 ## Goal
 
@@ -10,7 +10,7 @@ From the customer sheet, staff can see what the customer owes, every movement th
 
 ## Context
 
-Same account model as `tickets/todo/credit-return-to-account.md`; do that ticket first. Design: screen "3 · Pantalla: Compte del client" on https://claude.ai/artifact/NT6ehiMSY5tfurrCjCtuVp
+Same account model as `tickets/done/credit-return-to-account.md`; builds on that implementation. Design: screen "3 · Pantalla: Compte del client" on https://claude.ai/artifact/NT6ehiMSY5tfurrCjCtuVp
 
 - Today the debt is a single number (`CUSTOMERS.CURDEBT`) with no history on screen.
 - Movements are read from existing data: `PAYMENTS` rows named `debt` and `debtpaid` for the customer's receipts, joined with `RECEIPTS` for the date and `TICKETS` for type and number. No schema change.

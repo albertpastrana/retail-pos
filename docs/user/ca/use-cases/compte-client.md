@@ -1,6 +1,6 @@
 # Vendre a compte, acceptar devolucions i cobrar el saldo
 
-> **Estat de la versió:** Aquesta guia descriu el flux de devolució al compte que s'està preparant per a la pròxima versió. La versió publicada 3.2.0 encara no inclou **Reduir deute**. Les captures i els exemples següents provenen de la versió de desenvolupament verificada.
+> **Estat de la versió:** Aquest flux està disponible a les compilacions de desenvolupament de `main` i està previst per a la pròxima versió distribuïda. La versió publicada 3.2.0 encara no inclou **Reduir deute**. Les captures i els exemples següents provenen de la versió de desenvolupament verificada.
 
 **Situació:** Una clienta s'endú articles a compte, en retorna alguns o paga tot o part del que deu.
 

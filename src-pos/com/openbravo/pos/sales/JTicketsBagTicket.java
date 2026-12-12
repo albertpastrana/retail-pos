@@ -867,6 +867,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 		TicketInfo refundticket = new TicketInfo();
 		refundticket.setTicketType(TicketInfo.RECEIPT_REFUND);
 		refundticket.setCustomer(m_ticket.getCustomer());
+		refundticket.setProperty("refund.originalAccount", Boolean
+				.toString(m_ticket.getPayments().stream().anyMatch(payment -> "debt".equals(payment.getName()))));
 		refundticket.setPayments(m_ticket.getPayments());
 		m_panelticketedit.setActiveTicket(refundticket, null);
 
