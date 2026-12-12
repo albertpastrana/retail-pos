@@ -148,7 +148,8 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 			m_jCloseCash.setEnabled(true);
 
 			m_jCount.setText(m_PaymentsToClose.printPayments());
-			m_jCash.setText(m_PaymentsToClose.printPaymentsTotal());
+			m_jCash.setText(Formats.CURRENCY.formatValue(m_App.getBean(com.openbravo.pos.forms.DataLogicSales.class)
+					.getCashTotal(m_App.getActiveCashIndex())));
 
 			m_jSales.setText(m_PaymentsToClose.printSales());
 			m_jSalesSubtotal.setText(m_PaymentsToClose.printSalesBase());

@@ -1262,6 +1262,19 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 				if (!noPayment) {
 					paymentdialog.setPrintSelected(printSelected);
 					paymentdialog.setTransactionID(ticket.getTransactionID());
+					if (refund) {
+						if (ticket.getCustomer() != null) {
+							try {
+								ticket.setCustomer(dlSales.loadCustomerExt(ticket.getCustomerId()));
+							} catch (BasicException exception) {
+								new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"),
+										exception).show(this);
+								return false;
+							}
+						}
+						((JPaymentSelectRefund) paymentdialog)
+								.setPreferAccount("true".equals(ticket.getProperty("refund.originalAccount")));
+					}
 					paymentAccepted = paymentdialog.showDialog(ticket.getTotal(), ticket.getCustomer());
 					printSelected = paymentdialog.isPrintSelected();
 				}

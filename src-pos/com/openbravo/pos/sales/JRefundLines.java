@@ -122,7 +122,7 @@ public class JRefundLines extends javax.swing.JPanel {
 
 		jPanel3.add(jPanel1, java.awt.BorderLayout.EAST);
 
-		add(jPanel3, java.awt.BorderLayout.WEST);
+		add(jPanel3, java.awt.BorderLayout.CENTER);
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void m_jbtnAddAllActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jbtnAddAllActionPerformed

@@ -4,7 +4,7 @@ Captured: 2026-12-12
 
 Status: published to the principal website and verified.
 
-Related: `tickets/todo/credit-return-to-account.md`
+Related: `tickets/done/credit-return-to-account.md`
 
 ## Goal
 

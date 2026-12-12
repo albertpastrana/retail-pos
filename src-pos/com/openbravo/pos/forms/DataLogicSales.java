@@ -1040,6 +1040,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
+				boolean accountReturn = reduceAccountForReturn(ticket);
 
 				// Set Receipt Id
 				if (ticket.getTicketId() == 0) {
@@ -1174,7 +1175,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						}
 					});
 
-					if ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) {
+					if (!accountReturn && ("debt".equals(p.getName()) || "debtpaid".equals(p.getName()))) {
 
 						// udate customer fields...
 						ticket.getCustomer().updateCurDebt(p.getTotal(), receiptDate);
@@ -1215,8 +1216,16 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			}
 		};
 		try {
-			return t.execute();
+			CashSession result = t.execute();
+			if (ticket.hasAccountReturnBalance()) {
+				ticket.getCustomer().setCurdebt(Double.valueOf(ticket.getProperty("account.return.balance")));
+				if (ticket.getCustomer().getCurdebt() == 0) {
+					ticket.getCustomer().setCurdate(null);
+				}
+			}
+			return result;
 		} catch (BasicException e) {
+			ticket.getProperties().remove("account.return.balance");
 			LOGGER.log(Level.SEVERE, "event=ticket_save_failed ticket=" + ticket.getId() + " type="
 					+ ticket.getTicketType() + " total=" + ticket.getTotal(), e);
 			for (TicketLineInfo line : ticket.getLines()) {
@@ -1224,6 +1233,43 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			}
 			throw e;
 		}
+	}
+
+	private boolean reduceAccountForReturn(TicketInfo ticket) throws BasicException {
+		// A saved refund can be edited to use a different tender.
+		ticket.getProperties().remove("account.return.balance");
+		if (ticket.getTicketType() != TicketInfo.RECEIPT_REFUND) {
+			return false;
+		}
+		double reduction = 0;
+		for (PaymentInfo payment : ticket.getPayments()) {
+			if ("debt".equals(payment.getName())) {
+				if (!Double.isFinite(payment.getTotal()) || payment.getTotal() >= 0) {
+					throw new BasicException(AppLocal.getIntString("message.reduceaccount.changed"));
+				}
+				reduction -= payment.getTotal();
+			}
+		}
+		if (reduction == 0) {
+			return false;
+		}
+		CustomerInfoExt current = ticket.getCustomer() == null ? null : loadCustomerExt(ticket.getCustomerId());
+		if (current == null || current.getCurdebt() == null || !Double.isFinite(current.getCurdebt())
+				|| RoundUtils.compare(reduction, current.getCurdebt()) > 0) {
+			throw new BasicException(AppLocal.getIntString("message.reduceaccount.changed"));
+		}
+		double balance = Math.max(0.0, RoundUtils.round(current.getCurdebt() - reduction));
+		// Compare-and-set protects the freshly read balance against another till.
+		int updated = new PreparedSentence(s,
+				"UPDATE CUSTOMERS SET CURDEBT = ?, CURDATE = ? WHERE ID = ? AND CURDEBT = ?",
+				new SerializerWriteBasic(new Datas[]{Datas.DOUBLE, Datas.TIMESTAMP, Datas.STRING, Datas.DOUBLE}))
+				.exec(balance, balance == 0 ? null : current.getCurdate(), ticket.getCustomerId(),
+						current.getCurdebt());
+		if (updated != 1) {
+			throw new BasicException(AppLocal.getIntString("message.reduceaccount.changed"));
+		}
+		ticket.setProperty("account.return.balance", Double.toString(balance));
+		return true;
 	}
 
 	private String insertIssuedGiftVoucher(String receiptId, int issuedLine, double value, Date issuedDate)

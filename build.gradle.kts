@@ -299,6 +299,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.reports.ProductSalesTest.reportTableKeepsManualRowsAtEndWithTotalsAndSortIndicators",
 	"com.openbravo.pos.sales.GiftReceiptSelectionTest",
 	"com.openbravo.pos.sales.ScannerSpacePaymentTest",
+	"com.openbravo.pos.sales.RefundTablesLayoutTest",
 	"com.openbravo.pos.ticket.GiftVoucherProductTest",
 	"com.openbravo.pos.ticket.LineDiscountTest",
 	"com.openbravo.pos.ticket.LoyaltyStampsTest",
@@ -343,6 +344,8 @@ val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.AttributeManagementPersistenceTest",
 	"com.openbravo.pos.forms.DataLogicSalesPaymentValidationTest",
 	"com.openbravo.pos.forms.DataLogicSalesPersistenceIT",
+	"com.openbravo.pos.forms.CreditReturnIT",
+	"com.openbravo.pos.forms.CreditReturnUiTest",
 	"com.openbravo.pos.forms.DatabaseBackupTest",
 	"com.openbravo.pos.forms.ExchangePersistenceIT",
 	"com.openbravo.pos.forms.ReplenishmentPanelLayoutTest",
@@ -388,7 +391,8 @@ val externalDatabaseTestPatterns = listOf(
 	"com.openbravo.pos.forms.TerminalConfigurationIT.postgres",
 )
 
-val allTestLanePatterns = fastTestPatterns + derbyTestPatterns + externalDatabaseTestPatterns
+val visualE2eTestPatterns = listOf("com.openbravo.pos.forms.CreditReturnEndToEndTest")
+val allTestLanePatterns = fastTestPatterns + derbyTestPatterns + externalDatabaseTestPatterns + visualE2eTestPatterns
 
 tasks.register("verifyTestLaneCoverage") {
 	group = "verification"
@@ -414,14 +418,17 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 342 || uncovered.isNotEmpty()) {
-			error("Expected 342 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 348 || uncovered.isNotEmpty()) {
+			error("Expected 348 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }
 
 registerTestLane("fastTest", "Run tests that do not require a database service.", fastTestPatterns)
 registerTestLane("derbyTest", "Run tests backed by local, in-memory or temporary Derby.", derbyTestPatterns)
+registerTestLane("visualE2eTest", "Run the real Swing application on a desktop and capture every E2E step.", visualE2eTestPatterns).configure {
+	systemProperty("pos.e2e.exportDocsImages", providers.gradleProperty("exportDocsImages").orElse("false").get())
+}
 registerTestLane(
 	"externalDatabaseTest",
 	"Run MySQL and PostgreSQL integration tests. Start Compose first: docker compose up -d --wait",

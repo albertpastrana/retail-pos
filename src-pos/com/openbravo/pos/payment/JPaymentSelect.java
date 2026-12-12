@@ -80,13 +80,37 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 	}
 
 	private void alignTabsLeading() {
+		m_jTabPayment.setTabLayoutPolicy(javax.swing.JTabbedPane.SCROLL_TAB_LAYOUT);
 		m_jTabPayment.putClientProperty("JTabbedPane.tabAlignment", SwingConstants.LEADING);
 		m_jTabPayment.putClientProperty("JTabbedPane.tabIconPlacement", SwingConstants.LEADING);
 	}
 
 	private void highlightSelectedTab() {
 		m_jTabPayment.putClientProperty("JTabbedPane.tabType", "card");
-		m_jTabPayment.putClientProperty("FlatLaf.style", "tabHeight: 44");
+		m_jTabPayment.putClientProperty("FlatLaf.style", "tabHeight: 48; tabInsets: 8,12,8,12");
+	}
+
+	/**
+	 * One touch-sized method column, even when the selected refund panel is short.
+	 */
+	private static final class PaymentTabs extends javax.swing.JTabbedPane {
+		@Override
+		public java.awt.Dimension getPreferredSize() {
+			java.awt.Dimension preferred = super.getPreferredSize();
+			if (getTabCount() > 0) {
+				int contentHeight = getFontMetrics(getFont()).getHeight();
+				for (int tab = 0; tab < getTabCount(); tab++) {
+					if (getIconAt(tab) != null)
+						contentHeight = Math.max(contentHeight, getIconAt(tab).getIconHeight());
+				}
+				int rowHeight = Math.max(com.formdev.flatlaf.util.UIScale.scale(48),
+						contentHeight + com.formdev.flatlaf.util.UIScale.scale(16));
+				java.awt.Insets insets = getInsets();
+				preferred.height = Math.max(preferred.height, getTabCount() * rowHeight + insets.top + insets.bottom
+						+ com.formdev.flatlaf.util.UIScale.scale(8));
+			}
+			return preferred;
+		}
 	}
 
 	private void configureSplitPaymentHeader() {
@@ -94,7 +118,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		m_jButtonRemove.setIcon(null);
 		m_jButtonRemove.setText(AppLocal.getIntString("button.undopayment"));
 		m_jButtonRemove.setMargin(new java.awt.Insets(8, 12, 8, 12));
-		m_jButtonRemove.setVisible(false);
+		m_jButtonRemove.setEnabled(false);
 	}
 
 	public void init(AppView app) {
@@ -147,6 +171,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		} else {
 			getRootPane().setDefaultButton(m_jButtonOK);
 			printState();
+			selectInitialPayment();
 			setVisible(true);
 		}
 
@@ -161,6 +186,22 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 
 	protected abstract void addTabs();
 
+	protected void selectInitialPayment() {
+	}
+
+	protected void selectPayment(Component component) {
+		m_jTabPayment.setSelectedComponent(component);
+	}
+
+	protected void enablePaymentTabKeyboardNavigation() {
+		m_jTabPayment.setFocusable(true);
+		m_jTabPayment.setRequestFocusEnabled(true);
+	}
+
+	protected CustomerInfoExt getCustomer() {
+		return customerext;
+	}
+
 	protected abstract void setStatusPanel(boolean isPositive, boolean isComplete);
 
 	protected abstract PaymentInfo getDefaultPayment(double total);
@@ -173,7 +214,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		m_jButtonAdd.setEnabled(value);
 	}
 
-	protected void addTabPayment(JPaymentCreator jpay) {
+	protected JPaymentInterface addTabPayment(JPaymentCreator jpay) {
 		if (app.getAppUserView().getUser().hasPermission(jpay.getKey())) {
 
 			JPaymentInterface jpayinterface = payments.get(jpay.getKey());
@@ -192,7 +233,9 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 				m_jTabPayment.setTitleAt(m_jTabPayment.getTabCount() - 1,
 						ExternalVoucher.name(dlSystem.getExternalVoucherName()));
 			}
+			return jpayinterface;
 		}
+		return null;
 	}
 
 	public interface JPaymentCreator {
@@ -356,7 +399,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 	private void printState() {
 
 		m_jRemaininglEuros.setText(Formats.CURRENCY.formatValue(new Double(m_dTotal - m_aPaymentInfo.getTotal())));
-		m_jButtonRemove.setVisible(!m_aPaymentInfo.isEmpty());
+		m_jButtonRemove.setEnabled(!m_aPaymentInfo.isEmpty());
 		m_jTabPayment.setSelectedIndex(0); // selecciono el primero
 		((JPaymentInterface) m_jTabPayment.getSelectedComponent()).activate(customerext,
 				m_dTotal - m_aPaymentInfo.getTotal(), m_sTransactionID);
@@ -399,7 +442,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		m_jButtonAdd = new javax.swing.JButton();
 		m_jButtonRemove = new javax.swing.JButton();
 		jPanel3 = new javax.swing.JPanel();
-		m_jTabPayment = new javax.swing.JTabbedPane();
+		m_jTabPayment = new PaymentTabs();
 		jPanel5 = new javax.swing.JPanel();
 		jPanel2 = new javax.swing.JPanel();
 		m_jButtonPrint = new javax.swing.JToggleButton();

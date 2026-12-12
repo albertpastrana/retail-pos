@@ -276,7 +276,20 @@ public class DataLogicSystem extends BeanFactoryDataSingle {
 	}
 
 	public final String getResourceAsXML(String sName) {
-		return Formats.BYTEA.formatValue(getResource(sName));
+		String xml = Formats.BYTEA.formatValue(getResource(sName));
+		// Also decorate database-customized receipts, without changing stored
+		// resources.
+		if (xml != null && ("Printer.Ticket".equals(sName) || "Printer.Ticket2".equals(sName)
+				|| "Printer.TicketPreview".equals(sName))) {
+			xml = xml.replace("</ticket>", """
+					#if ($ticket.hasAccountReturnBalance())
+					<line><text bold="true">${ticket.printAccountBalanceLabel()}</text></line>
+					<line><text align="right" length="42">${ticket.printAccountReturnBalance()}</text></line>
+					#end
+					</ticket>
+					""");
+		}
+		return xml;
 	}
 
 	public final BufferedImage getResourceAsImage(String sName) {

@@ -80,7 +80,6 @@ public class CustomerSheet extends JDialog {
 		});
 		close.addActionListener(e -> dispose());
 		pack();
-		setSize(390, 230);
 	}
 
 	public static int showDialog(Component parent, AppView app, CustomerInfoExt customer) {
@@ -110,6 +109,7 @@ public class CustomerSheet extends JDialog {
 		ticket.setTicketType(TicketInfo.RECEIPT_PAYMENT);
 		ticket.setPayments(payments);
 		ticket.setUserIfAbsent(app.getAppUserView().getUser().getTicketUserInfo());
+		ticket.setUserIfAbsent(app.getAppUserView().getUser().getSelectedTicketUser());
 		ticket.setActiveCash(app.getActiveCashIndex());
 		ticket.setDate(new Date());
 		ticket.setCustomer(customer);

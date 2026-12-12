@@ -2,7 +2,7 @@
 
 Captured: 2026-12-11
 
-Related: `tickets/todo/credit-return-to-account.md`, `tickets/todo/customer-account-tab.md`
+Related: `tickets/done/credit-return-to-account.md`, `tickets/todo/customer-account-tab.md`
 
 ## Goal
 

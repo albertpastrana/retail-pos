@@ -1,6 +1,6 @@
 # Sell on account, accept returns and collect the balance
 
-> **Release status:** This guide describes the account-return workflow being prepared for the next release. Published version 3.2.0 does not yet include **Reduce account**. The screenshots and examples below come from the verified development version.
+> **Release status:** This workflow is available in development builds from `main` and is intended for the next packaged release. Published version 3.2.0 does not yet include **Reduce account**. The screenshots and examples below come from the verified development version.
 
 **Situation:** A customer takes goods on account, brings some back, or pays all or part of what she owes.
 

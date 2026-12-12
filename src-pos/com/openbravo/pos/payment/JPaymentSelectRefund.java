@@ -30,6 +30,19 @@ import java.awt.Window;
  * @author adrianromero
  */
 public class JPaymentSelectRefund extends JPaymentSelect {
+	private boolean preferAccount;
+	private JPaymentAccountRefund accountPanel;
+	private double refundTotal;
+
+	@Override
+	public boolean showDialog(double total, com.openbravo.pos.customers.CustomerInfoExt customer) {
+		refundTotal = total;
+		return super.showDialog(total, customer);
+	}
+
+	public void setPreferAccount(boolean value) {
+		preferAccount = value;
+	}
 
 	/** Creates new form JPaymentSelect */
 	protected JPaymentSelectRefund(java.awt.Frame parent, boolean modal, ComponentOrientation o) {
@@ -53,10 +66,38 @@ public class JPaymentSelectRefund extends JPaymentSelect {
 	}
 
 	protected void addTabs() {
+		enablePaymentTabKeyboardNavigation();
 		addTabPayment(new JPaymentSelect.JPaymentPaperRefundCreator());
 		addTabPayment(new JPaymentSelect.JPaymentCashRefundCreator());
 		addTabPayment(new JPaymentSelect.JPaymentMagcardRefundCreator());
-		setHeaderVisible(false);
+		accountPanel = null;
+		if (getCustomer() != null && getCustomer().getCurdebt() != null && getCustomer().getCurdebt() > 0) {
+			accountPanel = (JPaymentAccountRefund) addTabPayment(new JPaymentCreator() {
+				public JPaymentInterface createJPayment() {
+					return new JPaymentAccountRefund(JPaymentSelectRefund.this);
+				}
+				public String getKey() {
+					return "sales.Total";
+				}
+				public String getLabelKey() {
+					return "tab.reduceaccount";
+				}
+				public String getIconKey() {
+					return "/com/openbravo/images/wallet.png";
+				}
+			});
+			if (accountPanel != null) {
+				accountPanel.activate(getCustomer(), refundTotal, null);
+			}
+		}
+		setHeaderVisible(true);
+	}
+
+	@Override
+	protected void selectInitialPayment() {
+		if (preferAccount && accountPanel != null) {
+			selectPayment(accountPanel);
+		}
 	}
 
 	protected void setStatusPanel(boolean isPositive, boolean isComplete) {

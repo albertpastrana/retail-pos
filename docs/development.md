@@ -60,6 +60,7 @@ shown on that terminal. It is independent of database settings and update checks
 | `./gradlew spotlessCheck` | Check Java formatting without changing files. |
 | `./gradlew fastTest` | Run service, model, formatting and layout checks without external database services. |
 | `./gradlew derbyTest` | Run tests backed by local, in-memory or temporary Derby. |
+| `./gradlew visualE2eTest` | Opt-in real Swing credit-return flow with step-by-step screenshots on a desktop. It is not part of `ciCheck`. |
 | `./gradlew externalDatabaseTest` | Run the selected MySQL/PostgreSQL integration checks; start Compose first. |
 | `./gradlew verifyTestLaneCoverage` | Check that every inventoried test method belongs to exactly one lane. This checks test assignment, not code coverage. |
 | `./gradlew ciCheck` | Run normal checks, the lane-assignment guard and all three test lanes. |
@@ -144,6 +145,12 @@ the PDF builder embeds the same PNGs so downloaded guides do not depend on image
 URLs or a running website. The credit-account screenshots were captured from the
 verified development application using fictitious data; their guide explicitly
 identifies features that are not yet in the published 3.2.0 application.
+
+To regenerate these fictitious-data screenshots on a desktop, run
+`./gradlew visualE2eTest -PexportDocsImages=true` from the repository root. Normal
+runs write only the gallery under `build/reports/credit-return-e2e/`; the explicit
+export flag also refreshes `docs/user/assets/credit-account/`. Review exported
+images before including them in a documentation change.
 
 Run the following from `website/`, with Node.js 22 or later:
 

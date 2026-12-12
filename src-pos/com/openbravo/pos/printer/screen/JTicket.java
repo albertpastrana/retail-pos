@@ -85,6 +85,8 @@ class JTicket extends javax.swing.JPanel {
 		setLayout(new java.awt.BorderLayout());
 
 		setBackground(new java.awt.Color(255, 255, 255));
+		// This is physical white receipt paper, independent of the application's theme.
+		setForeground(java.awt.Color.BLACK);
 		setBorder(new javax.swing.border.LineBorder(new java.awt.Color(0, 0, 0)));
 	}// GEN-END:initComponents
 
