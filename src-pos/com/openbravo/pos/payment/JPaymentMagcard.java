@@ -71,6 +71,11 @@ public class JPaymentMagcard extends javax.swing.JPanel implements JPaymentInter
 		return this;
 	}
 
+	@Override
+	public Double getPaymentAmount() {
+		return m_cardpanel.getPaymentInfoMagcard().getTotal();
+	}
+
 	public void setTransaction(String transid) {
 		transaction = transid;
 	}

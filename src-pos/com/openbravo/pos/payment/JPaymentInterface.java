@@ -31,4 +31,9 @@ public interface JPaymentInterface {
 	public void activate(CustomerInfoExt customerext, double dTotal, String transactionID);
 	public PaymentInfo executePayment();
 	public Component getComponent();
+
+	/** Read-only preview; never executes or authorises a tender. */
+	default Double getPaymentAmount() {
+		return null;
+	}
 }

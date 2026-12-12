@@ -48,8 +48,9 @@ public class CreditReturnIT {
 			assertThat(account.matches()).isTrue();
 			assertThat(account.balance()).isEqualByComparingTo("30");
 			assertThat(account.movements()).hasSize(4);
-			assertThat(account.movements().stream().filter(m -> m.pending() != null).map(m -> m.pending()))
-					.containsExactly(new java.math.BigDecimal("30.00"), new java.math.BigDecimal("0.00"));
+			assertThat(
+					account.movements().stream().filter(m -> m.pending() != null).map(m -> m.pending().doubleValue()))
+					.containsExactly(30.0, 0.0);
 			assertThat(account.movements().get(0).balance()).isEqualByComparingTo("30");
 			TicketInfo stale = ticket(sales, TicketInfo.RECEIPT_PAYMENT, 0);
 			stale.getPayments().add(new PaymentInfoCash(31, 31));
@@ -92,12 +93,34 @@ public class CreditReturnIT {
 			collect(sales, 20);
 			assertThat(sales.loadTicket(TicketInfo.RECEIPT_PAYMENT, loaded.getTicketId()).getAccountBalance())
 					.isEqualTo(30);
+			var staleView = sales.loadCustomerExt("credit");
 			try (Statement sql = session.getConnection().createStatement()) {
 				sql.executeUpdate("UPDATE CUSTOMERS SET CURDEBT = 5 WHERE ID = 'credit'");
 			}
-			assertThat(com.openbravo.pos.customers.CustomerAccount.load(session, sales.loadCustomerExt("credit"))
-					.matches()).isFalse();
+			var mismatched = com.openbravo.pos.customers.CustomerAccount.load(session, staleView);
+			assertThat(mismatched.matches()).isFalse();
+			assertThat(mismatched.storedBalance()).isEqualByComparingTo("5");
 			assertThat(sales.loadCustomerExt("credit").getCurdebt()).isEqualTo(5);
+			try (Statement sql = session.getConnection().createStatement()) {
+				sql.executeUpdate(
+						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, CURDEBT) VALUES ('precision', 'precision', 'Precision', 0)");
+			}
+			for (int i = 0; i < 2; i++) {
+				TicketInfo sale = ticket(sales, TicketInfo.RECEIPT_NORMAL, 1.005);
+				sale.setCustomer(sales.loadCustomerExt("precision"));
+				sale.getPayments().add(new PaymentInfoTicket(1.005, "debt"));
+				sales.saveTicket(sale, "0");
+			}
+			var preciseCustomer = sales.loadCustomerExt("precision");
+			var precise = com.openbravo.pos.customers.CustomerAccount.load(session, preciseCustomer);
+			assertThat(precise.matches()).isTrue();
+			assertThat(precise.balance()).isEqualByComparingTo("2.01");
+			assertThat(precise.movements()).allSatisfy(m -> assertThat(m.pending()).isEqualByComparingTo("1.005"));
+			preciseCustomer.setName("A".repeat(41) + "😀 & <");
+			String unicode = com.openbravo.pos.customers.CustomerAccountPrint.document(preciseCustomer, precise, null);
+			assertThat(unicode).contains("😀", "&amp;", "&lt;");
+			new com.openbravo.pos.printer.TicketParser(new com.openbravo.pos.printer.DeviceTicket(), system)
+					.printTicket(unicode);
 		} finally {
 			session.close();
 		}

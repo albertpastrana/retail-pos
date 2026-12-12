@@ -204,6 +204,13 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 
 	protected abstract void setStatusPanel(boolean isPositive, boolean isComplete);
 
+	protected Double getBalanceAfterCurrentPayment() {
+		if (m_jTabPayment.getSelectedComponent() == null)
+			return null;
+		Double amount = ((JPaymentInterface) m_jTabPayment.getSelectedComponent()).getPaymentAmount();
+		return amount == null ? null : m_dTotal - m_aPaymentInfo.getTotal() - amount;
+	}
+
 	protected abstract PaymentInfo getDefaultPayment(double total);
 
 	protected void setOKEnabled(boolean value) {

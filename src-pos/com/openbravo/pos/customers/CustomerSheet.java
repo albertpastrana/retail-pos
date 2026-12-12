@@ -137,12 +137,12 @@ public class CustomerSheet extends JDialog {
 
 	private boolean refreshAccount() {
 		try {
-			CustomerInfoExt current = dlSales.loadCustomerExt(customer.getId());
-			// The sales screen shares this object: keep its balance fresh after collection.
-			customer.setCurdebt(current.getCurdebt());
-			customer.setCurdate(current.getCurdate());
-			customer.setMaxdebt(current.getMaxdebt());
+			// Debt and movements come from the same statement snapshot.
 			account = CustomerAccount.load(app.getSession(), customer);
+			// The sales screen shares this object: keep its balance fresh after collection.
+			customer.setCurdebt(account.storedBalance().signum() == 0 ? null : account.storedBalance().doubleValue());
+			customer.setCurdate(account.debtDate());
+			customer.setMaxdebt(account.debtLimit());
 			debt.setText(formatDebt(customer));
 			accountBalance.setText(AppLocal.getIntString("customer.debt") + ": " + customer.printCurDebt());
 			debtLimit.setText(AppLocal.getIntString("customer.account.limit") + ": " + customer.printMaxDebt());
@@ -214,11 +214,6 @@ public class CustomerSheet extends JDialog {
 			JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.account.overpayment"));
 			return;
 		}
-		String remaining = CustomerAccountPrint
-				.amount(CustomerAccount.money(customer.getCurdebt()).subtract(CustomerAccount.money(total)));
-		if (JOptionPane.showConfirmDialog(this, AppLocal.getIntString("customer.account.confirm") + " " + remaining,
-				AppLocal.getIntString("customer.paydebt"), JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION)
-			return;
 		payments.add(new PaymentInfoTicket(-total, "debtpaid"));
 		TicketInfo ticket = new TicketInfo();
 		ticket.setTicketType(TicketInfo.RECEIPT_PAYMENT);

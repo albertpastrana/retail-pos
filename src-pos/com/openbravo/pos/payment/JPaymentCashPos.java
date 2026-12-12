@@ -123,6 +123,11 @@ public class JPaymentCashPos extends javax.swing.JPanel implements JPaymentInter
 		return this;
 	}
 
+	@Override
+	public Double getPaymentAmount() {
+		return Math.min(m_dTotal, m_dPaid);
+	}
+
 	private void printState() {
 
 		Double value;

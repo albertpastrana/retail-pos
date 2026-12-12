@@ -339,18 +339,6 @@ public class CreditReturnEndToEndTest {
 		// Real Enter events exercise the default action and the field's focus.
 		press(KeyEvent.VK_ENTER, '\n');
 		await(() -> !payment.isVisible(), "customer collection confirmed with Enter");
-		await(() -> {
-			for (Window window : Window.getWindows()) {
-				if (window instanceof JDialog dialog && dialog.isVisible()) {
-					javax.swing.JOptionPane pane = find(dialog, javax.swing.JOptionPane.class);
-					if (pane != null
-							&& pane.getMessage().toString().contains(AppLocal.getIntString("customer.account.confirm")))
-						return true;
-				}
-			}
-			return false;
-		}, "remaining balance confirmation visible");
-		press(KeyEvent.VK_ENTER, '\n');
 		await(() -> receiptCount(TicketInfo.RECEIPT_PAYMENT) == before + 1, "customer collection persisted");
 		capture("Rebut del cobrament amb el saldo pendent", printer());
 		click(awaitButton(sheet, AppLocal.getIntString("customer.account.statement")));

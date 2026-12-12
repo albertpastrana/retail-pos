@@ -39,7 +39,8 @@ Same account model as `tickets/done/credit-return-to-account.md`; builds on that
 - The account tab reports a discrepancy against `CURDEBT` without repairing it.
   Both the tab and a printed statement show the computed total when it differs.
 - Collection keeps the existing supervisor authorisation and payment selector.
-  A final confirmation shows the remaining balance. Persistence checks the
+  A remaining-balance preview in the selector shows the balance before payment
+  confirmation, including the manual-terminal instructions. Persistence checks the
   freshly read balance, rejects a changed balance or overpayment, and uses the
   existing compare-and-set/transaction pattern used for account returns.
 - A collection balance snapshot is stored in existing receipt attributes so
@@ -88,6 +89,22 @@ The original worktree and its unrelated changes are preserved.
   were not run; there is no migration.
 
 ## Delivery decision — 2026-12-12
+
+CodeRabbit review fixes in PR #208:
+
+- Keep persisted fractional precision throughout the ledger/FIFO calculation;
+  round only for balance comparison and display. Regression: two 1.005 debts
+  total 2.01 without a false discrepancy.
+- Load stored debt, debt limit/date and movements in one SQL statement snapshot;
+  neither the tab nor statement mixes the passed customer object's stale balance
+  with newer ledger rows.
+- Wrap printer text without splitting UTF-16 surrogate pairs; verify XML printing
+  with a supplementary character at the 42-unit boundary.
+- Show a read-only live balance preview for cash, voucher and card tenders in the
+  payment selector, including split payments. No cancel/confirmation step follows
+  acceptance of a tender. The preview does not execute or authorise payments.
+- Capture layout assertions inside the UI test's failure/cleanup scope so a
+  failed assertion cannot leave an application-modal customer sheet open.
 
 The user explicitly requires automated verification as the delivery gate, for
 this ticket and future work. Manual counter-side tests, physical keyboard/touch
