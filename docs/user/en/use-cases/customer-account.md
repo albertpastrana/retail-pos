@@ -42,7 +42,7 @@ The screenshots show the Catalan interface with fictitious test data. The paymen
 1. On the sales screen, select the customer and open her sheet from the customer chip.
 2. Check the **Debt** shown and press **Pay debt**.
 3. Obtain supervisor authorisation when requested.
-4. Select the payment method. For cash, enter the amount received in **Tendered** and check any change.
+4. Select the payment method. For cash, enter the amount received in **Given** and check any change.
 5. Press **Confirm payment**, then check the updated debt on the customer sheet.
 
 **Example:** After the €150 return, collecting the remaining €50 brings the debt to zero.
@@ -55,7 +55,7 @@ The same **Pay debt** action accepts a partial payment; there is no separate par
 
 1. Open the customer sheet and check that the debt is €50.
 2. Press **Pay debt** and complete supervisor authorisation when requested.
-3. Select **Cash** and enter **20** in **Tendered**.
+3. Select **Cash** and enter **20** in **Given**.
 4. Press **Confirm payment** directly, or press Enter from the amount field, to finish this €20 collection.
 5. Check that the customer sheet now shows a debt of €30.
 
