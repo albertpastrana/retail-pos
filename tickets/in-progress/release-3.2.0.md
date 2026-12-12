@@ -27,6 +27,9 @@ the offline release history.
   body in English, with all three languages embedded in every portable package.
 - No schema migration is added since 3.1.0. Recommend a pre-update shop backup;
   restoring it with the previous application is the rollback path when required.
+  Restoration removes transactions recorded since the backup from the restored
+  database. Preserve the current database first and reconcile post-update
+  transactions from it when needed.
 - Follow the PR, green CI, review, rebase merge and annotated-tag release flow.
   Verify all four published archives and checksums, and smoke-test the native
   Apple Silicon package. Record target-platform/manual limitations explicitly.
@@ -64,3 +67,6 @@ the offline release history.
   printer or touchscreen certification is claimed by this release-content change.
 - No production Java, database migration or packaging implementation changed.
   Native published-package checks and remote review/CI are still pending.
+- CodeRabbit follow-up: describe overview totals as recorded payments, including
+  customer account sales, and make the rollback caveat explicit in all three
+  languages. The payment aggregate was checked against SalesSummaryRepository.
