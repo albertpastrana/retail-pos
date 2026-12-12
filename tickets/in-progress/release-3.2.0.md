@@ -28,8 +28,9 @@ the offline release history.
 - No schema migration is added since 3.1.0. Recommend a pre-update shop backup;
   restoring it with the previous application is the rollback path when required.
   Restoration removes transactions recorded since the backup from the restored
-  database. Preserve the current database first and reconcile post-update
-  transactions from it when needed.
+  database. Stop all terminals and other database writers before preserving the
+  current database, and keep them stopped through restoration. Reconcile
+  post-update transactions from that preserved copy when needed.
 - Follow the PR, green CI, review, rebase merge and annotated-tag release flow.
   Verify all four published archives and checksums, and smoke-test the native
   Apple Silicon package. Record target-platform/manual limitations explicitly.
