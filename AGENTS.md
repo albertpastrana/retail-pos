@@ -27,6 +27,11 @@
   unrelated changes in the task branch.
 - Never claim a visual or operational change is complete without the relevant
   manual or automated verification.
+- Automated verification is the delivery gate. Never wait for manual tests,
+  physical keyboard/touch checks, or user screenshot approval before opening or
+  merging an otherwise verified and authorised pull request. Record untested
+  manual scenarios honestly; do not turn them into blockers or keep a completed
+  implementation in `todo/` solely for manual verification.
 
 ## Safety and diagnosis
 
@@ -55,8 +60,10 @@
 
 - After Java changes, run `./gradlew spotlessApply` and then the narrowest
   relevant checks before broader verification.
-- For UI changes, name the concrete screens and flows manually verified,
-  including keyboard, focus, resize, and translated-label checks where relevant.
+- For UI changes, name the concrete screens and flows verified and whether the
+  evidence is automated or manual, including keyboard, focus, resize, and
+  translated-label checks where relevant. Prefer automated UI/E2E checks and
+  rendered screenshots; manual verification is optional and never a delivery gate.
 - For changes involving shared components, inspect and verify all important
   call sites before declaring the change complete.
 

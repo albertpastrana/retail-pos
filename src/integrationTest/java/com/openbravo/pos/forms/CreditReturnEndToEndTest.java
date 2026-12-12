@@ -319,6 +319,17 @@ public class CreditReturnEndToEndTest {
 
 	private void collect(CustomerSheet sheet, int amount, String title) throws Exception {
 		int before = receiptCount(TicketInfo.RECEIPT_PAYMENT);
+		edt(() -> {
+			javax.swing.JTabbedPane tabs = find(sheet, javax.swing.JTabbedPane.class);
+			tabs.getActionMap().get("navigateNext")
+					.actionPerformed(new java.awt.event.ActionEvent(tabs, 0, "navigateNext"));
+			assertThat(tabs.getSelectedIndex()).isEqualTo(1);
+			assertThat(com.openbravo.pos.customers.CustomerAccount
+					.load(app.getSession(), app.getBean(DataLogicSales.class).loadCustomerExt("e2e-customer"))
+					.matches()).isTrue();
+			return null;
+		});
+		capture("Compte del client: moviments i vendes pendents", sheet);
 		click(awaitButton(sheet, AppLocal.getIntString("customer.paydebt")));
 		authorize();
 		JPaymentSelect payment = awaitWindow(JPaymentSelect.class);
@@ -328,7 +339,22 @@ public class CreditReturnEndToEndTest {
 		// Real Enter events exercise the default action and the field's focus.
 		press(KeyEvent.VK_ENTER, '\n');
 		await(() -> !payment.isVisible(), "customer collection confirmed with Enter");
+		await(() -> {
+			for (Window window : Window.getWindows()) {
+				if (window instanceof JDialog dialog && dialog.isVisible()) {
+					javax.swing.JOptionPane pane = find(dialog, javax.swing.JOptionPane.class);
+					if (pane != null
+							&& pane.getMessage().toString().contains(AppLocal.getIntString("customer.account.confirm")))
+						return true;
+				}
+			}
+			return false;
+		}, "remaining balance confirmation visible");
+		press(KeyEvent.VK_ENTER, '\n');
 		await(() -> receiptCount(TicketInfo.RECEIPT_PAYMENT) == before + 1, "customer collection persisted");
+		capture("Rebut del cobrament amb el saldo pendent", printer());
+		click(awaitButton(sheet, AppLocal.getIntString("customer.account.statement")));
+		capture("Extracte del compte després del cobrament", printer());
 	}
 
 	private JPanelTicketEdits openReceipt(TicketInfo ticket) throws Exception {

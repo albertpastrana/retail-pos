@@ -282,9 +282,9 @@ public class DataLogicSystem extends BeanFactoryDataSingle {
 		if (xml != null && ("Printer.Ticket".equals(sName) || "Printer.Ticket2".equals(sName)
 				|| "Printer.TicketPreview".equals(sName))) {
 			xml = xml.replace("</ticket>", """
-					#if ($ticket.hasAccountReturnBalance())
+					#if ($ticket.hasAccountBalance())
 					<line><text bold="true">${ticket.printAccountBalanceLabel()}</text></line>
-					<line><text align="right" length="42">${ticket.printAccountReturnBalance()}</text></line>
+					<line><text align="right" length="42">${ticket.printAccountBalance()}</text></line>
 					#end
 					</ticket>
 					""");

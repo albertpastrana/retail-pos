@@ -68,6 +68,20 @@ public class TicketInfo implements SerializableRead, Externalizable {
 		return tickettype == RECEIPT_REFUND && attributes.getProperty("account.return.balance") != null;
 	}
 
+	public boolean hasAccountBalance() {
+		return hasAccountReturnBalance()
+				|| (tickettype == RECEIPT_PAYMENT && attributes.getProperty("account.payment.balance") != null);
+	}
+
+	public Double getAccountBalance() {
+		return Double.valueOf(attributes
+				.getProperty(tickettype == RECEIPT_PAYMENT ? "account.payment.balance" : "account.return.balance"));
+	}
+
+	public String printAccountBalance() {
+		return Formats.CURRENCY.formatValue(getAccountBalance());
+	}
+
 	public String printAccountReturnBalance() {
 		return Formats.CURRENCY.formatValue(Double.valueOf(attributes.getProperty("account.return.balance")));
 	}

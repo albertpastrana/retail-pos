@@ -20,6 +20,90 @@ import com.openbravo.pos.ticket.UserInfo;
 
 public class CreditReturnIT {
 	@Test
+	void accountLedgerCoversOldestSaleAndRejectsOverpaymentWithoutChangingHistory() throws Exception {
+		String url = "jdbc:derby:memory:accountLedgerIT;create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		try {
+			DataLogicSales sales = new DataLogicSales();
+			sales.init(session);
+			try (Statement sql = session.getConnection().createStatement()) {
+				sql.executeUpdate(
+						"INSERT INTO CLOSEDCASH VALUES ('credit-cash', 'credit-host', 1, CURRENT_TIMESTAMP, NULL)");
+				sql.executeUpdate(
+						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, MAXDEBT, CURDEBT) VALUES ('credit', 'credit', 'Test & account', 1000, 0)");
+			}
+			assertThat(com.openbravo.pos.customers.CustomerAccount.load(session, sales.loadCustomerExt("credit"))
+					.movements()).isEmpty();
+			for (double amount : new double[]{40, 60}) {
+				TicketInfo sale = ticket(sales, TicketInfo.RECEIPT_NORMAL, amount);
+				sale.getPayments().add(new PaymentInfoTicket(amount, "debt"));
+				sales.saveTicket(sale, "0");
+			}
+			TicketInfo refund = ticket(sales, TicketInfo.RECEIPT_REFUND, -50);
+			refund.getPayments().add(new PaymentInfoTicket(-50, "debt"));
+			sales.saveTicket(refund, "0");
+			collect(sales, 20);
+			var account = com.openbravo.pos.customers.CustomerAccount.load(session, sales.loadCustomerExt("credit"));
+			assertThat(account.matches()).isTrue();
+			assertThat(account.balance()).isEqualByComparingTo("30");
+			assertThat(account.movements()).hasSize(4);
+			assertThat(account.movements().stream().filter(m -> m.pending() != null).map(m -> m.pending()))
+					.containsExactly(new java.math.BigDecimal("30.00"), new java.math.BigDecimal("0.00"));
+			assertThat(account.movements().get(0).balance()).isEqualByComparingTo("30");
+			TicketInfo stale = ticket(sales, TicketInfo.RECEIPT_PAYMENT, 0);
+			stale.getPayments().add(new PaymentInfoCash(31, 31));
+			stale.getPayments().add(new PaymentInfoTicket(-31, "debtpaid"));
+			assertThatThrownBy(() -> sales.saveTicket(stale, "0")).isInstanceOf(BasicException.class);
+			assertThat(com.openbravo.pos.customers.CustomerAccount.load(session, sales.loadCustomerExt("credit"))
+					.movements()).hasSize(4);
+			TicketInfo loaded = sales.loadTicket(TicketInfo.RECEIPT_PAYMENT, account.movements().get(0).number());
+			assertThat(loaded.getAccountBalance()).isEqualTo(30);
+			DataLogicSystem system = new DataLogicSystem();
+			system.init(session);
+			Locale before = Locale.getDefault();
+			try {
+				for (Locale locale : new Locale[]{Locale.ENGLISH, new Locale("es"), new Locale("ca")}) {
+					AppLocal.setLocale(locale);
+					String statement = com.openbravo.pos.customers.CustomerAccountPrint
+							.document(sales.loadCustomerExt("credit"), account, null);
+					assertThat(statement).contains("Test &amp; account",
+							AppLocal.getIntString("customer.account.pending"));
+					String receipt = com.openbravo.pos.customers.CustomerAccountPrint
+							.document(sales.loadCustomerExt("credit"), account, loaded);
+					assertThat(receipt).contains(loaded.printAccountBalance());
+					var printer = new com.openbravo.pos.printer.TicketParser(
+							new com.openbravo.pos.printer.DeviceTicket(), system);
+					printer.printTicket(statement);
+					printer.printTicket(receipt);
+					var script = ScriptFactory.getScriptEngine(ScriptFactory.VELOCITY);
+					script.put("ticket", loaded);
+					assertThat(script.eval(system.getResourceAsXML("Printer.Ticket")).toString())
+							.contains(loaded.printAccountBalance()).doesNotContain("${ticket.printAccount");
+				}
+			} finally {
+				AppLocal.setLocale(before);
+			}
+			TicketInfo changed = ticket(sales, TicketInfo.RECEIPT_PAYMENT, 0);
+			changed.getPayments().add(new PaymentInfoCash(5, 5));
+			changed.getPayments().add(new PaymentInfoTicket(-5, "debtpaid"));
+			collect(sales, 10);
+			assertThatThrownBy(() -> sales.saveTicket(changed, "0")).isInstanceOf(BasicException.class);
+			collect(sales, 20);
+			assertThat(sales.loadTicket(TicketInfo.RECEIPT_PAYMENT, loaded.getTicketId()).getAccountBalance())
+					.isEqualTo(30);
+			try (Statement sql = session.getConnection().createStatement()) {
+				sql.executeUpdate("UPDATE CUSTOMERS SET CURDEBT = 5 WHERE ID = 'credit'");
+			}
+			assertThat(com.openbravo.pos.customers.CustomerAccount.load(session, sales.loadCustomerExt("credit"))
+					.matches()).isFalse();
+			assertThat(sales.loadCustomerExt("credit").getCurdebt()).isEqualTo(5);
+		} finally {
+			session.close();
+		}
+	}
+
+	@Test
 	void creditSaleReturnAndPartialCollectionPreserveBalanceStockAndCash() throws Exception {
 		String url = "jdbc:derby:memory:creditReturnIT;create=true";
 		DatabaseMigrator.migrate(url, null, null);
