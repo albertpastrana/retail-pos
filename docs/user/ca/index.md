@@ -22,8 +22,9 @@ Aquesta guia està organitzada per situacions habituals al taulell. Obre el cas 
 16. [Tancar i consultar la caixa](use-cases/tancament-de-caixa.md)
 17. [Informes de gestió](use-cases/informes.md)
 18. [Configurar el contingut del tiquet](use-cases/configuracio-tiquet.md)
+19. [Vendre a compte, acceptar devolucions i cobrar el saldo](use-cases/compte-client.md)
 
-Les pàgines d'operacions descriuen el flux validat de la botiga. Les captures de pantalla s'afegiran durant una propera revisió a peu de caixa.
+Les pàgines d'operacions descriuen els fluxos de la botiga. La guia del compte de la clienta inclou captures de l'aplicació real amb dades fictícies d'una prova end-to-end.
 
 ## Screenshots pendents
 

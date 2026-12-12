@@ -22,3 +22,6 @@ Phone numbers are searched after spaces are removed. A phone number is not guara
 - Open the customer sheet from the chip to see the customer's debt and available debt-payment action.
 
 Customer debt is separate from the paper loyalty balance.
+
+For sales on account, returns that reduce the debt, and full or partial collections,
+follow [the customer-account guide](customer-account.md).

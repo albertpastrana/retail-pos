@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const base = (process.env.SITE_BASE ?? '/retail-pos').replace(/\/$/, '');
 const dist = resolve('dist');
 const types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.wasm': 'application/wasm'};
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.wasm': 'application/wasm'};
 const server = createServer(async (req, res) => {
   const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   if (!pathname.startsWith(base + '/')) {res.writeHead(404).end(); return;}
@@ -20,7 +20,7 @@ const server = createServer(async (req, res) => {
   } catch {res.writeHead(404).end();}
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const origin = `http://127.0.0.1:${server.address().port}${base}`;
+const origin = process.env.CHECK_ORIGIN?.replace(/\/$/, '') ?? `http://127.0.0.1:${server.address().port}${base}`;
 let browser;
 try {
   browser = await chromium.launch({headless: true, ...(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {})});
@@ -76,7 +76,25 @@ try {
   await page.goto(origin + '/docs/ca/use-cases/venda-normal/');
   assert.ok(await page.getByRole('button', {name: 'Imprimeix aquesta pàgina'}).isVisible());
   assert.ok(await page.getByRole('link', {name: 'Descarrega la guia en PDF'}).isVisible());
-  console.log('Browser checked product landing and release notes, desktop/mobile light/dark layouts, keyboard skip link, EN/CA guides, print view, search, and PDF links.');
+  for (const [language, slug] of [['en', 'customer-account'], ['ca', 'compte-client']]) {
+    await page.goto(`${origin}/docs/${language}/use-cases/${slug}/`);
+    assert.ok(await page.getByRole('heading', {level: 1}).first().isVisible());
+    const partialId = language === 'ca' ? 'cobrar-només-una-part-del-deute' : 'collect-only-part-of-the-debt';
+    assert.equal(await page.locator(`h2[id="${partialId}"]`).count(), 1, 'Partial-collection cross-link anchor is missing');
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({width, height: 844});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Account guide overflows the viewport');
+      const images = page.locator('main img[src*="/docs-assets/"]');
+      assert.ok(await images.count() >= 5, 'Missing account-flow screenshots');
+      await images.evaluateAll((elements) => Promise.all(elements.map((image) => {
+        image.loading = 'eager';
+        return image.decode();
+      })));
+      assert.ok(await images.evaluateAll((elements) => elements.every((image) => image.naturalWidth > 0)), 'Broken account-flow screenshot');
+      await page.screenshot({path: join(screenshots, `account-${language}-${width}.png`), fullPage: true});
+    }
+  }
+  console.log('Browser checked landing/release notes, desktop/mobile light/dark layouts, keyboard navigation, EN/CA account guides and screenshots, partial-payment anchors, print view, search, and PDF links.');
 } finally {
   await browser?.close();
   server.close();

@@ -1,10 +1,14 @@
-import {readFile, copyFile, mkdir, rm, writeFile} from 'node:fs/promises';
+import {readFile, copyFile, cp, mkdir, rm, writeFile} from 'node:fs/promises';
 import {join, dirname, resolve} from 'node:path';
 
 const source = resolve('..', 'docs/user');
 const destination = resolve('src/content/docs');
 const languages = ['en', 'ca'];
 const navigation = [];
+const base = (process.env.SITE_BASE ?? '/retail-pos').replace(/\/$/, '');
+
+await rm(resolve('public/docs-assets'), {recursive: true, force: true});
+await cp(join(source, 'assets'), resolve('public/docs-assets'), {recursive: true});
 
 await rm(destination, {recursive: true, force: true});
 await mkdir(destination, {recursive: true});
@@ -26,7 +30,9 @@ for (const language of languages) {
     if (!title) throw new Error(`Missing title in ${input}`);
     // Keep links relative so the same guide works in both the repository and the site.
     const content = text.replace(/^# .+\r?\n/, '').replace(/\]\(([^)#]+)\.md(#[^)]+)?\)/g,
-      (_, target, anchor = '') => `](${file === 'index.md' ? '' : '../'}${target}/${anchor})`);
+      (_, target, anchor = '') => `](${file === 'index.md' ? '' : '../'}${target}/${anchor})`)
+      .replace(/!\[([^\]]*)\]\(\.\.\/\.\.\/assets\/([^)]+)\)/g,
+        (_, alt, asset) => `![${alt}](${base}/docs-assets/${asset})`);
     const output = join(destination, 'docs', language, file);
     await mkdir(dirname(output), {recursive: true});
     await writeFile(output, `---\ntitle: ${JSON.stringify(title)}\n---\n\n${content}`);

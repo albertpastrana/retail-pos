@@ -3,10 +3,12 @@ build/
 /website/node_modules/
 /website/dist/
 /website/.astro/
+/website/.netlify/
 /website/src/content/docs/
 /website/src/generated-navigation.json
 /website/src/assets/logo.svg
 /website/public/favicon.svg
+/website/public/docs-assets/
 /archive/openbravo-legacy/
 .gradle/
 .env.local

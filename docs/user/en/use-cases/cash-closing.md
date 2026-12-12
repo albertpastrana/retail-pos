@@ -12,6 +12,15 @@
 
 Loyalty redemption is a discount, not a separate payment method. Refunds and mixed payments must be included in their corresponding summary.
 
+## Account movements and actual cash
+
+In the upcoming account-return version, the **Cash** field shows actual drawer cash, not customer debt. A €200 sale on
+account followed by a €150 account return leaves €50 owed and €0 cash. Collecting
+that €50 in cash then brings debt to zero and cash to €50. A voucher issued for
+the part of a return that exceeds the debt is not a cash payout. The payment
+breakdown still shows the account and voucher movements separately. See [the
+customer-account flow](customer-account.md).
+
 ## Backup during closing
 
 A backup can run automatically during cash closing when configured. It can also be created from **Maintenance** on the Linux till. Confirm that the file reaches the backup location and copy it according to the shop procedure.

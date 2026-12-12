@@ -22,8 +22,9 @@ This guide is organised by everyday situations at the counter. Open the use case
 16. [Close and review cash](use-cases/cash-closing.md)
 17. [Management reports](use-cases/reports.md)
 18. [Configure receipt content](use-cases/receipt-templates.md)
+19. [Sell on account, accept returns and collect the balance](use-cases/customer-account.md)
 
-The operations pages describe the shop's validated flow. Screenshots will be added during a later shop-floor review.
+The operations pages describe the shop's flows. The customer-account guide includes screenshots from the actual application using fictitious end-to-end test data.
 
 ## Screenshots still needed
 
