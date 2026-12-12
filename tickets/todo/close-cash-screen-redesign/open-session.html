@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<title>Tanca la caixa</title>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f5f1ea}
+a{color:#b8481f}a:hover{color:#8f3216}
+.num{font-family:"IBM Plex Mono","SF Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+button:focus-visible,input:focus-visible{outline:3px solid #6b5f47;outline-offset:2px}
+</style>
+<div style="min-height: 900px; background: #f5f1ea; color: #241c14; font-family: Manrope, 'Segoe UI', system-ui, sans-serif; box-sizing: border-box; padding: 32px 40px 48px">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 700">Tanca la caixa</h1>
+<span style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: #e3efe9; color: #1f6b5c; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1f6b5c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Oberta</span>
+</div>
+<p style="margin: 0; font-size: 15px; line-height: 22px; color: #6b6154">Seqüència <span class="num" style="color: #241c14">#482</span> · oberta dt. 8 des. 2026, <span class="num">09:02</span> · fa 9 h 41 min</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" style="min-height: 48px; padding: 12px 20px; border-radius: 10px; border: 1px solid #96896f; background: #fffdf9; color: #241c14; font: 600 17px/24px Manrope, sans-serif; display: inline-flex; align-items: center; gap: 8px; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Imprimeix informe</button>
+<button type="button" style="min-height: 48px; padding: 12px 24px; border-radius: 10px; border: 0; background: #b8481f; color: #ffffff; font: 700 17px/24px Manrope, sans-serif; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; box-shadow: 0 1px 2px rgba(36,28,20,0.08)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Tanca la caixa</button>
+</div>
+</header>
+
+
+<section aria-label="Resum" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<div style="background: #fffdf9; border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #6b6154">Total vendes</span>
+<span class="num" style="font-size: 32px; line-height: 36px; font-weight: 600">1.284,60 €</span>
+<span style="font-size: 13px; line-height: 18px; color: #6b6154">IVA inclòs</span>
+</div>
+<div style="background: #fffdf9; border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #6b6154">Tiquets</span>
+<span class="num" style="font-size: 32px; line-height: 36px; font-weight: 600">37</span>
+<span style="font-size: 13px; line-height: 18px; color: #6b6154">Tiquet mitjà <span class="num">34,72 €</span></span>
+</div>
+<div style="background: #fffdf9; border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #6b6154">Efectiu</span>
+<span class="num" style="font-size: 32px; line-height: 36px; font-weight: 600">412,30 €</span>
+<span style="font-size: 13px; line-height: 18px; color: #6b6154">16 moviments</span>
+</div>
+<div style="background: #fffdf9; border-radius: 16px; padding: 20px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #6b6154">Targeta</span>
+<span class="num" style="font-size: 32px; line-height: 36px; font-weight: 600">872,30 €</span>
+<span style="font-size: 13px; line-height: 18px; color: #6b6154">21 moviments</span>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: #fffdf9; border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">Pagaments</h2>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 17px; line-height: 24px">
+<thead><tr style="color: #6b6154; font-size: 13px; line-height: 18px; text-align: left">
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f">Mitjà de pagament</th>
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f; text-align: right">Moviments</th>
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f; text-align: right">Import</th>
+</tr></thead>
+<tbody>
+<tr>
+<td style="padding: 12px 0; font-weight: 500; border-bottom: 1px solid #ece5d6"><span style="display: inline-flex; align-items: center; gap: 10px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>Efectiu</span></td>
+<td class="num" style="padding: 12px 0; text-align: right; border-bottom: 1px solid #ece5d6">15</td>
+<td class="num" style="padding: 12px 0; text-align: right; font-weight: 500; border-bottom: 1px solid #ece5d6">436,30 €</td>
+</tr>
+<tr>
+<td style="padding: 12px 0; font-weight: 500; border-bottom: 1px solid #ece5d6"><span style="display: inline-flex; align-items: center; gap: 10px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Targeta</span></td>
+<td class="num" style="padding: 12px 0; text-align: right; border-bottom: 1px solid #ece5d6">21</td>
+<td class="num" style="padding: 12px 0; text-align: right; font-weight: 500; border-bottom: 1px solid #ece5d6">872,30 €</td>
+</tr>
+<tr>
+<td style="padding: 12px 0; font-weight: 500; border-bottom: 1px solid #ece5d6"><span style="display: inline-flex; align-items: center; gap: 10px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8a2a22" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Devolució en efectiu</span></td>
+<td class="num" style="padding: 12px 0; text-align: right; border-bottom: 1px solid #ece5d6">1</td>
+<td class="num" style="padding: 12px 0; text-align: right; font-weight: 500; color: #8a2a22; border-bottom: 1px solid #ece5d6">−24,00 €</td>
+</tr>
+</tbody>
+<tfoot><tr>
+<td style="padding: 12px 0 0; font-weight: 700">Total</td>
+<td class="num" style="padding: 12px 0 0; text-align: right; font-weight: 600">37</td>
+<td class="num" style="padding: 12px 0 0; text-align: right; font-weight: 600">1.284,60 €</td>
+</tr></tfoot>
+</table>
+</div>
+</section>
+
+<section style="background: #fffdf9; border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">Vendes per impost</h2>
+<div style="overflow-x: auto">
+<table style="width: 100%; border-collapse: collapse; font-size: 17px; line-height: 24px">
+<thead><tr style="color: #6b6154; font-size: 13px; line-height: 18px; text-align: left">
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f">Impost</th>
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f; text-align: right">Base</th>
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f; text-align: right">Quota</th>
+<th style="padding: 8px 0; font-weight: 500; border-bottom: 1px solid #96896f; text-align: right">Total</th>
+</tr></thead>
+<tbody><tr>
+<td style="padding: 12px 0; font-weight: 500; border-bottom: 1px solid #ece5d6">IVA general 21 %</td>
+<td class="num" style="padding: 12px 0; text-align: right; border-bottom: 1px solid #ece5d6">1.061,65 €</td>
+<td class="num" style="padding: 12px 0; text-align: right; border-bottom: 1px solid #ece5d6">222,95 €</td>
+<td class="num" style="padding: 12px 0; text-align: right; font-weight: 500; border-bottom: 1px solid #ece5d6">1.284,60 €</td>
+</tr></tbody>
+<tfoot><tr>
+<td style="padding: 12px 0 0; font-weight: 700">Total</td>
+<td class="num" style="padding: 12px 0 0; text-align: right; font-weight: 600">1.061,65 €</td>
+<td class="num" style="padding: 12px 0 0; text-align: right; font-weight: 600">222,95 €</td>
+<td class="num" style="padding: 12px 0 0; text-align: right; font-weight: 600">1.284,60 €</td>
+</tr></tfoot>
+</table>
+</div>
+</section>
+</div>
+
+<aside style="flex: 1 1 340px; min-width: 0; background: #fffdf9; border-radius: 16px; padding: 24px; box-shadow: 0 1px 2px rgba(36,28,20,0.08); display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px">
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#241c14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M6 10V5h12v5M10 15h4"/></svg>
+<h2 style="margin: 0; font-size: 20px; line-height: 26px; font-weight: 700">Calaix d'efectiu</h2>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; row-gap: 10px; font-size: 17px; line-height: 24px">
+<dt style="color: #6b6154">Fons inicial</dt><dd class="num" style="margin: 0; text-align: right">150,00 €</dd>
+<dt style="color: #6b6154">Efectiu net</dt><dd class="num" style="margin: 0; text-align: right">412,30 €</dd>
+<dt style="font-weight: 700; padding-top: 10px; border-top: 1px solid #ece5d6">Esperat al calaix</dt><dd class="num" style="margin: 0; padding-top: 10px; border-top: 1px solid #ece5d6; text-align: right; font-weight: 600">562,30 €</dd>
+</dl>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="counted" style="font-size: 15px; line-height: 22px; font-weight: 600">Efectiu comptat</label>
+<div style="display: flex; align-items: center; min-height: 56px; padding: 0 16px; border-radius: 6px; border: 2px solid #6b5f47; background: #ece5d6">
+<input id="counted" inputmode="decimal" value="560,30" class="num" style="flex: 1; min-width: 0; border: 0; background: transparent; font-size: 24px; line-height: 32px; font-weight: 600; color: #241c14; text-align: right; outline: none">
+<span class="num" style="font-size: 24px; line-height: 32px; font-weight: 600; padding-left: 8px">€</span>
+</div>
+<span style="font-size: 13px; line-height: 18px; color: #6b6154">Compta bitllets i monedes abans de mirar l'esperat.</span>
+</div>
+<div role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 10px; background: #f6ecd6; color: #7a5300">
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7a5300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>Falten</span>
+<span class="num" style="font-size: 17px; line-height: 22px; font-weight: 600">−2,00 €</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="note" style="font-size: 15px; line-height: 22px; font-weight: 600">Motiu de la diferència <span style="font-weight: 400; color: #6b6154">(opcional)</span></label>
+<input id="note" placeholder="P. ex. canvi mal tornat" style="min-height: 48px; padding: 0 12px; border-radius: 6px; border: 1px solid #96896f; background: #ece5d6; font: 400 15px/22px Manrope, sans-serif; color: #241c14">
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding-top: 16px; border-top: 1px solid #ece5d6">
+<span style="font-size: 13px; line-height: 18px; font-weight: 500; color: #6b6154">Període</span>
+<span style="font-size: 15px; line-height: 22px">dt. 8 des. 2026, <span class="num">09:02</span> → en tancar</span>
+</div>
+</aside>
+</div>
+</div>
+</div>
+</body>
+</html>
