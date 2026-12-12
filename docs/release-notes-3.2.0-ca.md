@@ -20,7 +20,7 @@ Quan s’obre des d’una venda, el cercador conserva la data del tiquet i el co
 
 La visió del negoci agrupa les talles i els colors d’un mateix model desat a la llista de més venuts i els ordena per les unitats totals venudes. Així és més fàcil identificar quins models tenen sortida, sense haver d’interpretar cada variant per separat.
 
-Els imports de vendes per producte inclouen els impostos, i els totals de la visió del negoci reflecteixen els imports cobrats al TPV. El repartiment dels impostos als informes de productes també tracta de manera més coherent els impostos compostos i els canvis amb base imposable neta zero; no modifica els tiquets desats.
+Els imports de vendes per producte inclouen els impostos, i els totals de la visió del negoci segueixen els imports dels pagaments registrats, incloses les vendes carregades al compte del client. El repartiment dels impostos als informes de productes també tracta de manera més coherent els impostos compostos i els canvis amb base imposable neta zero; no modifica els tiquets desats.
 
 ## Tria les dates de la mateixa manera als informes
 
@@ -50,4 +50,6 @@ Les instal·lacions que utilitzen els formats antics de tiquet extern o preu var
 
 Fes una còpia de seguretat de la base de dades de la botiga abans d’instal·lar l’actualització. El pas de la 3.1.0 a la 3.2.0 no afegeix cap migració de base de dades; les instal·lacions de versions anteriors sí que apliquen les actualitzacions intermèdies.
 
-Si cal tornar a la versió anterior, conserva conjuntament l’aplicació anterior i la còpia de la base de dades feta abans d’actualitzar. Hi ha paquets portables per a Windows, Linux, Mac Intel i Mac amb Apple Silicon, amb Java 21 inclòs.
+Si cal tornar a la versió anterior, conserva conjuntament l’aplicació anterior i la còpia de la base de dades feta abans d’actualitzar. Restaurar aquesta còpia elimina de la base restaurada les vendes i altres operacions registrades després de fer-la. Abans de restaurar, desa també una còpia de la base de dades actual i fes-la servir per conciliar les operacions posteriors a l’actualització que calgui conservar.
+
+Hi ha paquets portables per a Windows, Linux, Mac Intel i Mac amb Apple Silicon, amb Java 21 inclòs.

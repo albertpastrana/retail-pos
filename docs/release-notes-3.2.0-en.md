@@ -20,7 +20,7 @@ When searching from a sale, the finder retains that ticket's date and customer t
 
 The business overview brings sizes and colours of the same stored model together in its best-sellers list, ranked by combined units sold. This makes it easier to recognise which models are moving, rather than reading each variant as a separate success.
 
-Product sales amounts include tax, and the overview's sales totals reflect amounts paid at the till. Tax allocation in product reporting also handles compound taxes and exchanges whose net taxable base is zero more consistently; it does not rewrite saved receipts.
+Product sales amounts include tax, and the overview's sales totals follow the recorded payment amounts, including sales charged to customer accounts. Tax allocation in product reporting also handles compound taxes and exchanges whose net taxable base is zero more consistently; it does not rewrite saved receipts.
 
 ## Choose dates the same way across reports
 
@@ -50,4 +50,6 @@ Installations using the legacy embedded-ticket or variable-price formats should 
 
 Back up the shop database before installing the update. There is no new database migration when moving from 3.1.0 to 3.2.0; installations coming from earlier versions still apply the intervening upgrades.
 
-If an installation needs to be rolled back, keep the previous application and the pre-update database backup together. Portable packages are available for Windows, Linux, Intel Macs and Apple Silicon Macs, with Java 21 included.
+If an installation needs to be rolled back, keep the previous application and the pre-update database backup together. Restoring that backup removes sales and other transactions recorded after it was taken from the restored database. Preserve a copy of the current database before restoring, and use it to reconcile any post-update transactions that must be retained.
+
+Portable packages are available for Windows, Linux, Intel Macs and Apple Silicon Macs, with Java 21 included.

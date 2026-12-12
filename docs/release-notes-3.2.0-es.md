@@ -20,7 +20,7 @@ Cuando se abre desde una venta, el buscador conserva la fecha del ticket y el co
 
 La visión del negocio agrupa las tallas y los colores de un mismo modelo guardado en la lista de más vendidos y los ordena por las unidades totales vendidas. Así resulta más fácil identificar qué modelos tienen salida, sin tener que interpretar cada variante por separado.
 
-Los importes de ventas por producto incluyen los impuestos, y los totales de la visión del negocio reflejan los importes cobrados en el TPV. El reparto de los impuestos en los informes de productos también trata de forma más coherente los impuestos compuestos y los cambios con base imponible neta cero; no modifica los tickets guardados.
+Los importes de ventas por producto incluyen los impuestos, y los totales de la visión del negocio siguen los importes de los pagos registrados, incluidas las ventas cargadas a la cuenta del cliente. El reparto de los impuestos en los informes de productos también trata de forma más coherente los impuestos compuestos y los cambios con base imponible neta cero; no modifica los tickets guardados.
 
 ## Elige las fechas de la misma manera en los informes
 
@@ -50,4 +50,6 @@ Las instalaciones que utilizan los formatos antiguos de ticket externo o precio 
 
 Haz una copia de seguridad de la base de datos de la tienda antes de instalar la actualización. El paso de la 3.1.0 a la 3.2.0 no añade ninguna migración de base de datos; las instalaciones de versiones anteriores sí aplican las actualizaciones intermedias.
 
-Si es necesario volver a la versión anterior, conserva conjuntamente la aplicación anterior y la copia de la base de datos realizada antes de actualizar. Hay paquetes portables para Windows, Linux, Mac Intel y Mac con Apple Silicon, con Java 21 incluido.
+Si es necesario volver a la versión anterior, conserva conjuntamente la aplicación anterior y la copia de la base de datos realizada antes de actualizar. Restaurar esa copia elimina de la base restaurada las ventas y otras operaciones registradas después de hacerla. Antes de restaurar, guarda también una copia de la base de datos actual y utilízala para conciliar las operaciones posteriores a la actualización que deban conservarse.
+
+Hay paquetes portables para Windows, Linux, Mac Intel y Mac con Apple Silicon, con Java 21 incluido.
