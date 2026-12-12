@@ -66,8 +66,51 @@ the offline release history.
   Spanish, light/dark themes and narrow viewports. Native Robot input verifies
   keyboard/focus; touch-target and scrolling assertions pass. No physical scanner,
   printer or touchscreen certification is claimed by this release-content change.
-- No production Java, database migration or packaging implementation changed.
-  Native published-package checks and remote review/CI are still pending.
+- The release-preparation PR changed no production Java, database migration or
+  packaging implementation.
 - CodeRabbit follow-up: describe overview totals as recorded payments, including
   customer account sales, and make the rollback caveat explicit in all three
-  languages. The payment aggregate was checked against SalesSummaryRepository.
+  languages. A further clarification requires stopping all terminals and other
+  database writers during preservation/restoration. The payment aggregate was
+  checked against SalesSummaryRepository; all three review threads are resolved.
+- Final-head PR build and website validation passed. Maven Central HTTP 429
+  responses caused dependency-download failures in initial external-database
+  jobs; their reruns passed without application changes. Final build runs:
+  https://github.com/albertpastrana/retail-pos/actions/runs/49000214620 and
+  https://github.com/albertpastrana/retail-pos/actions/runs/49000209748.
+- Downloaded all four published archives and their SHA256 files. Checksums match
+  both the companion files and GitHub asset digests. Verified archive integrity
+  (including Windows ZIP CRCs), filenames/layout, 3.2.0 version/manifest metadata,
+  Java 21 bytecode, bundled Java 21.0.13.1, runtime executable architectures,
+  database/Flyway/FlatLaf dependencies, licensing and Unix launcher/helper modes.
+- Every published application JAR contains the 3.2.0 English, Catalan and Spanish
+  Markdown files and the complete three-version index. Note text matches the
+  approved source, allowing Windows CRLF line endings. The published GitHub body
+  matches the English source; 3.2.0 is stable and is the latest release.
+- Extracted the published Apple Silicon package and used its own Java runtime to
+  open the actual summary and history in each language. Verified translated
+  content/actions, default 3.2.0 selection, persisted last-seen version, no repeat
+  on the next entry, historical English fallback and returning to translated
+  3.2.0 notes. Inspected screenshots of the packaged UI. StartPOS, all three JDBC
+  drivers, Flyway and FlatLaf load; a child Java process starts successfully,
+  exercising the packaged jspawnhelper permissions. Only isolated local test
+  configuration was written; this smoke test does not connect to a shop database.
+- Linux, Windows and Intel macOS packages passed native CI builds and archive
+  inspection but were not interactively launched on physical target systems.
+  Physical peripherals, updater replacement/rollback and outstanding feature
+  acceptance gaps were not re-certified by this release-content work.
+
+## Shipped
+
+- Release PR https://github.com/albertpastrana/retail-pos/pull/203 was
+  rebase-merged after green checks and resolved CodeRabbit findings.
+- Annotated tag v3.2.0 points to approved main commit
+  670d5047e13ac84ab79b8e94181a6e19033fec3d.
+- Release integration, all four platform packages and publication passed:
+  https://github.com/albertpastrana/retail-pos/actions/runs/49000924048.
+- Stable release: https://github.com/albertpastrana/retail-pos/releases/tag/v3.2.0.
+- All four archives contain the three-language 3.2.0 notes. They are selected by
+  the application locale in the first-entry summary and Menu > What's new.
+- Key paths: build.gradle.kts, docs/release-notes-3.2.0-{en,ca,es}.md and the two
+  release-note test classes. Original-worktree changes and shop databases remain
+  untouched; disposable local verification containers have been removed.
