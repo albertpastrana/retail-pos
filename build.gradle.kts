@@ -248,6 +248,7 @@ fun registerTestLane(
 }
 
 val fastTestPatterns = listOf(
+	"com.openbravo.pos.panels.CloseCashViewTest",
 	"com.openbravo.pos.sales.EmbeddedBarcodeTest",
 	"com.openbravo.data.loader.DatabaseLoggingTest",
 	"com.openbravo.data.loader.ImageUtilsTest",

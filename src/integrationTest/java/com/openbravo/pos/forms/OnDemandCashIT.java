@@ -40,6 +40,13 @@ class OnDemandCashIT {
 			config.load(null);
 			config.setProperty("terminal.id", terminal);
 			Object[] state = new Object[]{null, 0, null, null};
+			Object[] requestedTask = new Object[2];
+			AppUserView userView = (AppUserView) java.lang.reflect.Proxy.newProxyInstance(
+					AppUserView.class.getClassLoader(), new Class<?>[]{AppUserView.class}, (proxy, method, args) -> {
+						if (method.getName().equals("showTask"))
+							System.arraycopy(args, 0, requestedTask, 0, 2);
+						return null;
+					});
 			AppView app = (AppView) java.lang.reflect.Proxy.newProxyInstance(AppView.class.getClassLoader(),
 					new Class<?>[]{AppView.class}, (proxy, method, args) -> {
 						if (method.isDefault()) {
@@ -47,6 +54,7 @@ class OnDemandCashIT {
 						}
 						return switch (method.getName()) {
 							case "getSession" -> session;
+							case "getAppUserView" -> userView;
 							case "getProperties" -> config;
 							case "getBean" -> args[0] == DataLogicSystem.class ? system : sales;
 							case "setActiveCash" -> {
@@ -69,18 +77,20 @@ class OnDemandCashIT {
 						com.openbravo.pos.panels.JPanelCloseMoney closing = new com.openbravo.pos.panels.JPanelCloseMoney();
 						closing.init(app);
 						closing.activate();
-						assertFalse(field(closing, "m_jCloseCash", javax.swing.JButton.class).isEnabled());
-						assertFalse(field(closing, "m_jPrintCash", javax.swing.JButton.class).isEnabled());
-						assertEquals(AppLocal.getIntString("Label.CashNotOpened"),
-								field(closing, "m_jSequence", javax.swing.JTextField.class).getText());
+						assertEquals(java.util.List.of(AppLocal.getIntString("closecash.salesAction")),
+								buttonLabels(closing));
+						assertNull(system.findLastClosedCash(currentTerminal));
+						salesButton(closing).doClick();
+						assertEquals(com.openbravo.pos.sales.JPanelTicketSales.class.getName(), requestedTask[0]);
+						assertEquals(com.openbravo.pos.sales.JPanelTicketSales.class, requestedTask[1]);
 						com.openbravo.pos.panels.JPanelPayments movements = new com.openbravo.pos.panels.JPanelPayments();
 						movements.init(app);
 						movements.activate();
 						assertEquals(0, sessions(session, currentTerminal));
 						CashSession cash = sales.savePaymentMovement(movement("cashin"), currentTerminal);
 						closing.activate();
-						assertTrue(field(closing, "m_jCloseCash", javax.swing.JButton.class).isEnabled());
-						assertTrue(field(closing, "m_jPrintCash", javax.swing.JButton.class).isEnabled());
+						assertEquals(java.util.List.of(AppLocal.getIntString("closecash.print"),
+								AppLocal.getIntString("closecash.close")), buttonLabels(closing));
 						com.openbravo.pos.panels.PaymentsModel model = com.openbravo.pos.panels.PaymentsModel
 								.loadInstance(app);
 						assertEquals(1, model.getPayments());
@@ -88,6 +98,9 @@ class OnDemandCashIT {
 						CashSession.close(session, currentTerminal, cash.getId());
 						closing.activate();
 						assertNull(app.getActiveCashIndex());
+						assertEquals(cash.getId(), system.findLastClosedCash(currentTerminal).getMoney());
+						assertEquals(java.util.List.of(AppLocal.getIntString("closecash.salesAction")),
+								buttonLabels(closing));
 					} catch (Exception e) {
 						throw new RuntimeException(e);
 					}
@@ -101,10 +114,29 @@ class OnDemandCashIT {
 		}
 	}
 
-	private <T> T field(Object target, String name, Class<T> type) throws Exception {
-		java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
-		field.setAccessible(true);
-		return type.cast(field.get(target));
+	private static javax.swing.JButton salesButton(java.awt.Container parent) {
+		for (var child : parent.getComponents()) {
+			if (child instanceof javax.swing.JButton button
+					&& AppLocal.getIntString("closecash.salesAction").equals(button.getText()))
+				return button;
+			if (child instanceof java.awt.Container container) {
+				var button = salesButton(container);
+				if (button != null)
+					return button;
+			}
+		}
+		return null;
+	}
+
+	private static java.util.List<String> buttonLabels(java.awt.Container parent) {
+		java.util.List<String> labels = new java.util.ArrayList<>();
+		for (var child : parent.getComponents()) {
+			if (child instanceof javax.swing.JButton button && button.getText() != null && !button.getText().isBlank())
+				labels.add(button.getText());
+			if (child instanceof java.awt.Container container)
+				labels.addAll(buttonLabels(container));
+		}
+		return labels;
 	}
 
 	@Test

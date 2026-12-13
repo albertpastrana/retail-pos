@@ -2,6 +2,13 @@
 
 Captured: 2026-12-08
 
+## Implementation scope
+
+Implement slice 1 on `feature/close-cash-screen-redesign`, based on fetched
+`origin/main` (`afe5f85f`), in an isolated worktree. Slice 2 remains gated on
+confirmation of its storage design and requires a separate PR. No counted-cash
+input is presented before it can be persisted.
+
 Related: `tickets/done/cash-closing-report-redesign.md` (same figures, report
 side), `tickets/done/on-demand-cash-opening.md` (sessions open on the first operation)
 
@@ -109,3 +116,59 @@ sales, subtotal, taxes and total. With no session, the sequence field reads
   sizes and display scales, in light and dark themes.
 - Slice 2 only: counted cash and reason are stored, printed and shown in the
   report; migration tests cover empty DB, existing DB and a second run.
+
+## Implementation status (2026-12-12)
+
+Slice 1 is implemented on
+`feature/close-cash-screen-redesign` in:
+`/var/folders/bw/yjgfqxgj4bjg1y92lzts77_m0000gp/T/opencode/close-cash-screen-redesign`.
+The original checkout has unrelated work and was not edited.
+
+- `JPanelCloseMoney` keeps the existing supervisor authorization, confirmation,
+  close operation, print templates, backup and success/error messages.
+- `CloseCashView` supplies the responsive header/actions, summary, payment
+  movements, tax bases/amounts/totals, drawer breakdown and unopened state.
+  It uses theme tokens, bundled fonts, content-derived layouts and 48px action
+  targets. The unopened action routes to `JPanelTicketSales`.
+- `PaymentsModel` now includes each method's movement count in both existing
+  grouped queries. Monetary queries and receipt templates are unchanged.
+- The payment total includes operational cash in/out, as the existing receipt
+  does. Internal `paperin`/`paperout` rows are omitted from this table, matching
+  the receipt's aggregate exclusion; they never contribute to expected cash.
+  Drawer cash is `cash + cashrefund + cashin + cashout`, with zero lines hidden.
+- `DataLogicSystem.findLastClosedCash` retrieves only the latest completed
+  session for the current till. It does not open a session or load all history.
+- Failed refreshes clear the old actions and show unavailable data rather than
+  presenting a stale session or claiming the till is unopened.
+- English, Spanish and Catalan resources are included.
+
+Verified:
+
+```sh
+./gradlew spotlessApply
+./gradlew fastTest --tests com.openbravo.pos.panels.CloseCashViewTest derbyTest --tests com.openbravo.pos.forms.OnDemandCashIT.closingAndMovementViewsHandleUnopenedAndMovementOnlySessions --tests com.openbravo.pos.reports.CashClosingTest
+./gradlew check verifyTestLaneCoverage fastTest derbyTest
+```
+
+All passed. The full macOS run emitted native AWT accessibility diagnostics
+while disposing test windows, without test failures. Layout checks assert
+unclipped labels and touch targets at 800/1000/1280px widths, at 100/125/150%
+scale, in all three languages and both themes, for open and unopened states.
+Coverage also checks action callbacks, sales navigation, last closing scoped
+to the current till, movement-only sessions, movement counts, voucher exclusion,
+zero drawer lines and the existing report/receipt model consistency.
+Generated component previews (reviewed, not operator acceptance) are in
+`build/close-cash-preview/{light,dark}-{open,unopened}.png` in the worktree.
+
+The redesigned build was launched successfully with the existing
+`dev-pg.properties` on 2026-12-13; PostgreSQL connected, the schema was already
+current (no migration applied), and the application logged `application_ready`.
+Launching is operational evidence, not proof of manually exercising every flow.
+Physical keyboard/touch, supervisor denial, confirmation cancel, successful
+close, failure recovery and physical printing have not been manually verified.
+Automated verification is the delivery gate; those optional manual scenarios
+do not block the authorised PR/merge requested on 2026-12-13.
+
+GitHub CI and CodeRabbit review will be checked on the PR before rebase merge.
+This ticket remains open for slice 2, which requires confirmation of its storage
+design and a separate PR; it is not waiting for manual visual approval.
