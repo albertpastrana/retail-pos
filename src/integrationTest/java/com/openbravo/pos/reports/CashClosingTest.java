@@ -346,6 +346,10 @@ public class CashClosingTest {
 			assertEquals(180, model.getSalesPaymentsTotal(), 0.000001);
 			assertEquals(8, model.getPayments()); // manual movements still allow the till to close
 			assertEquals(3, model.getSales());
+			assertEquals(2, model.getPaymentLines().stream().filter(line -> line.getType().equals("cash")).findFirst()
+					.orElseThrow().getMovements());
+			assertEquals(10, model.getPaymentLines().stream()
+					.mapToInt(com.openbravo.pos.panels.PaymentsModel.PaymentsLine::getMovements).sum());
 			assertEquals(180.0 / 242.0 * 42, model.getSalesTaxes(), 0.000001);
 			assertEquals(180 - model.getSalesTaxes(), model.getSalesBase(), 0.000001);
 			assertEquals(model.getSalesBase(), model.getSaleLines().get(0).getBase(), 0.000001);

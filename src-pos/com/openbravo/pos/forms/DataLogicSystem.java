@@ -79,6 +79,7 @@ public class DataLogicSystem extends BeanFactoryDataSingle {
 	protected SentenceFind m_activecash;
 	protected SentenceExec m_insertcash;
 	protected SentenceList m_closedcashlist;
+	private SentenceList lastClosedCash;
 
 	private Map<String, byte[]> resourcescache;
 
@@ -160,6 +161,10 @@ public class DataLogicSystem extends BeanFactoryDataSingle {
 				SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE);
 
 		resetResourcesCache();
+		lastClosedCash = new StaticSentence(s,
+				"SELECT MONEY, HOST, HOSTSEQUENCE, DATESTART, DATEEND, 0 FROM CLOSEDCASH "
+						+ "WHERE HOST = ? AND DATEEND IS NOT NULL ORDER BY DATEEND DESC",
+				SerializerWriteString.INSTANCE, new SerializerReadClass(com.openbravo.pos.panels.ClosedCashInfo.class));
 	}
 
 	// Staff without a photo get their initials on a colour of their own, one per
@@ -372,6 +377,14 @@ public class DataLogicSystem extends BeanFactoryDataSingle {
 
 	public final List listClosedCash(int max) throws BasicException {
 		return m_closedcashlist.listPage(0, max);
+	}
+
+	/**
+	 * Most recent completed session for the current till, without loading history.
+	 */
+	public final com.openbravo.pos.panels.ClosedCashInfo findLastClosedCash(String host) throws BasicException {
+		List rows = lastClosedCash.listPage(host, 0, 1);
+		return rows.isEmpty() ? null : (com.openbravo.pos.panels.ClosedCashInfo) rows.get(0);
 	}
 
 	public final String findLocationName(String iLocation) throws BasicException {

@@ -117,8 +117,8 @@ public class PaymentsModel {
 		}
 
 		List l = new StaticSentence(app.getSession(),
-				"SELECT PAYMENTS.PAYMENT, SUM(PAYMENTS.TOTAL), PAYMENTS.PAYMENTLABEL " + "FROM PAYMENTS, RECEIPTS "
-						+ "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
+				"SELECT PAYMENTS.PAYMENT, SUM(PAYMENTS.TOTAL), PAYMENTS.PAYMENTLABEL, COUNT(*) "
+						+ "FROM PAYMENTS, RECEIPTS " + "WHERE PAYMENTS.RECEIPT = RECEIPTS.ID AND RECEIPTS.MONEY = ? "
 						+ "GROUP BY PAYMENTS.PAYMENT, PAYMENTS.PAYMENTLABEL",
 				SerializerWriteString.INSTANCE, new SerializerReadClass(PaymentsModel.PaymentsLine.class)) // new
 																											// SerializerReadBasic(new
@@ -133,7 +133,7 @@ public class PaymentsModel {
 			p.m_lpayments = l;
 		}
 		p.salesPaymentLines = new StaticSentence(app.getSession(),
-				"SELECT P.PAYMENT, SUM(P.TOTAL), P.PAYMENTLABEL FROM PAYMENTS P "
+				"SELECT P.PAYMENT, SUM(P.TOTAL), P.PAYMENTLABEL, COUNT(*) FROM PAYMENTS P "
 						+ "JOIN RECEIPTS R ON R.ID = P.RECEIPT JOIN TICKETS T ON T.ID = R.ID "
 						+ "WHERE R.MONEY = ? AND T.TICKETTYPE IN (0, 1) "
 						+ "AND P.PAYMENT NOT IN ('paperin', 'paperout', 'cashin', 'cashout') "
@@ -411,11 +411,17 @@ public class PaymentsModel {
 		private String m_PaymentType;
 		private Double m_PaymentValue;
 		private String m_PaymentLabel;
+		private int movements;
 
 		public void readValues(DataRead dr) throws BasicException {
 			m_PaymentType = dr.getString(1);
 			m_PaymentValue = dr.getDouble(2);
 			m_PaymentLabel = dr.getString(3);
+			movements = dr.getInt(4);
+		}
+
+		public int getMovements() {
+			return movements;
 		}
 
 		public String printType() {

@@ -19,484 +19,96 @@
 
 package com.openbravo.pos.panels;
 
-import com.openbravo.pos.forms.JPanelView;
-import com.openbravo.pos.forms.AppView;
-import com.openbravo.pos.forms.AppLocal;
-import java.awt.*;
-import javax.swing.*;
+import com.openbravo.basic.BasicException;
+import com.openbravo.data.gui.JConfirmationDialog;
+import com.openbravo.data.gui.MessageInf;
+import com.openbravo.pos.forms.*;
+import com.openbravo.pos.printer.TicketParser;
+import com.openbravo.pos.printer.TicketPrinterException;
+import com.openbravo.pos.scripting.*;
 import java.util.Date;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import javax.swing.table.*;
-import com.openbravo.format.Formats;
-import com.openbravo.basic.BasicException;
-import com.openbravo.data.gui.MessageInf;
-import com.openbravo.data.gui.JConfirmationDialog;
-import com.openbravo.data.gui.TableRendererBasic;
-import com.openbravo.pos.forms.BeanFactoryApp;
-import com.openbravo.pos.forms.BeanFactoryException;
-import com.openbravo.pos.scripting.ScriptEngine;
-import com.openbravo.pos.scripting.ScriptException;
-import com.openbravo.pos.scripting.ScriptFactory;
-import com.openbravo.pos.forms.DatabaseBackup;
-import com.openbravo.pos.forms.DataLogicSystem;
-import com.openbravo.pos.forms.SupervisorAuthorization;
-import com.openbravo.pos.printer.TicketParser;
-import com.openbravo.pos.printer.TicketPrinterException;
+import javax.swing.*;
 
 /**
- *
- * @author adrianromero
+ * Cash-session overview. Closing retains the existing authorization/print flow.
  */
 public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryApp {
 
 	private static final Logger LOGGER = Logger.getLogger(JPanelCloseMoney.class.getName());
-
 	private AppView m_App;
 	private DataLogicSystem m_dlSystem;
-
-	private PaymentsModel m_PaymentsToClose = null;
-
+	private PaymentsModel m_PaymentsToClose;
 	private TicketParser m_TTP;
+	private final CloseCashView overview;
 
-	/** Creates new form JPanelCloseMoney */
 	public JPanelCloseMoney() {
-
-		initComponents();
+		super(new java.awt.BorderLayout());
+		overview = new CloseCashView(() -> printPayments("Printer.PartialCash"), this::closeCash,
+				() -> m_App.getAppUserView().showTask(com.openbravo.pos.sales.JPanelTicketSales.class.getName(),
+						com.openbravo.pos.sales.JPanelTicketSales.class));
+		add(overview);
 	}
 
 	public void init(AppView app) throws BeanFactoryException {
-
 		m_App = app;
-		m_dlSystem = m_App.getBean(DataLogicSystem.class);
-		m_TTP = new TicketParser(m_App.getDeviceTicket(), m_dlSystem);
-
-		m_jTicketTable.setDefaultRenderer(Object.class,
-				new TableRendererBasic(new Formats[]{Formats.STRING, Formats.CURRENCY}));
-		m_jTicketTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-		m_jScrollTableTicket.getVerticalScrollBar().setPreferredSize(new Dimension(25, 25));
-		m_jTicketTable.getTableHeader().setReorderingAllowed(false);
-		m_jTicketTable.setRowHeight(25);
-		m_jTicketTable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-
-		m_jsalestable.setDefaultRenderer(Object.class, new TableRendererBasic(
-				new Formats[]{Formats.STRING, Formats.CURRENCY, Formats.CURRENCY, Formats.CURRENCY}));
-		m_jsalestable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-		m_jScrollSales.getVerticalScrollBar().setPreferredSize(new Dimension(25, 25));
-		m_jsalestable.getTableHeader().setReorderingAllowed(false);
-		m_jsalestable.setRowHeight(25);
-		m_jsalestable.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		m_dlSystem = app.getBean(DataLogicSystem.class);
+		m_TTP = new TicketParser(app.getDeviceTicket(), m_dlSystem);
 	}
 
 	public Object getBean() {
 		return this;
 	}
-
 	public JComponent getComponent() {
 		return this;
 	}
-
 	public String getTitle() {
 		return AppLocal.getIntString("Menu.CloseTPV");
 	}
-
 	public void activate() throws BasicException {
 		loadData();
 	}
-
 	public boolean deactivate() {
-		// se me debe permitir cancelar el deactivate
 		return true;
 	}
 
 	private void loadData() throws BasicException {
-		m_App.refreshActiveCash();
-
-		// Reset
-		m_jSequence.setText(null);
-		m_jMinDate.setText(null);
-		m_jMaxDate.setText(null);
-		m_jPrintCash.setEnabled(false);
-		m_jCloseCash.setEnabled(false);
-		m_jCount.setText(null); // AppLocal.getIntString("label.noticketstoclose");
-		m_jCash.setText(null);
-
-		m_jSales.setText(null);
-		m_jSalesSubtotal.setText(null);
-		m_jSalesTaxes.setText(null);
-		m_jSalesTotal.setText(null);
-
-		m_jTicketTable.setModel(new DefaultTableModel());
-		m_jsalestable.setModel(new DefaultTableModel());
 		m_PaymentsToClose = null;
+		// Clear stale actions before querying; a failed refresh must not close old
+		// data.
+		overview.showUnavailable();
+		m_App.refreshActiveCash();
 		if (m_App.getActiveCashIndex() == null) {
-			m_jSequence.setText(AppLocal.getIntString("Label.CashNotOpened"));
-			return;
+			ClosedCashInfo latest = m_dlSystem.findLastClosedCash(m_App.getProperties().getHost());
+			overview.showUnopened(latest);
+		} else {
+			m_PaymentsToClose = PaymentsModel.loadInstance(m_App);
+			overview.showSession(m_PaymentsToClose);
 		}
-
-		// LoadData
-		m_PaymentsToClose = PaymentsModel.loadInstance(m_App);
-
-		// Populate Data
-		m_jSequence.setText(m_PaymentsToClose.printSequence());
-		m_jMinDate.setText(m_PaymentsToClose.printDateStart());
-		m_jMaxDate.setText(m_PaymentsToClose.printDateEnd());
-
-		if (m_PaymentsToClose.getPayments() != 0 || m_PaymentsToClose.getSales() != 0) {
-
-			m_jPrintCash.setEnabled(true);
-			m_jCloseCash.setEnabled(true);
-
-			m_jCount.setText(m_PaymentsToClose.printPayments());
-			m_jCash.setText(Formats.CURRENCY.formatValue(m_App.getBean(com.openbravo.pos.forms.DataLogicSales.class)
-					.getCashTotal(m_App.getActiveCashIndex())));
-
-			m_jSales.setText(m_PaymentsToClose.printSales());
-			m_jSalesSubtotal.setText(m_PaymentsToClose.printSalesBase());
-			m_jSalesTaxes.setText(m_PaymentsToClose.printSalesTaxes());
-			m_jSalesTotal.setText(m_PaymentsToClose.printSalesTotal());
-		}
-
-		m_jTicketTable.setModel(m_PaymentsToClose.getPaymentsModel());
-
-		TableColumnModel jColumns = m_jTicketTable.getColumnModel();
-		jColumns.getColumn(0).setPreferredWidth(200);
-		jColumns.getColumn(0).setResizable(false);
-		jColumns.getColumn(1).setPreferredWidth(100);
-		jColumns.getColumn(1).setResizable(false);
-
-		m_jsalestable.setModel(m_PaymentsToClose.getSalesModel());
-
-		jColumns = m_jsalestable.getColumnModel();
-		jColumns.getColumn(0).setPreferredWidth(200);
-		jColumns.getColumn(0).setResizable(false);
-		jColumns.getColumn(1).setPreferredWidth(100);
-		jColumns.getColumn(1).setResizable(false);
 	}
 
 	private void printPayments(String report) {
-
+		if (m_PaymentsToClose == null)
+			return;
 		String sresource = m_dlSystem.getResourceAsXML(report);
 		if (sresource == null) {
-			MessageInf msg = new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotprintticket"));
-			msg.show(this);
+			new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotprintticket")).show(this);
 		} else {
 			try {
 				ScriptEngine script = ScriptFactory.getScriptEngine(ScriptFactory.VELOCITY);
 				script.put("payments", m_PaymentsToClose);
 				m_TTP.printTicket(script.eval(sresource).toString());
-			} catch (ScriptException e) {
-				MessageInf msg = new MessageInf(MessageInf.SGN_WARNING,
-						AppLocal.getIntString("message.cannotprintticket"), e);
-				msg.show(this);
-			} catch (TicketPrinterException e) {
-				MessageInf msg = new MessageInf(MessageInf.SGN_WARNING,
-						AppLocal.getIntString("message.cannotprintticket"), e);
-				msg.show(this);
+			} catch (ScriptException | TicketPrinterException e) {
+				new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotprintticket"), e)
+						.show(this);
 			}
 		}
 	}
 
-	/**
-	 * This method is called from within the constructor to initialize the form.
-	 * WARNING: Do NOT modify this code. The content of this method is always
-	 * regenerated by the Form Editor.
-	 */
-	// <editor-fold defaultstate="collapsed" desc="Generated
-	// Code">//GEN-BEGIN:initComponents
-	private void initComponents() {
-
-		jPanel1 = new javax.swing.JPanel();
-		jPanel4 = new javax.swing.JPanel();
-		jLabel11 = new javax.swing.JLabel();
-		m_jSequence = new javax.swing.JTextField();
-		jLabel2 = new javax.swing.JLabel();
-		m_jMinDate = new javax.swing.JTextField();
-		jLabel3 = new javax.swing.JLabel();
-		m_jMaxDate = new javax.swing.JTextField();
-		jPanel5 = new javax.swing.JPanel();
-		m_jScrollTableTicket = new javax.swing.JScrollPane();
-		m_jTicketTable = new javax.swing.JTable();
-		jLabel1 = new javax.swing.JLabel();
-		m_jCount = new javax.swing.JTextField();
-		jLabel4 = new javax.swing.JLabel();
-		m_jCash = new javax.swing.JTextField();
-		jPanel6 = new javax.swing.JPanel();
-		m_jSalesTotal = new javax.swing.JTextField();
-		m_jScrollSales = new javax.swing.JScrollPane();
-		m_jsalestable = new javax.swing.JTable();
-		m_jSalesTaxes = new javax.swing.JTextField();
-		m_jSalesSubtotal = new javax.swing.JTextField();
-		m_jSales = new javax.swing.JTextField();
-		jLabel5 = new javax.swing.JLabel();
-		jLabel6 = new javax.swing.JLabel();
-		jLabel12 = new javax.swing.JLabel();
-		jLabel7 = new javax.swing.JLabel();
-		m_jCloseCash = new javax.swing.JButton();
-		m_jPrintCash = new javax.swing.JButton();
-
-		setLayout(new java.awt.BorderLayout());
-
-		jPanel4.setBorder(javax.swing.BorderFactory.createTitledBorder(AppLocal.getIntString("label.datestitle"))); // NOI18N
-
-		jLabel11.setText(AppLocal.getIntString("label.sequence")); // NOI18N
-
-		m_jSequence.setEditable(false);
-		m_jSequence.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		jLabel2.setText(AppLocal.getIntString("Label.StartDate")); // NOI18N
-
-		m_jMinDate.setEditable(false);
-		m_jMinDate.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		jLabel3.setText(AppLocal.getIntString("Label.EndDate")); // NOI18N
-
-		m_jMaxDate.setEditable(false);
-		m_jMaxDate.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		javax.swing.GroupLayout jPanel4Layout = new javax.swing.GroupLayout(jPanel4);
-		jPanel4.setLayout(jPanel4Layout);
-		jPanel4Layout.setHorizontalGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel4Layout.createSequentialGroup().addContainerGap()
-						.addGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-								.addGroup(jPanel4Layout.createSequentialGroup()
-										.addComponent(jLabel11, javax.swing.GroupLayout.PREFERRED_SIZE, 140,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jSequence, javax.swing.GroupLayout.PREFERRED_SIZE, 160,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel4Layout.createSequentialGroup()
-										.addComponent(jLabel2, javax.swing.GroupLayout.PREFERRED_SIZE, 140,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jMinDate, javax.swing.GroupLayout.PREFERRED_SIZE, 160,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel4Layout.createSequentialGroup()
-										.addComponent(jLabel3, javax.swing.GroupLayout.PREFERRED_SIZE, 140,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jMaxDate, javax.swing.GroupLayout.PREFERRED_SIZE, 160,
-												javax.swing.GroupLayout.PREFERRED_SIZE)))
-						.addContainerGap(319, Short.MAX_VALUE)));
-		jPanel4Layout.setVerticalGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel4Layout.createSequentialGroup()
-						.addGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-								.addComponent(jLabel11).addComponent(m_jSequence,
-										javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE,
-										javax.swing.GroupLayout.PREFERRED_SIZE))
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-								.addComponent(jLabel2).addComponent(m_jMinDate, javax.swing.GroupLayout.PREFERRED_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addGroup(jPanel4Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-								.addComponent(jLabel3).addComponent(m_jMaxDate, javax.swing.GroupLayout.PREFERRED_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-						.addContainerGap(16, Short.MAX_VALUE)));
-
-		jPanel5.setBorder(javax.swing.BorderFactory.createTitledBorder(AppLocal.getIntString("label.paymentstitle"))); // NOI18N
-
-		m_jScrollTableTicket.setMinimumSize(new java.awt.Dimension(350, 140));
-		m_jScrollTableTicket.setPreferredSize(new java.awt.Dimension(350, 140));
-
-		m_jTicketTable.setFocusable(false);
-		m_jTicketTable.setIntercellSpacing(new java.awt.Dimension(0, 1));
-		m_jTicketTable.setRequestFocusEnabled(false);
-		m_jTicketTable.setShowVerticalLines(false);
-		m_jScrollTableTicket.setViewportView(m_jTicketTable);
-
-		jLabel1.setText(AppLocal.getIntString("Label.Tickets")); // NOI18N
-
-		m_jCount.setEditable(false);
-		m_jCount.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		jLabel4.setText(AppLocal.getIntString("Label.Cash")); // NOI18N
-
-		m_jCash.setEditable(false);
-		m_jCash.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		javax.swing.GroupLayout jPanel5Layout = new javax.swing.GroupLayout(jPanel5);
-		jPanel5.setLayout(jPanel5Layout);
-		jPanel5Layout.setHorizontalGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel5Layout.createSequentialGroup().addContainerGap()
-						.addComponent(m_jScrollTableTicket, javax.swing.GroupLayout.PREFERRED_SIZE, 350,
-								javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-								.addGroup(jPanel5Layout.createSequentialGroup()
-										.addComponent(jLabel1, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jCount, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel5Layout.createSequentialGroup()
-										.addComponent(jLabel4, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jCash, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE)))
-						.addContainerGap(67, Short.MAX_VALUE)));
-		jPanel5Layout.setVerticalGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel5Layout.createSequentialGroup().addGroup(jPanel5Layout
-						.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-						.addComponent(m_jScrollTableTicket, javax.swing.GroupLayout.PREFERRED_SIZE, 140,
-								javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addGroup(jPanel5Layout.createSequentialGroup().addGroup(jPanel5Layout
-								.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE).addComponent(jLabel1)
-								.addComponent(m_jCount, javax.swing.GroupLayout.PREFERRED_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-								.addGroup(jPanel5Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-										.addComponent(jLabel4).addComponent(m_jCash,
-												javax.swing.GroupLayout.PREFERRED_SIZE,
-												javax.swing.GroupLayout.DEFAULT_SIZE,
-												javax.swing.GroupLayout.PREFERRED_SIZE))))
-						.addContainerGap(16, Short.MAX_VALUE)));
-
-		jPanel6.setBorder(javax.swing.BorderFactory.createTitledBorder(AppLocal.getIntString("label.salestitle"))); // NOI18N
-
-		m_jSalesTotal.setEditable(false);
-		m_jSalesTotal.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		m_jsalestable.setFocusable(false);
-		m_jsalestable.setIntercellSpacing(new java.awt.Dimension(0, 1));
-		m_jsalestable.setRequestFocusEnabled(false);
-		m_jsalestable.setShowVerticalLines(false);
-		m_jScrollSales.setViewportView(m_jsalestable);
-
-		m_jSalesTaxes.setEditable(false);
-		m_jSalesTaxes.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		m_jSalesSubtotal.setEditable(false);
-		m_jSalesSubtotal.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		m_jSales.setEditable(false);
-		m_jSales.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
-
-		jLabel5.setText(AppLocal.getIntString("label.sales")); // NOI18N
-
-		jLabel6.setText(AppLocal.getIntString("label.subtotalcash")); // NOI18N
-
-		jLabel12.setText(AppLocal.getIntString("label.taxcash")); // NOI18N
-
-		jLabel7.setText(AppLocal.getIntString("label.totalcash")); // NOI18N
-
-		javax.swing.GroupLayout jPanel6Layout = new javax.swing.GroupLayout(jPanel6);
-		jPanel6.setLayout(jPanel6Layout);
-		jPanel6Layout.setHorizontalGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel6Layout.createSequentialGroup().addContainerGap()
-						.addComponent(m_jScrollSales, javax.swing.GroupLayout.PREFERRED_SIZE, 350,
-								javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-								.addGroup(jPanel6Layout.createSequentialGroup()
-										.addComponent(jLabel5, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jSales, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel6Layout.createSequentialGroup()
-										.addComponent(jLabel6, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jSalesSubtotal, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel6Layout.createSequentialGroup()
-										.addComponent(jLabel12, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jSalesTaxes, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addGroup(jPanel6Layout.createSequentialGroup()
-										.addComponent(jLabel7, javax.swing.GroupLayout.PREFERRED_SIZE, 90,
-												javax.swing.GroupLayout.PREFERRED_SIZE)
-										.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-										.addComponent(m_jSalesTotal, javax.swing.GroupLayout.PREFERRED_SIZE, 100,
-												javax.swing.GroupLayout.PREFERRED_SIZE)))
-						.addContainerGap(67, Short.MAX_VALUE)));
-		jPanel6Layout.setVerticalGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel6Layout.createSequentialGroup().addGroup(jPanel6Layout
-						.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-						.addComponent(m_jScrollSales, javax.swing.GroupLayout.PREFERRED_SIZE, 140,
-								javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addGroup(jPanel6Layout.createSequentialGroup()
-								.addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-										.addComponent(jLabel5).addComponent(m_jSales,
-												javax.swing.GroupLayout.PREFERRED_SIZE,
-												javax.swing.GroupLayout.DEFAULT_SIZE,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-								.addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-										.addComponent(jLabel6).addComponent(m_jSalesSubtotal,
-												javax.swing.GroupLayout.PREFERRED_SIZE,
-												javax.swing.GroupLayout.DEFAULT_SIZE,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-								.addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-										.addComponent(jLabel12).addComponent(m_jSalesTaxes,
-												javax.swing.GroupLayout.PREFERRED_SIZE,
-												javax.swing.GroupLayout.DEFAULT_SIZE,
-												javax.swing.GroupLayout.PREFERRED_SIZE))
-								.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-								.addGroup(jPanel6Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-										.addComponent(jLabel7).addComponent(m_jSalesTotal,
-												javax.swing.GroupLayout.PREFERRED_SIZE,
-												javax.swing.GroupLayout.DEFAULT_SIZE,
-												javax.swing.GroupLayout.PREFERRED_SIZE))))
-						.addContainerGap(16, Short.MAX_VALUE)));
-
-		m_jCloseCash.setText(AppLocal.getIntString("Button.CloseCash")); // NOI18N
-		m_jCloseCash.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				m_jCloseCashActionPerformed(evt);
-			}
-		});
-
-		m_jPrintCash.setText(AppLocal.getIntString("Button.PrintCash")); // NOI18N
-		m_jPrintCash.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				m_jPrintCashActionPerformed(evt);
-			}
-		});
-
-		javax.swing.GroupLayout jPanel1Layout = new javax.swing.GroupLayout(jPanel1);
-		jPanel1.setLayout(jPanel1Layout);
-		jPanel1Layout.setHorizontalGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel1Layout.createSequentialGroup().addContainerGap()
-						.addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-								.addGroup(javax.swing.GroupLayout.Alignment.TRAILING,
-										jPanel1Layout.createSequentialGroup().addComponent(m_jPrintCash)
-												.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-												.addComponent(m_jCloseCash))
-								.addComponent(jPanel6, javax.swing.GroupLayout.DEFAULT_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-								.addComponent(jPanel4, javax.swing.GroupLayout.DEFAULT_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-								.addComponent(jPanel5, javax.swing.GroupLayout.DEFAULT_SIZE,
-										javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE))
-						.addContainerGap()));
-		jPanel1Layout.setVerticalGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-				.addGroup(jPanel1Layout.createSequentialGroup().addContainerGap()
-						.addComponent(jPanel4, javax.swing.GroupLayout.PREFERRED_SIZE,
-								javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addComponent(jPanel5, javax.swing.GroupLayout.PREFERRED_SIZE,
-								javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-						.addComponent(jPanel6, javax.swing.GroupLayout.PREFERRED_SIZE,
-								javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-						.addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED, 31, Short.MAX_VALUE)
-						.addGroup(jPanel1Layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
-								.addComponent(m_jCloseCash).addComponent(m_jPrintCash))
-						.addContainerGap()));
-
-		add(jPanel1, java.awt.BorderLayout.CENTER);
-	}// </editor-fold>//GEN-END:initComponents
-
-	private void m_jCloseCashActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jCloseCashActionPerformed
-		if (m_App.getActiveCashIndex() == null || m_PaymentsToClose == null) {
+	private void closeCash() {
+		if (m_App.getActiveCashIndex() == null || m_PaymentsToClose == null)
 			return;
-		}
 		LOGGER.info("event=cash_close_start cashId=" + m_App.getActiveCashIndex() + " sequence="
 				+ m_App.getActiveCashSequence());
 		if (!SupervisorAuthorization.authorize(this, m_App, AppLocal.getIntString("message.authorizedcash"))) {
@@ -507,80 +119,27 @@ public class JPanelCloseMoney extends JPanel implements JPanelView, BeanFactoryA
 				AppLocal.getIntString("message.title"), AppLocal.getIntString("confirm.cancel"),
 				AppLocal.getIntString("confirm.closecash"), false);
 		if (res == JOptionPane.YES_OPTION) {
-
 			try {
 				String cashId = m_App.getActiveCashIndex();
-				Date dNow = com.openbravo.pos.forms.CashSession.close(m_App.getSession(),
-						m_App.getProperties().getHost(), cashId);
+				Date dNow = CashSession.close(m_App.getSession(), m_App.getProperties().getHost(), cashId);
 				m_App.setActiveCash(null, 0, null, null);
-
-				// ponemos la fecha de fin
 				m_PaymentsToClose.setDateEnd(dNow);
-
-				// print report
 				printPayments("Printer.CloseCash");
-
-				// Mostramos el mensaje
 				JOptionPane.showMessageDialog(this, AppLocal.getIntString("message.closecashok"),
 						AppLocal.getIntString("message.title"), JOptionPane.INFORMATION_MESSAGE);
-
 				DatabaseBackup.runDailyBackupIfDue(m_App.getProperties());
 				LOGGER.info("event=cash_close_success cashId=" + cashId);
 			} catch (BasicException e) {
 				LOGGER.log(Level.SEVERE, "event=cash_close_failed phase=close_cash", e);
-				MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"),
-						e);
-				msg.show(this);
+				new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotclosecash"), e).show(this);
 			}
-
 			try {
 				loadData();
 			} catch (BasicException e) {
-				MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("label.noticketstoclose"),
-						e);
-				msg.show(this);
+				new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("label.noticketstoclose"), e).show(this);
 			}
 		} else {
 			LOGGER.info("event=cash_close_cancelled reason=confirmation");
 		}
-	}// GEN-LAST:event_m_jCloseCashActionPerformed
-
-	private void m_jPrintCashActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jPrintCashActionPerformed
-
-		// print report
-		printPayments("Printer.PartialCash");
-
-	}// GEN-LAST:event_m_jPrintCashActionPerformed
-
-	// Variables declaration - do not modify//GEN-BEGIN:variables
-	private javax.swing.JLabel jLabel1;
-	private javax.swing.JLabel jLabel11;
-	private javax.swing.JLabel jLabel12;
-	private javax.swing.JLabel jLabel2;
-	private javax.swing.JLabel jLabel3;
-	private javax.swing.JLabel jLabel4;
-	private javax.swing.JLabel jLabel5;
-	private javax.swing.JLabel jLabel6;
-	private javax.swing.JLabel jLabel7;
-	private javax.swing.JPanel jPanel1;
-	private javax.swing.JPanel jPanel4;
-	private javax.swing.JPanel jPanel5;
-	private javax.swing.JPanel jPanel6;
-	private javax.swing.JTextField m_jCash;
-	private javax.swing.JButton m_jCloseCash;
-	private javax.swing.JTextField m_jCount;
-	private javax.swing.JTextField m_jMaxDate;
-	private javax.swing.JTextField m_jMinDate;
-	private javax.swing.JButton m_jPrintCash;
-	private javax.swing.JTextField m_jSales;
-	private javax.swing.JTextField m_jSalesSubtotal;
-	private javax.swing.JTextField m_jSalesTaxes;
-	private javax.swing.JTextField m_jSalesTotal;
-	private javax.swing.JScrollPane m_jScrollSales;
-	private javax.swing.JScrollPane m_jScrollTableTicket;
-	private javax.swing.JTextField m_jSequence;
-	private javax.swing.JTable m_jTicketTable;
-	private javax.swing.JTable m_jsalestable;
-	// End of variables declaration//GEN-END:variables
-
+	}
 }
