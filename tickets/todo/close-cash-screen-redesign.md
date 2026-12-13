@@ -197,8 +197,16 @@ footer figures together, as before.
 Regression coverage includes single, compound and cascading taxes, repeated
 sales and refunds in a category, a second category, category/footer consistency,
 and both closing/partial receipt templates. Spotless and focused cash-closing,
-on-demand and exchange checks passed after the correction. CI and review status
-for the correction will be checked before merging.
+on-demand and exchange checks passed after the correction. The full local
+post-correction run passed `check`, lane coverage and fast tests, but Derby had
+one failure in the unchanged `ReleaseNotesUiTest` keyboard test: its dialog did
+not acquire initial focus on the macOS desktop. An isolated retry timed out at
+the same initial-focus assertion. No unrelated release-notes code was changed.
+Both GitHub CI runs on `cefc66f3` passed all jobs, including the complete Derby
+and MySQL/PostgreSQL lanes. CodeRabbit marked its sole finding as addressed and
+the thread is resolved. A requested incremental review was rate-limited by the
+service; the completed original review and regression evidence remain available
+on PR #209.
 
 This ticket remains open for slice 2, which requires confirmation of its storage
 design and a separate PR; it is not waiting for manual visual approval.
