@@ -401,6 +401,73 @@ public class CashClosingTest {
 	}
 
 	@Test
+	public void categorySalesCountOriginalBasesOnceForCompoundAndCascadeTaxes() throws Exception {
+		for (String mode : List.of("single", "compound", "cascade")) {
+			try (var fixture = new ModelFixture()) {
+				try (Statement sql = fixture.session.getConnection().createStatement()) {
+					for (String table : List.of("PAYMENTS", "TAXLINES", "TICKETLINES", "TICKETS", "RECEIPTS"))
+						sql.execute("DELETE FROM " + table);
+					sql.execute("UPDATE TAXCATEGORIES SET NAME = 'Compound sales' WHERE ID = 'category'");
+					sql.execute(
+							"INSERT INTO TAXCATEGORIES VALUES ('children', 'Child rules'), ('other', 'Single tax')");
+					sql.execute(
+							"INSERT INTO TAXES VALUES ('child1', 'children', 'tax'), ('child2', 'children', 'tax'), ('other-tax', 'other', NULL)");
+				}
+				double rate = mode.equals("cascade") ? 0.155 : 0.15;
+				addCategorySale(fixture.session.getConnection(), "sale", 100, mode, rate);
+				addCategorySale(fixture.session.getConnection(), "second-sale", 50, mode, rate);
+				addCategorySale(fixture.session.getConnection(), "refund", -20, mode, rate);
+				addCategorySale(fixture.session.getConnection(), "other", 30, "other", 0.21);
+				var model = fixture.payments();
+				var rows = model.getSaleLines().stream().collect(java.util.stream.Collectors
+						.toMap(com.openbravo.pos.panels.PaymentsModel.SalesLine::getTaxName, line -> line));
+				assertEquals(2, rows.size(), mode);
+				assertEquals(130, rows.get("Compound sales").getBase(), 0.000001, mode);
+				assertEquals(130 * rate, rows.get("Compound sales").getTaxes(), 0.000001, mode);
+				assertEquals(30, rows.get("Single tax").getBase(), 0.000001, mode);
+				assertEquals(6.3, rows.get("Single tax").getTaxes(), 0.000001, mode);
+				assertEquals(model.getSalesBase(), rows.values().stream().mapToDouble(line -> line.getBase()).sum(),
+						0.000001, mode);
+				assertEquals(model.getSalesTaxes(), rows.values().stream().mapToDouble(line -> line.getTaxes()).sum(),
+						0.000001, mode);
+				assertEquals(4, model.getReceiptCount());
+				for (String template : List.of("Printer.CloseCash.xml", "Printer.PartialCash.xml")) {
+					var script = com.openbravo.pos.scripting.ScriptFactory
+							.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
+					script.put("payments", model);
+					String output = script
+							.eval(java.nio.file.Files
+									.readString(java.nio.file.Path.of("src-pos/com/openbravo/pos/templates", template)))
+							.toString();
+					org.junit.jupiter.api.Assertions
+							.assertTrue(output.contains(rows.get("Compound sales").printTaxes()));
+					org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.printSalesTotal()));
+				}
+			}
+		}
+	}
+
+	private static void addCategorySale(Connection connection, String receipt, double base, String mode, double rate)
+			throws Exception {
+		String selected = mode.equals("other") ? "other-tax" : "tax";
+		try (Statement sql = connection.createStatement()) {
+			sql.execute(
+					"INSERT INTO RECEIPTS VALUES ('" + receipt + "', 'support-id', TIMESTAMP('2026-12-03 09:00:00'))");
+			sql.execute("INSERT INTO TICKETS VALUES ('" + receipt + "', " + (base < 0 ? 1 : 0) + ", 1)");
+			sql.execute("INSERT INTO TICKETLINES VALUES ('" + receipt + "', 1, " + base + ", '" + selected + "')");
+			sql.execute("INSERT INTO PAYMENTS VALUES ('" + receipt + "', 'cash', " + base * (1 + rate) + ", NULL)");
+			if (mode.equals("single") || mode.equals("other")) {
+				sql.execute("INSERT INTO TAXLINES VALUES ('" + receipt + "', '" + selected + "', " + base + ", "
+						+ base * rate + ")");
+			} else {
+				double secondBase = mode.equals("cascade") ? base * 1.1 : base;
+				sql.execute("INSERT INTO TAXLINES VALUES ('" + receipt + "', 'child1', " + base + ", " + base * 0.1
+						+ "), ('" + receipt + "', 'child2', " + secondBase + ", " + secondBase * 0.05 + ")");
+			}
+		}
+	}
+
+	@Test
 	public void screenLoadsAllTillsWithoutAButtonAndFiltersEmptySessionsImmediately() throws Exception {
 		try (var fixture = new ModelFixture()) {
 			try (Statement sql = fixture.session.getConnection().createStatement()) {
@@ -502,7 +569,7 @@ public class CashClosingTest {
 				sql.execute(
 						"INSERT INTO RECEIPTS VALUES ('even-exchange', 'support-id', TIMESTAMP('2026-12-03 12:05:00'))");
 				sql.execute("INSERT INTO TICKETS VALUES ('even-exchange', 0, 5)");
-				sql.execute("INSERT INTO TICKETLINES VALUES ('even-exchange', 1, 0)");
+				sql.execute("INSERT INTO TICKETLINES (TICKET, UNITS, PRICE) VALUES ('even-exchange', 1, 0)");
 			}
 			var updated = fixture.payments();
 			assertEquals(4, updated.getReceiptCount());
@@ -521,7 +588,7 @@ public class CashClosingTest {
 				sql.execute("DELETE FROM RECEIPTS WHERE ID <> 'r1'");
 				sql.execute("UPDATE TICKETS SET TICKETTYPE = 1 WHERE ID = 'r1'");
 				sql.execute("INSERT INTO PAYMENTS VALUES ('r1', 'cashrefund', -121, NULL)");
-				sql.execute("INSERT INTO TICKETLINES VALUES ('r1', -1, 100)");
+				sql.execute("INSERT INTO TICKETLINES (TICKET, UNITS, PRICE) VALUES ('r1', -1, 100)");
 				sql.execute("INSERT INTO TAXLINES VALUES ('r1', 'tax', -100, -21)");
 			}
 			var payments = fixture.payments();
@@ -694,10 +761,11 @@ public class CashClosingTest {
 				sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255), TICKETTYPE INTEGER, TICKETID INTEGER)");
 				sql.execute(
 						"CREATE TABLE PAYMENTS (RECEIPT VARCHAR(255), PAYMENT VARCHAR(255), TOTAL DOUBLE, PAYMENTLABEL VARCHAR(255))");
-				sql.execute("CREATE TABLE TICKETLINES (TICKET VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE)");
+				sql.execute(
+						"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE, TAXID VARCHAR(255) DEFAULT 'tax')");
 				sql.execute(
 						"CREATE TABLE TAXLINES (RECEIPT VARCHAR(255), TAXID VARCHAR(255), BASE DOUBLE, AMOUNT DOUBLE)");
-				sql.execute("CREATE TABLE TAXES (ID VARCHAR(255), CATEGORY VARCHAR(255))");
+				sql.execute("CREATE TABLE TAXES (ID VARCHAR(255), CATEGORY VARCHAR(255), PARENTID VARCHAR(255))");
 				sql.execute("CREATE TABLE TAXCATEGORIES (ID VARCHAR(255), NAME VARCHAR(255))");
 				sql.execute(
 						"INSERT INTO CLOSEDCASH VALUES ('support-id', 'Caixa 1', 44, TIMESTAMP('2026-12-02 20:40:00'), TIMESTAMP('2026-12-03 13:38:00'))");
@@ -706,9 +774,10 @@ public class CashClosingTest {
 				sql.execute("INSERT INTO TICKETS VALUES ('r1', 0, 1), ('r2', 1, 2), ('r3', 0, 3)");
 				sql.execute(
 						"INSERT INTO PAYMENTS VALUES ('r1', 'cash', 100, NULL), ('r1', 'magcard', 50, NULL), ('r1', 'externalvoucher', 20, 'External voucher'), ('r2', 'cashrefund', -10, NULL), ('r2', 'magcardrefund', -5, NULL), ('r3', 'cash', 25, NULL), ('r1', 'cashin', 80, NULL), ('r1', 'cashout', -30, NULL), ('r1', 'paperin', 11, NULL), ('r1', 'paperout', -4, NULL)");
-				sql.execute("INSERT INTO TICKETLINES VALUES ('r1', 1, 200), ('r2', 1, -10), ('r3', 1, 10)");
+				sql.execute(
+						"INSERT INTO TICKETLINES (TICKET, UNITS, PRICE) VALUES ('r1', 1, 200), ('r2', 1, -10), ('r3', 1, 10)");
 				sql.execute("INSERT INTO TAXLINES VALUES ('r1', 'tax', 200, 42)");
-				sql.execute("INSERT INTO TAXES VALUES ('tax', 'category')");
+				sql.execute("INSERT INTO TAXES (ID, CATEGORY) VALUES ('tax', 'category')");
 				sql.execute("INSERT INTO TAXCATEGORIES VALUES ('category', 'IVA 21%')");
 			}
 		}
