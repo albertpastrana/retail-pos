@@ -165,16 +165,7 @@ public class PaymentsModel {
 			p.m_dSalesTaxes = (Double) rectaxes[0];
 		}
 
-		List<SalesLine> asales = new StaticSentence(app.getSession(),
-				"SELECT TAXCATEGORIES.NAME, SUM(TAXLINES.AMOUNT), SUM(TAXLINES.BASE) "
-						+ "FROM RECEIPTS, TAXLINES, TAXES, TAXCATEGORIES WHERE RECEIPTS.ID = TAXLINES.RECEIPT AND TAXLINES.TAXID = TAXES.ID AND TAXES.CATEGORY = TAXCATEGORIES.ID "
-						+ "AND RECEIPTS.MONEY = ?" + "GROUP BY TAXCATEGORIES.NAME",
-				SerializerWriteString.INSTANCE, new SerializerReadClass(PaymentsModel.SalesLine.class)).list(money);
-		if (asales == null) {
-			p.m_lsales = new ArrayList<SalesLine>();
-		} else {
-			p.m_lsales = asales;
-		}
+		p.m_lsales = loadCategorySales(app, money);
 
 		// Billing is money in (cash/card), not ticket lines paid with a voucher.
 		Object[] recbilling = (Object[]) new StaticSentence(app.getSession(),
@@ -200,6 +191,63 @@ public class PaymentsModel {
 		}
 
 		return p;
+	}
+
+	/**
+	 * A category row describes sales, not the sum of child-tax assessment bases.
+	 * Allocate stored child tax amounts to the tax rule selected on the sale line,
+	 * as the product-sales report does. Even cascading children therefore retain
+	 * one original net sale base; their stored tax amounts are never recalculated.
+	 */
+	private static List<SalesLine> loadCategorySales(AppView app, String money) throws BasicException {
+		List<Object[]> definitions = new StaticSentence(app.getSession(),
+				"SELECT T.ID, T.PARENTID, C.NAME FROM TAXES T JOIN TAXCATEGORIES C ON C.ID = T.CATEGORY", null,
+				new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.STRING, Datas.STRING})).list();
+		Map<String, Object[]> taxes = new HashMap<>();
+		for (Object[] definition : definitions)
+			taxes.put((String) definition[0], definition);
+
+		List<Object[]> bases = new StaticSentence(app.getSession(),
+				"SELECT L.TICKET, L.TAXID, SUM(L.UNITS * L.PRICE) FROM TICKETLINES L "
+						+ "JOIN RECEIPTS R ON R.ID = L.TICKET WHERE R.MONEY = ? GROUP BY L.TICKET, L.TAXID",
+				SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.STRING, Datas.DOUBLE})).list(money);
+		Map<String, Set<String>> selectedTaxes = new HashMap<>();
+		Map<String, SalesLine> categories = new TreeMap<>();
+		for (Object[] row : bases) {
+			String taxId = (String) row[1];
+			Object[] definition = taxes.get(taxId);
+			if (definition == null)
+				continue;
+			selectedTaxes.computeIfAbsent((String) row[0], ignored -> new HashSet<>()).add(taxId);
+			SalesLine category = categories.computeIfAbsent((String) definition[2], SalesLine::new);
+			category.base += row[2] == null ? 0.0 : (Double) row[2];
+		}
+
+		List<Object[]> amounts = new StaticSentence(app.getSession(),
+				"SELECT L.RECEIPT, L.TAXID, SUM(L.AMOUNT) FROM TAXLINES L JOIN RECEIPTS R ON R.ID = L.RECEIPT "
+						+ "WHERE R.MONEY = ? GROUP BY L.RECEIPT, L.TAXID",
+				SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.STRING, Datas.DOUBLE})).list(money);
+		for (Object[] row : amounts) {
+			String taxId = (String) row[1];
+			Object[] original = taxes.get(taxId);
+			Object[] definition = original;
+			Set<String> selected = selectedTaxes.getOrDefault((String) row[0], Collections.emptySet());
+			Set<String> visited = new HashSet<>();
+			while (definition != null && !selected.contains(taxId) && visited.add(taxId)) {
+				taxId = (String) definition[1];
+				definition = taxes.get(taxId);
+			}
+			// Retain tax-only historical entries even when their sale line is absent.
+			if (definition == null || !selected.contains(taxId))
+				definition = original;
+			if (definition != null) {
+				SalesLine category = categories.computeIfAbsent((String) definition[2], SalesLine::new);
+				category.m_SalesTaxes += row[2] == null ? 0.0 : (Double) row[2];
+			}
+		}
+		return new ArrayList<>(categories.values());
 	}
 
 	public int getPayments() {
@@ -341,6 +389,15 @@ public class PaymentsModel {
 		private String m_SalesTaxName;
 		private Double m_SalesTaxes;
 		private Double base;
+
+		public SalesLine() {
+		}
+
+		private SalesLine(String name) {
+			m_SalesTaxName = name;
+			base = 0.0;
+			m_SalesTaxes = 0.0;
+		}
 
 		public void readValues(DataRead dr) throws BasicException {
 			m_SalesTaxName = dr.getString(1);

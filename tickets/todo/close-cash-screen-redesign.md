@@ -131,7 +131,8 @@ The original checkout has unrelated work and was not edited.
   It uses theme tokens, bundled fonts, content-derived layouts and 48px action
   targets. The unopened action routes to `JPanelTicketSales`.
 - `PaymentsModel` now includes each method's movement count in both existing
-  grouped queries. Monetary queries and receipt templates are unchanged.
+  grouped queries. Payment monetary aggregates and receipt templates are unchanged;
+  category sale-base aggregation is corrected as recorded below.
 - The payment total includes operational cash in/out, as the existing receipt
   does. Internal `paperin`/`paperout` rows are omitted from this table, matching
   the receipt's aggregate exclusion; they never contribute to expected cash.
@@ -169,6 +170,35 @@ close, failure recovery and physical printing have not been manually verified.
 Automated verification is the delivery gate; those optional manual scenarios
 do not block the authorised PR/merge requested on 2026-12-13.
 
-GitHub CI and CodeRabbit review will be checked on the PR before rebase merge.
+PR: https://github.com/albertpastrana/retail-pos/pull/209
+
+Initial GitHub CI passed format, fast, Derby, external MySQL/PostgreSQL and
+`check` jobs. CodeRabbit completed its review with one valid finding: the former
+category aggregation summed one sale's base for each child tax. The newly
+visible category base/total could therefore disagree with the footer.
+
+### Category-base rule (review correction)
+
+A category row represents original net sales, not the sum of child assessment
+bases. Use each ticket line's `UNITS * PRICE` exactly once, grouped by the tax
+category of the rule selected on that line. Allocate stored child tax amounts
+up the tax-parent chain to that selected rule, following the existing
+`ProductSalesRepository` allocation rule. This also covers nested children and
+children whose category differs from the selected rule's category.
+
+For both parallel and cascading child taxes, keep the original net sale base;
+sum the stored child tax amounts without recalculating tax or adding tax-on-tax
+assessment bases to sales. Refund bases/amounts remain signed. Single-tax sales
+keep their original base and tax. Tax-only historical entries without a matching
+sale line retain their stored tax amount under their own category, with zero
+sale base. The existing billing adjustment still scales category figures and
+footer figures together, as before.
+
+Regression coverage includes single, compound and cascading taxes, repeated
+sales and refunds in a category, a second category, category/footer consistency,
+and both closing/partial receipt templates. Spotless and focused cash-closing,
+on-demand and exchange checks passed after the correction. CI and review status
+for the correction will be checked before merging.
+
 This ticket remains open for slice 2, which requires confirmation of its storage
 design and a separate PR; it is not waiting for manual visual approval.
