@@ -81,6 +81,7 @@ class CustomerVisitIT {
 				customerLockSurvivesCursorClose(fixture, sales);
 				quotedAmountMustMatch(session, sales, visit);
 				collectionDoesNotDependOnItems(session, sales, visit);
+				failedCommitBoundary(fixture);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
 				try (var sql = session.getConnection().createStatement();
@@ -263,6 +264,8 @@ class CustomerVisitIT {
 		double stockBefore = stock(session);
 		long receipts = count(session, "RECEIPTS");
 		TicketInfo edited = first.copyTicket();
+		sales.validateLinkedReturn(edited, first.getId());
+		assertThatThrownBy(() -> sales.validateLinkedReturn(edited, null)).isInstanceOf(BasicException.class);
 		sales.replaceTicket(edited, first, "0", null);
 		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
 		assertThat(stock(session)).isEqualTo(stockBefore);
@@ -407,6 +410,62 @@ class CustomerVisitIT {
 		refund.addLine(line);
 		refund.getPayments().add(new PaymentInfoTicket(refund.getTotal(), "cashrefund"));
 		return refund;
+	}
+	private void failedCommitBoundary(Fixture fixture) throws Exception {
+		Session session = fixture.session;
+		Connection physical = session.getConnection();
+		try (var sql = physical.createStatement()) {
+			sql.executeUpdate("CREATE TABLE RECOVERY_BOUNDARY (ID INTEGER PRIMARY KEY)");
+		}
+		var failCommit = new java.util.concurrent.atomic.AtomicBoolean(true);
+		var failRollback = new java.util.concurrent.atomic.AtomicBoolean(false);
+		Connection proxy = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{Connection.class}, (instance, method, args) -> {
+					if (method.getName().equals("commit") && failCommit.getAndSet(false))
+						throw new SQLException("Injected failure before JDBC commit");
+					if (method.getName().equals("rollback") && failRollback.get())
+						throw new SQLException("Injected rollback failure");
+					try {
+						return method.invoke(physical, args);
+					} catch (java.lang.reflect.InvocationTargetException exception) {
+						throw exception.getCause();
+					}
+				});
+		var field = Session.class.getDeclaredField("m_c");
+		field.setAccessible(true);
+		field.set(session, proxy);
+		assertThatThrownBy(() -> recoveryInsert(session, 1)).isInstanceOf(BasicException.class);
+		assertThat(session.isTransaction()).isFalse();
+		assertThat(session.getConnection().getAutoCommit()).isFalse();
+		com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(session);
+		assertThat(session.getConnection().getAutoCommit()).isTrue();
+		recoveryInsert(session, 2);
+		failCommit.set(true);
+		failRollback.set(true);
+		assertThatThrownBy(() -> recoveryInsert(session, 3)).isInstanceOf(BasicException.class);
+		com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(session);
+		assertThat(session.getConnection()).isNotSameAs(proxy);
+		recoveryInsert(session, 4);
+		try (var sql = session.getConnection().createStatement();
+				var rows = sql.executeQuery("SELECT ID FROM RECOVERY_BOUNDARY ORDER BY ID")) {
+			List<Integer> ids = new ArrayList<>();
+			while (rows.next())
+				ids.add(rows.getInt(1));
+			assertThat(ids).containsExactly(2, 4);
+		}
+	}
+	private static void recoveryInsert(Session session, int id) throws BasicException {
+		new com.openbravo.data.loader.Transaction<Void>(session) {
+			@Override
+			protected Void transact() throws BasicException {
+				try (var sql = session.getConnection().createStatement()) {
+					sql.executeUpdate("INSERT INTO RECOVERY_BOUNDARY VALUES (" + id + ")");
+				} catch (SQLException exception) {
+					throw new BasicException(exception);
+				}
+				return null;
+			}
+		}.execute();
 	}
 	private void quotedAmountMustMatch(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		String customer = customer(session);
