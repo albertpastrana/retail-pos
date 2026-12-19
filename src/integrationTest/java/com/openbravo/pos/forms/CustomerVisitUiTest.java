@@ -184,7 +184,7 @@ class CustomerVisitUiTest {
 			assertThat(excess.getSelectedIndex()).isZero();
 		}
 		if (mode == 0 || mode == 3) {
-			Path directory = Path.of(System.getProperty("pos.test.outputDir"), "reports", "customer-visit-ui");
+			Path directory = Path.of(System.getProperty("pos.test.outputDir", "build"), "reports", "customer-visit-ui");
 			Files.createDirectories(directory);
 			BufferedImage screenshot = new BufferedImage(dialog.getWidth(), dialog.getHeight(),
 					BufferedImage.TYPE_INT_RGB);

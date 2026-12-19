@@ -1039,6 +1039,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction<CashSession> t = new Transaction<CashSession>(s) {
 			public CashSession transact() throws BasicException {
+				if (ticket.getOriginalTicket() != null)
+					lockTicket(ticket.getOriginalTicket());
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
@@ -1054,9 +1056,6 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 							|| !Integer.valueOf(TicketInfo.RECEIPT_NORMAL).equals(original[0])
 							|| !java.util.Objects.equals(original[1], ticket.getCustomerId()))
 						throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
-					// Serialize linked returns, including cash-only ordinary refunds.
-					new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?",
-							SerializerWriteString.INSTANCE).exec(ticket.getOriginalTicket());
 					Integer number = (Integer) new PreparedSentence(s, "SELECT TICKETID FROM TICKETS WHERE ID = ?",
 							SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE)
 							.find(ticket.getOriginalTicket());
@@ -1275,6 +1274,38 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			}
 			throw e;
 		}
+	}
+
+	private void lockTicket(String id) throws BasicException {
+		new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?", SerializerWriteString.INSTANCE)
+				.exec(id);
+	}
+
+	/**
+	 * Replace before saving, in the same transaction, so quantity/debt checks see
+	 * only the other refunds. A linked original cannot be removed or duplicated.
+	 */
+	public final CashSession replaceTicket(TicketInfo replacement, TicketInfo previous, String location,
+			String terminal) throws BasicException {
+		return new Transaction<CashSession>(s) {
+			@Override
+			protected CashSession transact() throws BasicException {
+				if (previous.getOriginalTicket() != null)
+					lockTicket(previous.getOriginalTicket());
+				lockTicket(previous.getId());
+				TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
+				if (current == null || !current.getId().equals(previous.getId()))
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				List linked = new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
+						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
+				if (!linked.isEmpty())
+					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
+				deleteTicket(current, location);
+				if (replacement.getCustomerId() != null)
+					replacement.setCustomer(loadCustomerExt(replacement.getCustomerId()));
+				return saveTicket(replacement, location, terminal);
+			}
+		}.execute();
 	}
 
 	private boolean reduceCustomerAccount(TicketInfo ticket) throws BasicException {

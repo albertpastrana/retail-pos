@@ -156,7 +156,7 @@ public class CustomerSheet extends JDialog {
 					if (saved.collection() != null)
 						printAccount(saved.collection());
 				} catch (Exception exception) {
-					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.account.printerror"));
+					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.printerror"));
 				}
 			}
 		});

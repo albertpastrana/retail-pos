@@ -1326,7 +1326,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 								m_App.getSession()) {
 							@Override
 							protected com.openbravo.pos.forms.CashSession transact() throws BasicException {
-								com.openbravo.pos.forms.CashSession active = dlSales.saveTicket(ticket,
+								com.openbravo.pos.forms.CashSession active = m_ticketsbag.saveTicket(ticket,
 										m_App.getInventoryLocation(), m_App.getProperties().getHost());
 								m_ticketsbag.completePayment();
 								return active;
