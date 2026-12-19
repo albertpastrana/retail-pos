@@ -944,7 +944,6 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		m_ticketCopy = null;
 		m_TicketsBagTicketBag.showRefund();
-		m_panelticketedit.showRefundLines(aRefundLines);
 
 		TicketInfo refundticket = new TicketInfo();
 		refundticket.setTicketType(TicketInfo.RECEIPT_REFUND);
@@ -954,6 +953,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 				.toString(m_ticket.getPayments().stream().anyMatch(payment -> "debt".equals(payment.getName()))));
 		refundticket.setPayments(m_ticket.getPayments());
 		m_panelticketedit.setActiveTicket(refundticket, null);
+		m_panelticketedit.showRefundLines(aRefundLines);
 
 	}// GEN-LAST:event_m_jRefundActionPerformed
 

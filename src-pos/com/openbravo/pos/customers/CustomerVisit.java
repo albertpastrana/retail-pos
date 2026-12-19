@@ -75,12 +75,20 @@ public final class CustomerVisit {
 		for (Object[] refund : refunds) {
 			if (Objects.equals(excludedRefund, refund[2]))
 				continue;
-			TicketInfo prior = sales.loadTicket((Integer) refund[0], (Integer) refund[1]);
-			if (prior == null || !Objects.equals(prior.getId(), refund[2]))
-				throw changed();
+			TicketInfo prior = loadExpectedTicket((Integer) refund[0], (Integer) refund[1], (String) refund[2]);
 			history.add(prior);
 		}
 		return history;
+	}
+	private TicketInfo loadExpectedTicket(int type, int number, String id) throws BasicException {
+		TicketInfo ticket = sales.loadTicket(type, number);
+		// loadTicket hydrates the header, lines and payments separately at READ
+		// COMMITTED. Reject a receipt removed while those pieces were read.
+		if (ticket == null || !Objects.equals(ticket.getId(), id)
+				|| new PreparedSentence(session, "SELECT ID FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE,
+						SerializerReadString.INSTANCE).find(id) == null)
+			throw changed();
+		return ticket;
 	}
 	private double[] remainingUnits(TicketInfo original, List<TicketInfo> history) throws BasicException {
 		BigDecimal[] units = original.getLines().stream().map(l -> BigDecimal.valueOf(Math.max(0, l.getMultiply())))
@@ -105,7 +113,7 @@ public final class CustomerVisit {
 	public static double returnUnits(double requested, double remaining) {
 		if (!Double.isFinite(requested) || requested <= 0 || requested > remaining + 0.000001)
 			throw new IllegalArgumentException();
-		return Math.abs(requested - remaining) <= 0.000001 ? remaining : requested;
+		return Math.min(requested, remaining);
 	}
 	public static boolean isReturnAdjustment(TicketLineInfo line) {
 		return "total".equals(line.getProperty("discount.scope")) || LoyaltyStamps.isRedemption(line);
@@ -128,6 +136,8 @@ public final class CustomerVisit {
 							.filter(item -> item.sale() == selection.sale() && item.line() == selection.line())
 							.findFirst().orElseThrow(CustomerVisit::changed).ticketId());
 				sales.lockTickets(originals);
+				if (terminal != null)
+					CashSession.lockTerminal(session, terminal);
 				// All ticket UUID locks precede customer locks, including exchanges.
 				new PreparedSentence(session, "UPDATE CUSTOMERS SET ID = ID WHERE ID = ?",
 						SerializerWriteString.INSTANCE).exec(customerId);
@@ -239,9 +249,7 @@ public final class CustomerVisit {
 				.find(refund.getOriginalTicket());
 		if (row == null)
 			throw changed();
-		TicketInfo original = sales.loadTicket((Integer) row[0], (Integer) row[1]);
-		if (original == null || !Objects.equals(original.getId(), refund.getOriginalTicket()))
-			throw changed();
+		TicketInfo original = loadExpectedTicket((Integer) row[0], (Integer) row[1], refund.getOriginalTicket());
 		if (original.getLines().stream().noneMatch(CustomerVisit::isReturnAdjustment))
 			return;
 		// Units and paid value must come from the same materialized history.
@@ -273,7 +281,17 @@ public final class CustomerVisit {
 			taxes.calculateTaxes(returned);
 			already = already.add(CustomerAccount.money(-returned.getTotal()));
 		}
-		BigDecimal target = CustomerAccount.money(cumulative.getTotal()).subtract(already).max(BigDecimal.ZERO);
+		boolean complete = true;
+		for (int i = 0; i < original.getLinesCount(); i++) {
+			TicketLineInfo line = original.getLine(i);
+			if (line.getMultiply() > 0 && line.getPrice() >= 0 && !isReturnAdjustment(line)
+					&& remaining[i] - selected.getOrDefault(i, 0.0) > 0)
+				complete = false;
+		}
+		BigDecimal cumulativeValue = complete && original.getLines().stream().anyMatch(LoyaltyStamps::isRedemption)
+				? CustomerAccount.money(discountedMerchandise(original, taxes, true).getTotal())
+				: CustomerAccount.money(cumulative.getTotal());
+		BigDecimal target = cumulativeValue.subtract(already).max(BigDecimal.ZERO);
 		double raw = -refund.getTotal();
 		if (raw > 0) {
 			double factor = target.doubleValue() / raw;
@@ -340,7 +358,7 @@ public final class CustomerVisit {
 				.find(refund.getOriginalTicket());
 		if (row == null)
 			throw changed();
-		TicketInfo original = sales.loadTicket((Integer) row[0], (Integer) row[1]);
+		TicketInfo original = loadExpectedTicket((Integer) row[0], (Integer) row[1], refund.getOriginalTicket());
 		TicketInfo priced = pricedReturn(original, refund, excludedRefund);
 		if (priced == null)
 			return;
@@ -379,7 +397,41 @@ public final class CustomerVisit {
 		if (CustomerAccount.money(actual.getTotal()).compareTo(CustomerAccount.money(priced.getTotal())) != 0)
 			throw changed();
 	}
-	private static double returnPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
+	private double returnPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
+		double price = totalDiscountPrice(original, merchandise);
+		if (merchandise.isProductCom() || original.getLines().stream().noneMatch(LoyaltyStamps::isRedemption))
+			return price;
+		try {
+			TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
+			TicketInfo base = new TicketInfo();
+			for (TicketLineInfo source : original.getLines())
+				if (source.getMultiply() > 0 && source.getPrice() >= 0 && !source.isProductCom()
+						&& !isReturnAdjustment(source)) {
+					TicketLineInfo line = source.copyTicketLine();
+					line.setPrice(totalDiscountPrice(original, source));
+					base.addLine(line);
+				}
+			taxes.calculateTaxes(base);
+			double target = discountedMerchandise(original, taxes, false).getTotal();
+			double factor = base.getTotal() == 0 ? (target == 0 ? 1 : Double.NaN) : target / base.getTotal();
+			if (!Double.isFinite(factor) || factor < 0 || factor > 1.000001)
+				throw changed();
+			return price * factor;
+		} catch (TaxesException exception) {
+			throw new BasicException(exception);
+		}
+	}
+	private TicketInfo discountedMerchandise(TicketInfo original, TaxesLogic taxes, boolean includeCom)
+			throws TaxesException {
+		TicketInfo total = new TicketInfo();
+		for (TicketLineInfo line : original.getLines())
+			if (isReturnAdjustment(line)
+					|| (line.getMultiply() > 0 && line.getPrice() >= 0 && (includeCom || !line.isProductCom())))
+				total.addLine(line.copyTicketLine());
+		taxes.calculateTaxes(total);
+		return total;
+	}
+	private static double totalDiscountPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
 		if (merchandise.isProductCom())
 			return merchandise.getPrice();
 		double base = 0;
@@ -387,9 +439,9 @@ public final class CustomerVisit {
 		for (TicketLineInfo line : original.getLines()) {
 			if (!Objects.equals(line.getTaxInfo().getId(), merchandise.getTaxInfo().getId()))
 				continue;
-			if (isReturnAdjustment(line))
+			if ("total".equals(line.getProperty("discount.scope")))
 				discount += line.getSubValue();
-			else if (!line.isProductCom())
+			else if (!line.isProductCom() && !LoyaltyStamps.isRedemption(line))
 				base += line.getSubValue();
 		}
 		if (discount == 0)
