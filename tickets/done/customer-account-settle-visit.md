@@ -167,3 +167,30 @@ Reproduce the light-theme gallery:
 - The visual E2E source and self-contained HTML generator are recovered and
   compile. The lost gallery has not yet been regenerated during this checkpoint;
   the requested single commit takes priority before continuing that work.
+
+## PR review corrections — 2026-12-19
+
+- PR: https://github.com/albertpastrana/retail-pos/pull/211. Initial GitHub
+  Spotless, fast, Derby, external-database and check jobs all passed.
+- CodeRabbit's six findings were verified and addressed. Original receipts with
+  linked returns cannot be edited; persistence rejects the replacement before
+  writing it. Linked refunds can be edited: the old receipt is deleted and its
+  replacement validated/saved in one transaction, retaining all other returns in
+  the quantity check. The completed-sales UI routes through this atomic method.
+- Ordinary linked refunds acquire their original-ticket lock before cash-session
+  or other consistent reads. Visit settlement locks selected originals before
+  reading its snapshot. Regression tests use two sessions at REPEATABLE READ:
+  an ordinary refund or settlement waits for the first return, then rejects the
+  second return of the same unit without duplicating stock/payment effects.
+- Total-discount lines are allocated to their eligible merchandise by tax group
+  for both quoted and saved returns. A €100 article with a €10 total discount
+  returns €90, also over successive fractional returns, without issuing an
+  artificial excess voucher. Undiscounted returns retain their value.
+- Refund printing failures now state that settlement is saved and direct the
+  cashier to reprint the refund receipt (including its voucher code). Guidance
+  and the linked-sale edit message are translated in all three languages.
+- Standalone UI runs default screenshot output to `build` when no lane property
+  is configured. The standalone 24-scenario UI test passes, as do both visual
+  E2Es, formatting and test-lane coverage. Expanded discount, replacement,
+  rollback and concurrency coverage passes on Derby, MySQL and PostgreSQL for
+  fresh and upgraded databases. Shared-ticket and exchange checks also pass.
