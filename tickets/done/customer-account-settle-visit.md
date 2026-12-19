@@ -239,3 +239,25 @@ Reproduce the light-theme gallery:
   synchronization in the temporary display); its disposable container was stopped.
   This does not replace the passing modal/controller/persistence regressions or
   the required GitHub CI checks, and is not reported as a successful E2E run.
+
+## Third review corrections — 2026-12-19
+
+- Use exclusive no-op UPDATE locks for customers and selected original UUIDs,
+  not cursor-scoped FOR UPDATE reads. They survive result-set closure at Derby
+  READ COMMITTED and retain the same lock order on MySQL/PostgreSQL. A two-session
+  test invokes the lock, closes the statement, and verifies a competing collection
+  cannot proceed until commit; it passes on all three engines, fresh and upgraded.
+- Settlement requires `sales.Total`; selecting/saving any return additionally
+  requires `sales.RefundTicket`. The entry button, row editing, confirmation and
+  persistence handoff check the active user's permissions. UI tests use actual
+  restricted role XML (checkout-only, refund-only and neither), including attempts
+  to invoke saving after programmatically changing a disabled return selection.
+- Before approval, card guidance explicitly says not to use the terminal yet.
+  Only after supervisor approval does a contextual confirmation show the external
+  amount/direction and ask the cashier to confirm terminal completion. Approval
+  cancellation cannot reach this handoff. Three-language/both-theme tests verify
+  rejected approvals open no terminal prompt and authorized card collection opens
+  exactly one completion prompt. The POS remains a manual terminal integration.
+- Targeted Derby/credit/exchange checks, all 24 modal scenarios plus restricted-role
+  and cancellation coverage, both external databases, formatting and lane assignment
+  pass. The existing native-display retry limitation above remains unchanged.

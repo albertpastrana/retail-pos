@@ -91,15 +91,19 @@ public final class CustomerVisit {
 			protected Result transact() throws BasicException {
 				// Lock selected originals before any consistent read establishes a
 				// MySQL REPEATABLE READ snapshot. Ordinary refunds lock these too.
-				for (int number : returns.stream().map(Return::sale).distinct().sorted().toList()) {
-					if (new PreparedSentence(session,
-							"SELECT ID FROM TICKETS WHERE TICKETTYPE = 0 AND TICKETID = ? FOR UPDATE",
-							SerializerWriteInteger.INSTANCE, SerializerReadString.INSTANCE).find(number) == null)
-						throw changed();
-				}
+				Set<String> originals = new TreeSet<>();
+				for (Return selection : returns)
+					originals.add(expected.items().stream()
+							.filter(item -> item.sale() == selection.sale() && item.line() == selection.line())
+							.findFirst().orElseThrow(CustomerVisit::changed).ticketId());
+				for (String id : originals)
+					new PreparedSentence(session, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?",
+							SerializerWriteString.INSTANCE).exec(id);
 				// Use the same original-before-customer order as refunds/replacements.
+				new PreparedSentence(session, "UPDATE CUSTOMERS SET ID = ID WHERE ID = ?",
+						SerializerWriteString.INSTANCE).exec(customerId);
 				Object[] locked = (Object[]) new PreparedSentence(session,
-						"SELECT ID, CURDEBT FROM CUSTOMERS WHERE ID = ? FOR UPDATE", SerializerWriteString.INSTANCE,
+						"SELECT ID, CURDEBT FROM CUSTOMERS WHERE ID = ?", SerializerWriteString.INSTANCE,
 						new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.DOUBLE})).find(customerId);
 				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
 					throw changed();
