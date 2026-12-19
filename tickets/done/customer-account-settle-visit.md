@@ -296,3 +296,28 @@ Reproduce the light-theme gallery:
   reconciliation. It proves exactly one terminal handoff, preserved amount,
   unchanged failed-operation state and no duplicate card collection. Targeted
   Derby/controller/UI, external database, formatting and lane checks pass.
+
+## Fifth review corrections — 2026-12-19
+
+- Ordinary Sales History refund pickers now offer remaining quantities, preserving
+  original-line IDs after filtering returned lines. A controller regression verifies
+  that a half-unit already returned leaves only the remaining half in the picker.
+  Gift vouchers and adjustment-only remainders cannot become merchandise refunds.
+- A shared read-only linked-return preflight runs before the payment dialog; the
+  same check is repeated under the original lock during persistence. Editing a
+  saved refund excludes only that old receipt during preflight, while atomic
+  replacement removes it before the authoritative check. Other returns still count.
+- The additional JDBC commit comment was explicitly unverified, not an observed
+  natural driver failure. Defensively, the touched failed-payment/settlement UI
+  boundaries now roll back pending JDBC work even when Session already cleared
+  its transaction flag; rollback failures abort/discard that connection before
+  manual reconciliation or reuse. Shared Session/Transaction semantics are not
+  otherwise changed, and this does not remove server-commit ambiguity.
+- JDBC fault injection on actual Derby/MySQL/PostgreSQL connections models a
+  failure before commit while writes remain pending, then a rollback failure.
+  Cleanup removes/discards those pending writes: later successful transactions
+  retain only their own rows. This tests the defensive boundary without claiming
+  to have reproduced spontaneous driver commit failures.
+- Visit loading uses the account statement's stored-balance snapshot and rejects
+  disappearing source receipts cleanly, rather than combining an earlier customer
+  balance with a later movement snapshot.

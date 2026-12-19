@@ -44,6 +44,8 @@ public final class CustomerVisit {
 						|| movement.pending().signum() <= 0)
 					continue;
 				TicketInfo sale = sales.loadTicket(TicketInfo.RECEIPT_NORMAL, movement.number());
+				if (sale == null)
+					throw changed();
 				double[] remaining = remaining(sale);
 				for (int i = 0; i < remaining.length; i++) {
 					TicketLineInfo line = sale.getLine(i);
@@ -54,18 +56,26 @@ public final class CustomerVisit {
 				}
 			}
 		}
-		return new Snapshot(CustomerAccount.money(customer.getCurdebt()), List.copyOf(items));
+		return new Snapshot(account.storedBalance().setScale(2, java.math.RoundingMode.HALF_UP), List.copyOf(items));
 	}
 	/**
 	 * Quantity is tracked by original line, never by product (which can repeat).
 	 */
 	public double[] remaining(TicketInfo original) throws BasicException {
+		return remaining(original, null);
+	}
+	public double[] remaining(TicketInfo original, String excludedRefund) throws BasicException {
 		double[] units = original.getLines().stream().mapToDouble(l -> Math.max(0, l.getMultiply())).toArray();
 		List<Object[]> refunds = new PreparedSentence(session,
-				"SELECT TICKETTYPE, TICKETID FROM TICKETS WHERE ORIGINALTICKET = ?", SerializerWriteString.INSTANCE,
-				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.INT})).list(original.getId());
+				"SELECT TICKETTYPE, TICKETID, ID FROM TICKETS WHERE ORIGINALTICKET = ?", SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.INT, Datas.STRING})).list(original.getId());
 		for (Object[] refund : refunds) {
-			for (TicketLineInfo line : sales.loadTicket((Integer) refund[0], (Integer) refund[1]).getLines()) {
+			if (Objects.equals(excludedRefund, refund[2]))
+				continue;
+			TicketInfo prior = sales.loadTicket((Integer) refund[0], (Integer) refund[1]);
+			if (prior == null)
+				throw changed();
+			for (TicketLineInfo line : prior.getLines()) {
 				String index = line.getProperty("refund.originalLine");
 				if (index != null) {
 					try {

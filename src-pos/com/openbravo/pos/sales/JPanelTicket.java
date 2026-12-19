@@ -1338,6 +1338,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						ticket.setActiveCash(cash.getId());
 						ticket.setDate(cash.getOperationTime());
 					} catch (BasicException eData) {
+						com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(m_App.getSession());
 						failureReason = "persistence_failed";
 						LOGGER.log(Level.SEVERE, "event=" + (refund ? "refund" : "ticket")
 								+ "_persistence_failed ticket=" + ticket.getId() + " total=" + ticket.getTotal(),

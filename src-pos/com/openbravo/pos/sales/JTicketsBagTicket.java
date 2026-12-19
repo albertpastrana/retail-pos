@@ -164,6 +164,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
 				return false;
 			}
+			m_dlSales.validateLinkedReturn(m_panelticketedit.getActiveTicket(),
+					m_ticketCopy == null ? null : m_ticketCopy.getId());
 			return true;
 		} catch (BasicException exception) {
 			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"), exception).show(this);
@@ -891,10 +893,26 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		java.util.List aRefundLines = new ArrayList();
 
-		for (int i = 0; i < m_ticket.getLinesCount(); i++) {
-			TicketLineInfo newline = new TicketLineInfo(m_ticket.getLine(i));
-			newline.setProperty("refund.originalLine", Integer.toString(i));
-			aRefundLines.add(newline);
+		try {
+			double[] remaining = new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales)
+					.remaining(m_ticket);
+			for (int i = 0; i < m_ticket.getLinesCount(); i++) {
+				if (remaining[i] <= 0 || m_ticket.getLine(i).isGiftVoucher())
+					continue;
+				TicketLineInfo newline = new TicketLineInfo(m_ticket.getLine(i));
+				newline.setMultiply(remaining[i]);
+				newline.setProperty("refund.originalLine", Integer.toString(i));
+				aRefundLines.add(newline);
+			}
+		} catch (BasicException exception) {
+			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("customer.visit.changed"), exception)
+					.show(this);
+			return;
+		}
+		if (aRefundLines.stream().noneMatch(
+				value -> !((TicketLineInfo) value).isProductCom() && ((TicketLineInfo) value).getPrice() >= 0)) {
+			javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("message.refundnone"));
+			return;
 		}
 
 		m_ticketCopy = null;
