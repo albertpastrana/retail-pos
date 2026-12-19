@@ -79,6 +79,8 @@ class CustomerVisitIT {
 				concurrentReturns(fixture, sales, visit);
 				concurrentCollectionReplacement(fixture, sales, visit);
 				customerLockSurvivesCursorClose(fixture, sales);
+				quotedAmountMustMatch(session, sales, visit);
+				collectionDoesNotDependOnItems(session, sales, visit);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
 				try (var sql = session.getConnection().createStatement();
@@ -99,8 +101,8 @@ class CustomerVisitIT {
 		String customer = customer(session);
 		TicketInfo original = sale(sales, customer, 4, 50);
 		double cash = sales.getCashTotal("visit-cash");
-		visit.settle(customer, visit.load(customer), List.of(), new BigDecimal("20.00"), "magcard", "paperout",
-				new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		visit.settle(customer, visit.load(customer), List.of(), BigDecimal.ZERO, new BigDecimal("20.00"), "magcard",
+				"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null);
 		assertThat(sales.getCashTotal("visit-cash")).isEqualTo(cash);
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("180");
 		var stale = visit.load(customer);
@@ -200,8 +202,9 @@ class CustomerVisitIT {
 	}
 	static CustomerVisit.Result settle(CustomerVisit visit, String customer, CustomerVisit.Snapshot snapshot,
 			List<CustomerVisit.Return> selected, double collect) throws BasicException {
-		return visit.settle(customer, snapshot, selected, BigDecimal.valueOf(collect), "cash", "paperout",
-				new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		return visit.settle(customer, snapshot, selected, visit.quoteReturns(snapshot, selected),
+				BigDecimal.valueOf(collect), "cash", "paperout", new UserInfo("0", "Administrator"), "visit-cash", "0",
+				null);
 	}
 
 	private void discountedReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
@@ -405,12 +408,58 @@ class CustomerVisitIT {
 		refund.getPayments().add(new PaymentInfoTicket(refund.getTotal(), "cashrefund"));
 		return refund;
 	}
+	private void quotedAmountMustMatch(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		String child = UUID.randomUUID().toString();
+		String bool = session.getConnection().getMetaData().getDatabaseProductName().contains("Derby") ? "0" : "FALSE";
+		try (var sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, PARENTID, RATE, RATECASCADE, RATEORDER) VALUES ('"
+					+ child + "', 'Quote test " + child + "', '000', '000', 0, " + bool + ", 0)");
+			try {
+				var snapshot = visit.load(customer);
+				var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+				BigDecimal approved = visit.quoteReturns(snapshot, selected);
+				assertThat(approved).isEqualByComparingTo("50");
+				long receipts = count(session, "RECEIPTS");
+				long vouchers = count(session, "GIFTVOUCHERS");
+				double stockBefore = stock(session);
+				sql.executeUpdate("UPDATE TAXES SET RATE = 0.1 WHERE ID = '" + child + "'");
+				assertThat(visit.load(customer)).isEqualTo(snapshot);
+				assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("55");
+				assertThatThrownBy(() -> visit.settle(customer, snapshot, selected, approved, BigDecimal.ZERO, "cash",
+						"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null))
+						.isInstanceOf(BasicException.class);
+				assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+				assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+				assertThat(stock(session)).isEqualTo(stockBefore);
+			} finally {
+				sql.executeUpdate("DELETE FROM TAXES WHERE ID = '" + child + "'");
+			}
+		}
+	}
+	private void collectionDoesNotDependOnItems(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		var snapshot = visit.load(customer);
+		TicketInfo successor = original.copyTicket();
+		successor.setLine(0, new TicketLineInfo("Visit article 0", "000", 1, 50, original.getLine(0).getTaxInfo()));
+		sales.replaceTicket(successor, original, "0", null);
+		assertThat(visit.load(customer)).isNotEqualTo(snapshot);
+		var result = visit.settle(customer, snapshot, List.of(), BigDecimal.ZERO, new BigDecimal("20.00"), "magcard",
+				"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		assertThat(result.collection()).isNotNull();
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
+	}
 
 	private void concurrentReturns(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		for (boolean settlement : new boolean[]{false, true}) {
 			String customer = customer(fixture.session);
 			TicketInfo original = sale(sales, customer, 1, 50);
 			var expected = visit.load(customer);
+			var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+			BigDecimal approved = visit.quoteReturns(expected, selected);
 			TicketInfo first = cashRefund(sales, original, 1);
 			TicketInfo second = cashRefund(sales, original, 1);
 			long receipts = count(fixture.session, "RECEIPTS");
@@ -427,8 +476,9 @@ class CustomerVisitIT {
 				var future = executor.submit(() -> {
 					started.countDown();
 					if (settlement) {
-						settle(new CustomerVisit(contender, other), customer, expected,
-								List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1)), 0);
+						new CustomerVisit(contender, other).settle(customer, expected, selected, approved,
+								BigDecimal.ZERO, "cash", "paperout", new UserInfo("0", "Administrator"), "visit-cash",
+								"0", null);
 					} else {
 						other.saveTicket(second, "0");
 					}

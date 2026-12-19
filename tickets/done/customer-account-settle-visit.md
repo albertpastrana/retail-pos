@@ -267,3 +267,32 @@ Reproduce the light-theme gallery:
   Defaults prefer an allowed method. Restricted-role UI coverage verifies that
   withheld card collection or all excess-refund methods cannot be used even when
   checkout/refund actions themselves are granted; the account remains unchanged.
+
+## Fourth review corrections — 2026-12-19
+
+- Reject known linked-original edits both on opening the editor and in
+  `preparePayment`, before any payment dialog. The locked persistence veto remains
+  for races; failed ordinary card checkout now enters the same recovery path as
+  visit settlement. A controller test verifies the pre-payment veto.
+- Collection-only settlement depends on the locked account balance, not pending
+  receipt instances or tax/item calculations. A same-balance receipt replacement
+  no longer rejects a card collection with no returned merchandise; cross-database
+  regression verifies this while returns still validate their original identity.
+- The save API requires the approved return quote. Under its locks it recomputes
+  refunds and rejects any changed total before writing receipts/stock/tenders.
+  Regression changes a child tax without altering displayed item fields: the
+  snapshot remains equal but the changed quote is rejected with no voucher,
+  receipt or stock effect on Derby/MySQL/PostgreSQL.
+- `CardPaymentRecovery.Completed` captures confirmed collection/refund amounts.
+  A rejected/unconfirmed POS save keeps recovery application-modal until the
+  cashier explicitly confirms external reconciliation/reversal after checking
+  the account, receipts and terminal. Cancel/close keeps recovery open and never
+  repeats the terminal handoff. This is a manual operational recovery, not an
+  automatic bank reversal or a durable recovery claim across forced process exit.
+  Successful POS saves with subsequent UI refresh failures report saved state,
+  rather than directing reversal of a recorded payment.
+- The UI regression completes one card handoff, commits a competing collection,
+  forces stale-balance rejection, keeps recovery open once and then acknowledges
+  reconciliation. It proves exactly one terminal handoff, preserved amount,
+  unchanged failed-operation state and no duplicate card collection. Targeted
+  Derby/controller/UI, external database, formatting and lane checks pass.
