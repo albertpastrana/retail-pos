@@ -23,6 +23,7 @@ public final class CategoryPicker extends JPanel {
 	private String emptyLabel = AppLocal.getIntString("label.nullcategory");
 	private String clearSelectionLabel;
 	private boolean recentEnabled = true;
+	private boolean categoryFilterMode;
 	private String level;
 	private final JButton field = button("");
 	private final JPanel warning = new JPanel();
@@ -69,6 +70,10 @@ public final class CategoryPicker extends JPanel {
 	public void setRecentEnabled(boolean recentEnabled) {
 		this.recentEnabled = recentEnabled;
 	}
+	public void setCategoryFilterMode(boolean categoryFilterMode) {
+		this.categoryFilterMode = categoryFilterMode;
+		refreshField();
+	}
 	public String getSelectedKey() {
 		return selected;
 	}
@@ -111,7 +116,7 @@ public final class CategoryPicker extends JPanel {
 	private void refreshField() {
 		CategoryInfo category = model.get(selected);
 		String text = category == null ? emptyLabel : CategoryPickerModel.path(category);
-		boolean incomplete = category != null && !model.isLeaf(selected);
+		boolean incomplete = category != null && !categoryFilterMode && !model.isLeaf(selected);
 		field.setText(text + (incomplete ? " › " + tr("choose") : ""));
 		field.setToolTipText(text);
 		warning.removeAll();
@@ -377,9 +382,10 @@ public final class CategoryPicker extends JPanel {
 			bottom.add(clear);
 		}
 		if (level != null && !model.isLeaf(level) && search.getText().isBlank()) {
-			JButton parent = button("<html><u>"
-					+ escape(MessageFormat.format(tr("parent"), CategoryPickerModel.title(model.get(level))))
-					+ "</u></html>");
+			String parentAction = categoryFilterMode
+					? tr("filter")
+					: MessageFormat.format(tr("parent"), CategoryPickerModel.title(model.get(level)));
+			JButton parent = button("<html><u>" + escape(parentAction) + "</u></html>");
 			parent.setBorderPainted(false);
 			parent.setContentAreaFilled(false);
 			parent.addActionListener(e -> choose(model.get(level)));

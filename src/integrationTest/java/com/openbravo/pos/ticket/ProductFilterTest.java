@@ -105,6 +105,7 @@ class ProductFilterTest {
 
 		Object[] value = (Object[]) filter.createValue();
 
+		assertThat(categoryField(filter).getText()).isEqualTo("pijames");
 		assertThat(new HashSet<String>(Arrays.asList(value[3].toString().split(","))))
 				.isEqualTo(new HashSet<String>(Arrays.asList("pijames", "hivern")));
 	}
@@ -151,6 +152,7 @@ class ProductFilterTest {
 
 		Object[] value = (Object[]) filter.createValue();
 
+		assertThat(categoryField(filter).getText()).isEqualTo("pijames");
 		assertThat(new HashSet<String>(Arrays.asList(value[7].toString().split(","))))
 				.isEqualTo(new HashSet<String>(Arrays.asList("pijames", "hivern", "classics")));
 	}
