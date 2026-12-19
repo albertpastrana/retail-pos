@@ -141,6 +141,17 @@ class CategoryPickerTest {
 				assertTrue(value(picker, "popup", JPopupMenu.class).isVisible());
 				action(search, "ESCAPE");
 				assertFalse(value(picker, "popup", JPopupMenu.class).isVisible());
+				picker.setEmptyLabel(AppLocal.getIntString("product.search.allCategories"));
+				picker.setClearSelectionLabel(AppLocal.getIntString("product.search.allCategories"));
+				buttons(picker).get(0).doClick();
+				JPanel bottom = value(picker, "bottom", JPanel.class);
+				JButton clear = buttons(bottom).stream().filter(
+						button -> AppLocal.getIntString("product.search.allCategories").equals(button.getText()))
+						.findFirst().orElseThrow();
+				clear.doClick();
+				assertNull(picker.getSelectedKey());
+				assertEquals(AppLocal.getIntString("product.search.allCategories"), buttons(picker).get(0).getText());
+				assertFalse(value(picker, "popup", JPopupMenu.class).isVisible());
 			} finally {
 				frame.dispose();
 			}

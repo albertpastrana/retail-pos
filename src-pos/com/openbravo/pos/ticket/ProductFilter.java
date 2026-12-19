@@ -38,7 +38,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import com.openbravo.data.loader.QBFCompareEnum;
 import com.openbravo.basic.BasicException;
-import com.openbravo.data.gui.ComboBoxValModel;
+import com.openbravo.pos.inventory.CategoryPicker;
 import com.openbravo.data.loader.Datas;
 import com.openbravo.data.loader.SentenceList;
 import com.openbravo.data.loader.SerializerWriteBasic;
@@ -48,8 +48,8 @@ import com.openbravo.pos.reports.ReportEditorCreator;
 public class ProductFilter extends javax.swing.JPanel implements ReportEditorCreator {
 
 	private SentenceList m_sentcat;
-	private ComboBoxValModel m_CategoryModel;
 	private List<CategoryInfo> categories;
+	private CategoryPicker categoryPicker;
 	private javax.swing.Timer filterTimer;
 
 	protected EventListenerList listeners = new EventListenerList();
@@ -78,7 +78,7 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 		};
 		m_jBarcode.getDocument().addDocumentListener(textChanged);
 		m_jSearch.getDocument().addDocumentListener(textChanged);
-		m_jCategory.addActionListener(new ActionListener() {
+		categoryPicker.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				fireFilterApplied();
 			}
@@ -116,25 +116,25 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 
 		// El modelo de categorias
 		m_sentcat = dlSales.getCategoriesList();
-		m_CategoryModel = new ComboBoxValModel();
 
 	}
 
 	public void activate() throws BasicException {
 
-		List catlist = m_sentcat.list();
-		categories = new ArrayList<CategoryInfo>(catlist);
-		catlist.add(0, null);
-		m_CategoryModel = new ComboBoxValModel(catlist);
-		m_jCategory.setModel(m_CategoryModel);
+		setCategories(m_sentcat.list());
 
 		reset();
+	}
+
+	void setCategories(List<CategoryInfo> categories) {
+		this.categories = new ArrayList<CategoryInfo>(categories);
+		categoryPicker.setCategories(this.categories);
 	}
 
 	public void reset() {
 		m_jBarcode.setText(null);
 		m_jSearch.setText(null);
-		m_jCategory.setSelectedItem(null);
+		categoryPicker.setSelectedKey(null);
 	}
 
 	public SerializerWrite getSerializerWrite() {
@@ -202,10 +202,8 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	}
 
 	private String categoryFilterValue() {
-		Object selected = m_CategoryModel.getSelectedKey();
-		return selected == null || categories == null
-				? null
-				: categoryIdsIncludingDescendants(categories, selected.toString());
+		String selected = categoryPicker.getSelectedKey();
+		return selected == null || categories == null ? null : categoryIdsIncludingDescendants(categories, selected);
 	}
 
 	/**
@@ -222,13 +220,15 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 		jLabel2 = new javax.swing.JLabel(AppLocal.getIntString("reports.product.search"));
 		m_jBarcode = new javax.swing.JTextField();
 		m_jSearch = new javax.swing.JTextField();
-		m_jCategory = new javax.swing.JComboBox();
+		categoryPicker = new CategoryPicker();
+		categoryPicker.setEmptyLabel(AppLocal.getIntString("product.search.allCategories"));
+		categoryPicker.setClearSelectionLabel(AppLocal.getIntString("product.search.allCategories"));
 		setPlaceholder(m_jBarcode, "label.prodbarcode");
 		setPlaceholder(m_jSearch, "product.search.anyHint");
 
 		jPanel1.setBorder(javax.swing.BorderFactory.createTitledBorder(AppLocal.getIntString("label.productfilters")));
 		jPanel1.add(buildCell(jLabel2, m_jSearch));
-		jPanel1.add(buildCell(jLabel1, m_jCategory));
+		jPanel1.add(buildCell(jLabel1, categoryPicker));
 		jPanel1.add(buildCell(jLabel5, m_jBarcode));
 
 		setLayout(new BorderLayout(0, 6));
@@ -253,7 +253,6 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 	private javax.swing.JLabel jLabel5;
 	private javax.swing.JPanel jPanel1;
 	private javax.swing.JTextField m_jBarcode;
-	private javax.swing.JComboBox m_jCategory;
 	private javax.swing.JTextField m_jSearch;
 	// End of variables declaration//GEN-END:variables
 

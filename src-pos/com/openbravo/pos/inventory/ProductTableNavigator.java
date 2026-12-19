@@ -9,6 +9,7 @@ import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.DataLogicSales;
 import com.openbravo.pos.sales.TaxesLogic;
 import com.openbravo.pos.theme.RetailPOSColors;
+import com.openbravo.pos.ticket.CategoryInfo;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
@@ -40,7 +41,6 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -92,7 +92,8 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 	private final JToggleButton[] modes = {new JToggleButton(text("batch.fixedShort")),
 			new JToggleButton(text("batch.percentShort")), new JToggleButton(text("batch.eurosShort"))};
 	private final JTextField amount = new JTextField(8);
-	private final JComboBox<CategoryChoice> category = new JComboBox<>();
+	private final CategoryPicker category = new CategoryPicker();
+	private List<CategoryInfo> categories = List.of();
 	private final JButton apply = new TouchButton("");
 	private final JButton clear = new TouchButton(text("batch.clearSelection"));
 	private final JButton discard = new TouchButton(text("batch.discard"));
@@ -197,20 +198,16 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		});
 		category.addActionListener(e -> {
 			if (!updatingControls) {
-				CategoryChoice choice = (CategoryChoice) category.getSelectedItem();
-				categoryActive = choice != null && choice.id != null;
+				categoryActive = category.getSelectedKey() != null;
 				previewActive = priceActive || categoryActive;
 				updatePreview();
 			}
 		});
-		category.setPrototypeDisplayValue(new CategoryChoice(null, "MMMMMMMMMMMMMMMMMMMM"));
 		Font priceFont = UIManager.getFont("Table.font");
 		if (priceFont != null)
 			amount.setFont(priceFont);
-		for (JComponent control : new JComponent[]{amount, category}) {
-			Dimension size = control.getPreferredSize();
-			control.setPreferredSize(new Dimension(size.width, Math.max(48, size.height)));
-		}
+		Dimension amountSize = amount.getPreferredSize();
+		amount.setPreferredSize(new Dimension(amountSize.width, Math.max(48, amountSize.height)));
 		for (JTextArea text : new JTextArea[]{summary, effect}) {
 			text.setEditable(false);
 			text.setOpaque(false);
@@ -302,7 +299,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 	private void resetProposal() {
 		updatingControls = true;
 		try {
-			category.setSelectedIndex(0);
+			category.setSelectedKey(null);
 			amount.setText("");
 			modes[0].setSelected(true);
 		} finally {
@@ -325,14 +322,14 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 	void reloadChoices() throws BasicException {
 		updatingControls = true;
 		try {
-			category.removeAllItems();
-			category.addItem(new CategoryChoice(null, text("batch.noChange")));
+			categories = new ArrayList<>();
 			for (Object item : sales.getCategoriesList().list()) {
-				com.openbravo.pos.ticket.CategoryInfo info = (com.openbravo.pos.ticket.CategoryInfo) item;
-				CategoryChoice choice = new CategoryChoice(info.getID(), info.getName());
-				category.addItem(choice);
+				categories.add((CategoryInfo) item);
 			}
-			category.setSelectedIndex(0);
+			category.setEmptyLabel(text("batch.noChange"));
+			category.setClearSelectionLabel(text("batch.noChange"));
+			category.setCategories(categories);
+			category.setSelectedKey(null);
 		} finally {
 			updatingControls = false;
 		}
@@ -465,7 +462,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		updatingControls = true;
 		try {
 			if (draft.categoryChanged)
-				category.setSelectedItem(findChoiceById(draft.category));
+				category.setSelectedKey(draft.category);
 			if (draft.priceChanged)
 				amount.setText(ProductPriceMath.formatCurrency(draft.gross));
 			modes[0].setSelected(true);
@@ -500,8 +497,8 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			setStatus(text("batch.invalidPrice"));
 			return;
 		}
-		CategoryChoice choice = (CategoryChoice) category.getSelectedItem();
-		if (!priceActive && !categoryActive || categoryActive && choice == null)
+		String categoryId = category.getSelectedKey();
+		if (!priceActive && !categoryActive || categoryActive && categoryId == null)
 			return;
 		Map<String, Change> staged = new LinkedHashMap<>();
 		int locked = 0;
@@ -511,7 +508,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 				continue;
 			Change change = pending.containsKey(id) ? pending.get(id).copy() : new Change(net(i), (String) row(i)[7]);
 			if (categoryActive)
-				change.category = choice.id;
+				change.category = categoryId;
 			if (priceActive) {
 				try {
 					if (rules.isRulePricedProduct(id)) {
@@ -678,8 +675,8 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 				: null;
 		if (priceActive && (input == null || !Double.isFinite(input)))
 			return;
-		CategoryChoice choice = (CategoryChoice) category.getSelectedItem();
-		if (categoryActive && choice == null)
+		String categoryId = category.getSelectedKey();
+		if (categoryActive && categoryId == null)
 			return;
 		for (String id : selected) {
 			int i = index(id);
@@ -688,7 +685,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			Change current = pending.get(id);
 			Change change = current == null ? new Change(net(i), (String) row(i)[7]) : current.copy();
 			if (categoryActive)
-				change.category = choice.id;
+				change.category = categoryId;
 			if (priceActive && !Boolean.TRUE.equals(locked.get(id))) {
 				try {
 					Double proposed = proposedGross(id, i, change.net, input);
@@ -736,11 +733,11 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		apply.setText(text(!proposing && failed ? "batch.retry" : "batch.apply") + " "
 				+ (proposing || pending.isEmpty() ? selected.size() : pending.size()));
 		apply.setToolTipText(null);
-		CategoryChoice chosen = (CategoryChoice) category.getSelectedItem();
+		CategoryInfo chosen = category.getSelectedItem();
 		if (previewActive && !preview.isEmpty()) {
 			StringJoiner proposal = new StringJoiner(" · ");
 			if (categoryActive && chosen != null)
-				proposal.add(text("batch.previewCategory") + " " + chosen.name);
+				proposal.add(text("batch.previewCategory") + " " + label(chosen.getID()));
 			if (priceActive) {
 				String value = modeIndex() == 0
 						? ProductPriceMath
@@ -887,16 +884,10 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			}
 		}
 	}
-	private CategoryChoice findChoiceById(String id) {
-		for (int i = 0; i < category.getItemCount(); i++)
-			if (Objects.equals(category.getItemAt(i).id, id))
-				return category.getItemAt(i);
-		return null;
-	}
 	private String label(String id) {
-		for (int i = 0; i < category.getItemCount(); i++)
-			if (Objects.equals(category.getItemAt(i).id, id))
-				return category.getItemAt(i).name;
+		for (CategoryInfo value : categories)
+			if (Objects.equals(value.getID(), id))
+				return value.getName();
 		return id == null ? "" : id;
 	}
 	private final class ChangedRenderer extends DefaultTableCellRenderer {
@@ -974,17 +965,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			copy.category = category;
 			copy.error = error;
 			return copy;
-		}
-	}
-	private static final class CategoryChoice {
-		final String id, name;
-		CategoryChoice(String id, String name) {
-			this.id = id;
-			this.name = name;
-		}
-		@Override
-		public String toString() {
-			return name;
 		}
 	}
 }

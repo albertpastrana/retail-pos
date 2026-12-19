@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
@@ -55,6 +54,7 @@ class ProductBatchNavigatorUiTest {
 				sql.executeUpdate(
 						"CREATE TABLE CATEGORIES (ID VARCHAR(30), NAME VARCHAR(30), PARENTID VARCHAR(30), IMAGE BLOB)");
 				sql.executeUpdate("INSERT INTO CATEGORIES (ID, NAME) VALUES ('c1', 'Shirts'), ('c2', 'Coats')");
+				sql.executeUpdate("INSERT INTO CATEGORIES (ID, NAME, PARENTID) VALUES ('c3', 'Women', 'c1')");
 				sql.executeUpdate("CREATE TABLE PRODUCTS (ID VARCHAR(30), REFERENCE VARCHAR(30), NAME VARCHAR(30), "
 						+ "BRAND VARCHAR(30), PRICEBUY DOUBLE, PRICESELL DOUBLE, CATEGORY VARCHAR(30), "
 						+ "TAXCAT VARCHAR(30), UPDATED_AT TIMESTAMP)");
@@ -119,9 +119,14 @@ class ProductBatchNavigatorUiTest {
 				assertFalse(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4)).getText()
 						.contains("<strike>"));
 				assertFalse(button(ui.getBatchEditor(), "batch.apply").isEnabled());
-				JComboBox<?> category = component(ui.getBatchEditor(), JComboBox.class, 0);
-				assertEquals(AppLocal.getIntString("batch.noChange"), category.getSelectedItem().toString());
-				category.setSelectedIndex(1);
+				CategoryPicker category = component(ui.getBatchEditor(), CategoryPicker.class, 0);
+				assertEquals(AppLocal.getIntString("batch.noChange"), component(category, JButton.class, 0).getText());
+				assertEquals(null, category.getSelectedKey());
+				category.setSelectedKey("c1");
+				assertEquals("c1", category.getSelectedKey());
+				assertTrue(component(category, JButton.class, 0).getText()
+						.contains(AppLocal.getIntString("categorypicker.choose")));
+				category.setSelectedKey("c2");
 				assertFalse(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4)).getText()
 						.contains("<strike>"));
 				assertTrue(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3)).getText()
@@ -136,11 +141,11 @@ class ProductBatchNavigatorUiTest {
 				assertTrue(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 4), 0, 4)).getText()
 						.contains("<strike>"));
 				assertFalse(ui.hasPending());
-				category.setSelectedIndex(2);
+				category.setSelectedKey("c1");
 				assertTrue(table.getValueAt(0, 3).toString().contains("Shirts"));
 				assertFalse(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3)).getText()
 						.contains("<strike>"));
-				category.setSelectedIndex(1);
+				category.setSelectedKey("c2");
 			});
 			assertEquals(10.0, net(session, "p0"), 0.0001);
 			try (Statement sql = session.getConnection().createStatement()) {
@@ -150,7 +155,7 @@ class ProductBatchNavigatorUiTest {
 				button(ui.getBatchEditor(), "batch.apply").doClick();
 				assertTrue(((javax.swing.JLabel) ((JPanel) ui.getComponent(1)).getComponent(0)).isVisible());
 				assertEquals(AppLocal.getIntString("batch.noChange"),
-						component(ui.getBatchEditor(), JComboBox.class, 0).getSelectedItem().toString());
+						component(component(ui.getBatchEditor(), CategoryPicker.class, 0), JButton.class, 0).getText());
 				button(ui, "batch.clearSelection").doClick();
 				assertTrue(owner.batchExpanded);
 				assertTrue(button(ui.getBatchEditor(), "batch.discard").isEnabled());
@@ -196,7 +201,7 @@ class ProductBatchNavigatorUiTest {
 			assertEquals(13.31 / 1.21, net(session, "p2"), 0.0001);
 			SwingUtilities.invokeAndWait(() -> {
 				JTable table = (JTable) ((JScrollPane) ui.getComponent(0)).getViewport().getView();
-				component(ui.getBatchEditor(), JComboBox.class, 0).setSelectedIndex(1);
+				component(ui.getBatchEditor(), CategoryPicker.class, 0).setSelectedKey("c2");
 				assertFalse(ui.hasPending());
 				assertTrue(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3)).getText()
 						.contains("<strike>Shirts</strike>"));
@@ -264,8 +269,13 @@ class ProductBatchNavigatorUiTest {
 							assertTrue(button.getPreferredSize().width < split.getRightComponent().getWidth(),
 									locale.toString());
 						}
+						CategoryPicker category = component(ui.getBatchEditor(), CategoryPicker.class, 0);
 						assertEquals(AppLocal.getIntString("batch.noChange"),
-								component(ui.getBatchEditor(), JComboBox.class, 0).getSelectedItem().toString());
+								component(category, JButton.class, 0).getText());
+						category.setSelectedKey("c1");
+						assertTrue(component(category, JButton.class, 0).getText()
+								.contains(AppLocal.getIntString("categorypicker.choose")));
+						assertTrue(component(category, JButton.class, 1).getPreferredSize().height >= 44);
 						for (int i = 0; i < 3; i++)
 							assertTrue(component(ui.getBatchEditor(), JToggleButton.class, i)
 									.getPreferredSize().height >= 48);
