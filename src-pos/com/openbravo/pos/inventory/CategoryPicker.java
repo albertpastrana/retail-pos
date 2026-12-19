@@ -22,6 +22,7 @@ public final class CategoryPicker extends JPanel {
 	private String selected;
 	private String emptyLabel = AppLocal.getIntString("label.nullcategory");
 	private String clearSelectionLabel;
+	private boolean recentEnabled = true;
 	private String level;
 	private final JButton field = button("");
 	private final JPanel warning = new JPanel();
@@ -64,6 +65,9 @@ public final class CategoryPicker extends JPanel {
 	}
 	public void setClearSelectionLabel(String clearSelectionLabel) {
 		this.clearSelectionLabel = clearSelectionLabel;
+	}
+	public void setRecentEnabled(boolean recentEnabled) {
+		this.recentEnabled = recentEnabled;
 	}
 	public String getSelectedKey() {
 		return selected;
@@ -168,10 +172,12 @@ public final class CategoryPicker extends JPanel {
 		setSelectedItem(category);
 		if (unchanged)
 			notifySelection();
-		RECENT.remove(category.getID());
-		RECENT.add(0, category.getID());
-		while (RECENT.size() > 3)
-			RECENT.remove(RECENT.size() - 1);
+		if (recentEnabled) {
+			RECENT.remove(category.getID());
+			RECENT.add(0, category.getID());
+			while (RECENT.size() > 3)
+				RECENT.remove(RECENT.size() - 1);
+		}
 		if (popup != null)
 			popup.setVisible(false);
 		field.requestFocusInWindow();
@@ -379,7 +385,7 @@ public final class CategoryPicker extends JPanel {
 			parent.addActionListener(e -> choose(model.get(level)));
 			bottom.add(parent);
 		}
-		if (level == null && search.getText().isBlank() && !RECENT.isEmpty()) {
+		if (recentEnabled && level == null && search.getText().isBlank() && !RECENT.isEmpty()) {
 			bottom.add(new JLabel(tr("recent")));
 			for (String id : List.copyOf(RECENT))
 				if (model.get(id) != null) {

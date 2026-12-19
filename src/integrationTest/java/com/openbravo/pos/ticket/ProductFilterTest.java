@@ -182,6 +182,7 @@ class ProductFilterTest {
 						AppLocal.setLocale(Locale.forLanguageTag(language));
 						ProductFilter administration = new ProductFilter();
 						ProductFilterSales sales = new ProductFilterSales();
+						assertThat(recentEnabled(sales)).isFalse();
 						JButton administrationField = categoryField(administration);
 						JButton salesField = categoryField(sales);
 						assertThat(administrationField.getText())
@@ -204,6 +205,15 @@ class ProductFilterTest {
 		try {
 			CategoryPicker picker = (CategoryPicker) field(filter, "categoryPicker").get(filter);
 			return (JButton) field(picker, "field").get(picker);
+		} catch (Exception exception) {
+			throw new AssertionError(exception);
+		}
+	}
+
+	private static boolean recentEnabled(Object filter) {
+		try {
+			CategoryPicker picker = (CategoryPicker) field(filter, "categoryPicker").get(filter);
+			return field(picker, "recentEnabled").getBoolean(picker);
 		} catch (Exception exception) {
 			throw new AssertionError(exception);
 		}
