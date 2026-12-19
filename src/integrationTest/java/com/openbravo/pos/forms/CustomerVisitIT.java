@@ -1060,7 +1060,7 @@ class CustomerVisitIT {
 						.isInstanceOf(java.util.concurrent.ExecutionException.class)
 						.hasCauseInstanceOf(BasicException.class);
 				assertThat(count(fixture.session, "RECEIPTS")).isEqualTo(receipts + 1);
-				assertThat(stock(fixture.session)).isEqualTo(stockBefore + 1);
+				assertThat(stock(fixture.session)).isCloseTo(stockBefore + 1, within(0.00000001));
 				assertThat(visit.remaining(original)[0]).isZero();
 			} finally {
 				if (fixture.session.isTransaction())

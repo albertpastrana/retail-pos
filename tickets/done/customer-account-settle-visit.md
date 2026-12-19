@@ -437,6 +437,10 @@ Reproduce the light-theme gallery:
   failure was its expected RR serialization outcome, now asserted by SQLSTATE and
   followed by a verified retry rather than accepted as an arbitrary failure.
   Disposable database containers were removed after verification.
+- The first current-head CI run exposed a stock assertion representation difference
+  on MySQL (`-13.25` versus computed `-13.250000000000002`). The concurrent-return
+  stock check now uses 1e-8 tolerance, below the supported quantity boundary,
+  while still requiring exactly one return's stock effect and one saved receipt.
 
 ## Operational recovery after cutover
 
