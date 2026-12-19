@@ -1248,6 +1248,20 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?", SerializerWriteString.INSTANCE)
 				.exec(id);
 	}
+	/**
+	 * Every multi-receipt operation takes the same UUID order, before customer
+	 * locks.
+	 */
+	public final void lockTickets(java.util.Collection<String> ids) throws BasicException {
+		for (String id : ids.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList())
+			lockTicket(id);
+	}
+
+	public final void validateCurrentTicket(TicketInfo previous) throws BasicException {
+		TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
+		if (current == null || !current.getId().equals(previous.getId()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+	}
 
 	/** Read-only preflight; saveTicket repeats this under its original-row lock. */
 	public final void validateLinkedReturn(TicketInfo ticket, String excludedRefund) throws BasicException {
@@ -1281,6 +1295,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				}
 			}
 		}
+		new com.openbravo.pos.customers.CustomerVisit(s, this).validateReturnValue(source, ticket, excludedRefund);
 	}
 	public final boolean hasLinkedReturns(String id) throws BasicException {
 		return ((Integer) new PreparedSentence(s, "SELECT COUNT(*) FROM TICKETS WHERE ORIGINALTICKET = ?",
@@ -1302,9 +1317,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		return new Transaction<CashSession>(s) {
 			@Override
 			protected CashSession transact() throws BasicException {
-				if (previous.getOriginalTicket() != null)
-					lockTicket(previous.getOriginalTicket());
-				lockTicket(previous.getId());
+				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket(),
+						replacement.getOriginalTicket()));
 				for (String id : java.util.stream.Stream.of(previous.getCustomerId(), replacement.getCustomerId())
 						.filter(java.util.Objects::nonNull).distinct().sorted().toList())
 					lockCustomer(id);
@@ -1395,9 +1409,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction t = new Transaction(s) {
 			public Object transact() throws BasicException {
-				if (previous.getOriginalTicket() != null)
-					lockTicket(previous.getOriginalTicket());
-				lockTicket(previous.getId());
+				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket()));
 				lockCustomer(previous.getCustomerId());
 				TicketInfo ticket = loadTicket(previous.getTicketType(), previous.getTicketId());
 				if (ticket == null || !ticket.getId().equals(previous.getId()))
