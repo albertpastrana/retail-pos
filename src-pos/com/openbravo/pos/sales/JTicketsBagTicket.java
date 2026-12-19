@@ -158,8 +158,23 @@ public class JTicketsBagTicket extends JTicketsBag {
 				: m_dlSales.replaceTicket(ticket, m_ticketCopy, location, terminal);
 	}
 
+	@Override
+	public void afterPayment() {
+		// Persistence has already replaced the receipt; only reset the editor.
+		m_ticketCopy = null;
+		deleteTicket();
+	}
+
 	public void deleteTicket() {
-		// Persistence already replaced the old receipt atomically at checkout.
+		if (m_ticketCopy != null) {
+			try {
+				m_dlSales.deleteTicket(m_ticketCopy, m_App.getInventoryLocation());
+			} catch (BasicException exception) {
+				new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"), exception)
+						.show(this);
+				return;
+			}
+		}
 
 		m_ticket = null;
 		m_ticketCopy = null;

@@ -28,6 +28,8 @@ class CustomerVisitUiTest {
 			sales.init(session);
 			DataLogicSystem system = new DataLogicSystem();
 			system.init(session);
+			DataLogicCustomers customers = new DataLogicCustomers();
+			customers.init(session);
 			AppUser user = new AppUser("0", "Administrator", "", null, "0", null);
 			user.fillPermissions(system);
 			AppUserView userView = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -43,7 +45,9 @@ class CustomerVisitUiTest {
 			}
 			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
 					(proxy, method, args) -> switch (method.getName()) {
-						case "getBean" -> args[0] == DataLogicSystem.class ? system : sales;
+						case "getBean" -> args[0] == DataLogicSystem.class
+								? system
+								: args[0] == DataLogicCustomers.class ? customers : sales;
 						case "getAppUserView" -> userView;
 						case "getSession" -> session;
 						case "getProperties" -> config;
@@ -52,6 +56,13 @@ class CustomerVisitUiTest {
 						default -> null;
 					});
 			com.openbravo.pos.theme.RetailPOSTheme.registerDefaultsSource();
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					assertExplicitDeletion(app, sales, session);
+				} catch (Exception exception) {
+					throw new AssertionError(exception);
+				}
+			});
 			for (LookAndFeel theme : new LookAndFeel[]{new com.formdev.flatlaf.FlatLightLaf(),
 					new com.formdev.flatlaf.FlatDarkLaf()}) {
 				UIManager.setLookAndFeel(theme);
@@ -118,6 +129,8 @@ class CustomerVisitUiTest {
 		}
 	}
 	private static void verifyAndConfirm(CustomerVisitDialog dialog, int mode, String image) throws Exception {
+		if (mode == 0)
+			assertRefundLineIdentity();
 		JTable table = components(dialog, JTable.class).get(0);
 		JButton confirm = components(dialog, JButton.class).stream().filter(b -> b.getText().equals(text("confirm")))
 				.findFirst().orElseThrow();
@@ -173,6 +186,14 @@ class CustomerVisitUiTest {
 						.doClick();
 			assertThat(partial.getText()).isEqualTo("20");
 			partial.setText("20,00");
+			choices.stream().filter(c -> text("cash").equals(c.getItemAt(0))).findFirst().orElseThrow()
+					.setSelectedIndex(1);
+			var handoff = CustomerVisitDialog.class.getDeclaredField("cardHandoff");
+			handoff.setAccessible(true);
+			JLabel guidance = (JLabel) handoff.get(dialog);
+			dialog.validate();
+			assertThat(guidance.isShowing()).isTrue();
+			assertThat(guidance.getText()).contains(CustomerAccountPrint.amount(new java.math.BigDecimal("20")));
 		}
 		assertThat(confirm.isEnabled()).isTrue();
 		assertThat(components(dialog, JLabel.class).stream().map(JLabel::getText))
@@ -182,6 +203,13 @@ class CustomerVisitUiTest {
 					.orElseThrow();
 			assertThat(excess.isShowing()).isTrue();
 			assertThat(excess.getSelectedIndex()).isZero();
+			excess.setSelectedIndex(2);
+			var handoff = CustomerVisitDialog.class.getDeclaredField("cardHandoff");
+			handoff.setAccessible(true);
+			assertThat(((JLabel) handoff.get(dialog)).isVisible()).isTrue();
+			assertThat(((JLabel) handoff.get(dialog)).getText())
+					.contains(CustomerAccountPrint.amount(new java.math.BigDecimal("130")));
+			excess.setSelectedIndex(0);
 		}
 		if (mode == 0 || mode == 3) {
 			Path directory = Path.of(System.getProperty("pos.test.outputDir", "build"), "reports", "customer-visit-ui");
@@ -212,6 +240,51 @@ class CustomerVisitUiTest {
 	}
 	private static String text(String key) {
 		return AppLocal.getIntString("customer.visit." + key);
+	}
+	private static void assertRefundLineIdentity() throws Exception {
+		var panel = new com.openbravo.pos.sales.JPanelTicketSales();
+		var ticket = new com.openbravo.pos.ticket.TicketInfo();
+		var tax = new com.openbravo.pos.ticket.TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0,
+				false, null);
+		var first = new com.openbravo.pos.ticket.TicketLineInfo("gift-voucher-10", "Same product", "000", -1, 5, tax);
+		first.setProperty("refund.originalLine", "0");
+		ticket.addLine(first);
+		var incoming = first.copyTicketLine();
+		incoming.setProperty("refund.originalLine", "2");
+		var active = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("m_oTicket");
+		active.setAccessible(true);
+		active.set(panel, ticket);
+		var merge = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredMethod("findSameProductLine",
+				com.openbravo.pos.ticket.TicketLineInfo.class);
+		merge.setAccessible(true);
+		assertThat(merge.invoke(panel, incoming)).isEqualTo(-1);
+		incoming.setProperty("refund.originalLine", "0");
+		assertThat(merge.invoke(panel, incoming)).isEqualTo(0);
+		first.removeProperty("refund.originalLine");
+		incoming.removeProperty("refund.originalLine");
+		assertThat(merge.invoke(panel, incoming)).isEqualTo(0);
+	}
+	private static void assertExplicitDeletion(AppView app, DataLogicSales sales, Session session) throws Exception {
+		String customer = CustomerVisitIT.customer(session);
+		var original = CustomerVisitIT.sale(sales, customer, 1, 50);
+		var editor = new com.openbravo.pos.sales.JPanelTicketEdits() {
+			@Override
+			public void setActiveTicket(com.openbravo.pos.ticket.TicketInfo ticket, Object extension) {
+			}
+		};
+		var bag = new com.openbravo.pos.sales.JTicketsBagTicket(app, editor);
+		var copy = com.openbravo.pos.sales.JTicketsBagTicket.class.getDeclaredField("m_ticketCopy");
+		copy.setAccessible(true);
+		copy.set(bag, original);
+		bag.deleteTicket();
+		assertThat(sales.loadTicket(original.getTicketType(), original.getTicketId())).isNull();
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		var retained = CustomerVisitIT.sale(sales, customer, 1, 50);
+		copy.set(bag, retained);
+		bag.afterPayment();
+		assertThat(sales.loadTicket(retained.getTicketType(), retained.getTicketId())).isNotNull();
+		copy.set(bag, retained);
+		bag.deleteTicket();
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

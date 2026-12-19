@@ -1281,6 +1281,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				.exec(id);
 	}
 
+	private void lockCustomer(String id) throws BasicException {
+		if (id != null)
+			new PreparedSentence(s, "SELECT ID FROM CUSTOMERS WHERE ID = ? FOR UPDATE", SerializerWriteString.INSTANCE,
+					SerializerReadString.INSTANCE).find(id);
+	}
+
 	/**
 	 * Replace before saving, in the same transaction, so quantity/debt checks see
 	 * only the other refunds. A linked original cannot be removed or duplicated.
@@ -1293,6 +1299,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				if (previous.getOriginalTicket() != null)
 					lockTicket(previous.getOriginalTicket());
 				lockTicket(previous.getId());
+				for (String id : java.util.stream.Stream.of(previous.getCustomerId(), replacement.getCustomerId())
+						.filter(java.util.Objects::nonNull).distinct().sorted().toList())
+					lockCustomer(id);
 				TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
 				if (current == null || !current.getId().equals(previous.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
@@ -1376,10 +1385,20 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		return raw.substring(0, 4) + "-" + raw.substring(4, 8) + "-" + raw.substring(8, 12);
 	}
 
-	public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
+	public final void deleteTicket(final TicketInfo previous, final String location) throws BasicException {
 
 		Transaction t = new Transaction(s) {
 			public Object transact() throws BasicException {
+				if (previous.getOriginalTicket() != null)
+					lockTicket(previous.getOriginalTicket());
+				lockTicket(previous.getId());
+				lockCustomer(previous.getCustomerId());
+				TicketInfo ticket = loadTicket(previous.getTicketType(), previous.getTicketId());
+				if (ticket == null || !ticket.getId().equals(previous.getId()))
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
+						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
+					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 
 				Integer usedIssuedVouchers = (Integer) new PreparedSentence(s,
 						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ? AND BALANCE <> INITIALVALUE",
