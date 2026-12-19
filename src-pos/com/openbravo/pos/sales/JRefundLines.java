@@ -40,6 +40,8 @@ public class JRefundLines extends javax.swing.JPanel {
 		initComponents();
 
 		ticketlines = new JTicketLines();
+		ticketlines.addListSelectionListener(event -> updateRefundOne());
+		m_jbtnAddOne.setEnabled(false);
 
 		jPanel3.add(ticketlines, BorderLayout.CENTER);
 	}
@@ -54,6 +56,12 @@ public class JRefundLines extends javax.swing.JPanel {
 				ticketlines.addTicketLine((TicketLineInfo) m_aLines.get(i));
 			}
 		}
+		updateRefundOne();
+	}
+	private void updateRefundOne() {
+		int index = ticketlines.getSelectedIndex();
+		m_jbtnAddOne.setEnabled(m_aLines != null && index >= 0 && index < m_aLines.size()
+				&& ((TicketLineInfo) m_aLines.get(index)).getMultiply() >= 1);
 	}
 
 	/**
@@ -139,7 +147,7 @@ public class JRefundLines extends javax.swing.JPanel {
 	private void m_jbtnAddOneActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jbtnAddOneActionPerformed
 
 		int index = ticketlines.getSelectedIndex();
-		if (index >= 0) {
+		if (index >= 0 && ((TicketLineInfo) m_aLines.get(index)).getMultiply() >= 1) {
 			TicketLineInfo oLine = (TicketLineInfo) m_aLines.get(index);
 			TicketLineInfo oNewLine = new TicketLineInfo(oLine);
 			oNewLine.setMultiply(-1.0);

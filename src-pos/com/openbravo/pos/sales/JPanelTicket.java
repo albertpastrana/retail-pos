@@ -337,6 +337,20 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 	public TicketInfo getActiveTicket() {
 		return m_oTicket;
 	}
+	/**
+	 * Apply a validated draft's prices while keeping its identity and visible
+	 * totals in sync.
+	 */
+	public void applyReturnPricing(TicketInfo priced) {
+		m_oTicket.setLines(new ArrayList<>());
+		for (TicketLineInfo line : priced.getLines())
+			m_oTicket.addLine(line);
+		m_oTicket.setTaxes(priced.getTaxes());
+		m_ticketlines.clearTicketLines();
+		for (TicketLineInfo line : m_oTicket.getLines())
+			m_ticketlines.addTicketLine(line);
+		printPartialTotals();
+	}
 
 	public UserInfo getSelectedSeller() {
 		if (m_ticketsbag instanceof JTicketsBagShared) {

@@ -351,3 +351,43 @@ Reproduce the light-theme gallery:
   run's first attempt exceeded the shell timeout; the completed retry confirms the
   sole failure. Disposable database containers were removed afterwards. No new
   native desktop E2E or physical-device verification is claimed for this revision.
+
+## Seventh review corrections — 2026-12-19
+
+- Loyalty redemptions are allocated with total discounts across the corresponding
+  merchandise instead of dropping the redemption from the cumulative value. The
+  100.00 merchandise / 10.00 loyalty / 9.00 total-discount sale returns 81.00, also
+  across mixed visit/ordinary fractional returns. A loyalty-only sale returns 90.00.
+  Explicit adjustment reversals are removed during pre-tender pricing so the same
+  reduction is not counted twice. Existing total-discount-only cases remain covered.
+- Return quantities and previous refund values now use one materialized history,
+  not two independent history reads. Every original/refund reload is checked for
+  disappearance and UUID replacement; stale reads raise the normal changed notice.
+  Decimal quantity subtraction and shared boundary normalization accept typed 0.2
+  after returning 0.1 of 0.3 without leaving a floating-point stock remainder.
+- Sales History validates a repriced copy before applying it. Successful pricing
+  updates the active lines, their receipt identity, visible rows and totals together;
+  rejection leaves the draft unchanged. Refund One is disabled for a fractional
+  remainder below one, while Refund Line remains available. Controller coverage
+  inspects the actual rows/totals and both picker buttons, and scoped modal watchdogs
+  turn unexpected dialogs into failures rather than hangs. Lock-order assertions
+  now include E, A and customer, and mixed-return assertions check payout value and
+  absence of an artificial voucher, not just debt and remaining units.
+- **Correction rule:** a linked return/exchange with a recorded card operation is
+  retained: Sales History and locked persistence reject its editing/deletion.
+  The manual terminal integration has no durable external-reversal evidence, so a
+  generic receipt correction must not release its consumed return entitlement.
+  Supervisor/terminal reconciliation is separate and does not erase the recorded
+  receipt. The notice is translated in English, Spanish and Catalan. Ordinary
+  non-card linked corrections retain their existing atomic behavior.
+- Voucher cancellation conditionally locks only unused issued vouchers and checks
+  the affected count before removing the receipt. This is a current write even
+  under MySQL REPEATABLE READ: a winning redemption vetoes correction; a winning
+  cancellation makes redemption fail atomically. Two-session tests cover both
+  outcomes on Derby, MySQL and PostgreSQL, fresh and upgraded. Card correction
+  rejection tests verify receipt, stock, debt and consumed units remain unchanged.
+- All targeted Derby/credit/UI/exchange/shared-ticket checks, both external engine
+  regressions, fast tests, formatting and 356-method lane coverage pass. The previous
+  commit's complete GitHub CI (including Derby) was green; current-head CI and final
+  review must still be checked. Disposable database containers were removed. The
+  previously documented native full-suite/E2E limitations remain unchanged.
