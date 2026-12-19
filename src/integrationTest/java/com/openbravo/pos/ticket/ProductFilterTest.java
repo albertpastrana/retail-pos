@@ -182,6 +182,7 @@ class ProductFilterTest {
 						AppLocal.setLocale(Locale.forLanguageTag(language));
 						ProductFilter administration = new ProductFilter();
 						ProductFilterSales sales = new ProductFilterSales();
+						assertThat(recentEnabled(administration)).isFalse();
 						assertThat(recentEnabled(sales)).isFalse();
 						JButton administrationField = categoryField(administration);
 						JButton salesField = categoryField(sales);

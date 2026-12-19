@@ -25,8 +25,9 @@ choice and allows assigning a parent category. The picker's warning for a
 parent with children must not block assignment. Do not change category
 management's parent selector or unrelated report filters.
 
-Do not expose administration picker recents in the sales finder: its picker
-does not display or record recent category selections.
+Do not expose or record picker recents in these three replacement workflows;
+the previous combo boxes did not have recent selections, and picker history is
+shared within the running process.
 
 ## Done when
 
@@ -47,9 +48,9 @@ does not display or record recent category selections.
   state and provide a clear-selection action in the popup. Filtering still
   includes descendants, and batch edit retains its “No change” state and can
   return to it after choosing a category.
-- The sales finder disables category recents so selections do not carry across
-  from administration into the till. Re-entering Products resets the batch
-  proposal state before refreshing the preview.
+- All three replacement workflows disable category recents so selection
+  history is not exposed between operators. Re-entering Products resets the
+  batch proposal state before refreshing the preview.
 - Automated layout/text checks cover both filters in English, Spanish and
   Catalan at 1024x120 and 900x200. The batch navigator UI test checks all three
   languages at a constrained 900x650 size, including a parent with inline

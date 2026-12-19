@@ -326,6 +326,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			for (Object item : sales.getCategoriesList().list()) {
 				categories.add((CategoryInfo) item);
 			}
+			category.setRecentEnabled(false);
 			category.setEmptyLabel(text("batch.noChange"));
 			category.setClearSelectionLabel(text("batch.noChange"));
 			category.setCategories(categories);

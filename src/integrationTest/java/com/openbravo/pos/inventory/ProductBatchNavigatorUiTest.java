@@ -17,6 +17,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.BorderLayout;
 import java.awt.image.BufferedImage;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -120,6 +121,7 @@ class ProductBatchNavigatorUiTest {
 						.contains("<strike>"));
 				assertFalse(button(ui.getBatchEditor(), "batch.apply").isEnabled());
 				CategoryPicker category = component(ui.getBatchEditor(), CategoryPicker.class, 0);
+				assertFalse(recentEnabled(category));
 				assertEquals(AppLocal.getIntString("batch.noChange"), component(category, JButton.class, 0).getText());
 				assertEquals(null, category.getSelectedKey());
 				category.setSelectedKey("c1");
@@ -338,6 +340,16 @@ class ProductBatchNavigatorUiTest {
 		List<T> matches = new ArrayList<>();
 		collect(root, type, matches);
 		return matches.get(index);
+	}
+
+	private boolean recentEnabled(CategoryPicker picker) {
+		try {
+			Field field = CategoryPicker.class.getDeclaredField("recentEnabled");
+			field.setAccessible(true);
+			return field.getBoolean(picker);
+		} catch (ReflectiveOperationException exception) {
+			throw new AssertionError(exception);
+		}
 	}
 
 	private <T extends Component> void collect(Container root, Class<T> type, List<T> matches) {
