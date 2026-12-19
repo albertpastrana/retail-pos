@@ -1283,8 +1283,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 	private void lockCustomer(String id) throws BasicException {
 		if (id != null)
-			new PreparedSentence(s, "SELECT ID FROM CUSTOMERS WHERE ID = ? FOR UPDATE", SerializerWriteString.INSTANCE,
-					SerializerReadString.INSTANCE).find(id);
+			new PreparedSentence(s, "UPDATE CUSTOMERS SET ID = ID WHERE ID = ?", SerializerWriteString.INSTANCE)
+					.exec(id);
 	}
 
 	/**

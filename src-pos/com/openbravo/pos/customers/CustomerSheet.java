@@ -203,7 +203,8 @@ public class CustomerSheet extends JDialog {
 				table.getColumnModel().getColumn(column).setPreferredWidth(width + 24);
 			}
 			pay.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0);
-			settle.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0);
+			settle.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0
+					&& app.getAppUserView().getUser().hasPermission("sales.Total"));
 			print.setEnabled(true);
 			return true;
 		} catch (BasicException exception) {

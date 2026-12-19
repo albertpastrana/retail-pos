@@ -32,8 +32,9 @@ class CustomerVisitUiTest {
 			customers.init(session);
 			AppUser user = new AppUser("0", "Administrator", "", null, "0", null);
 			user.fillPermissions(system);
+			AtomicReference<AppUser> activeUser = new AtomicReference<>(user);
 			AppUserView userView = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
-					new Class<?>[]{AppUserView.class}, (proxy, method, args) -> user);
+					new Class<?>[]{AppUserView.class}, (proxy, method, args) -> activeUser.get());
 			AppConfig config = new AppConfig();
 			config.load(null);
 			config.setProperty("terminal.id", "visit-ui");
@@ -59,6 +60,7 @@ class CustomerVisitUiTest {
 			SwingUtilities.invokeAndWait(() -> {
 				try {
 					assertExplicitDeletion(app, sales, session);
+					assertEntitlements(app, sales, session, system, activeUser, user);
 				} catch (Exception exception) {
 					throw new AssertionError(exception);
 				}
@@ -209,6 +211,7 @@ class CustomerVisitUiTest {
 			assertThat(((JLabel) handoff.get(dialog)).isVisible()).isTrue();
 			assertThat(((JLabel) handoff.get(dialog)).getText())
 					.contains(CustomerAccountPrint.amount(new java.math.BigDecimal("130")));
+			assertDeniedApprovalDoesNotReachTerminal(dialog, confirm);
 			excess.setSelectedIndex(0);
 		}
 		if (mode == 0 || mode == 3) {
@@ -222,12 +225,19 @@ class CustomerVisitUiTest {
 			ImageIO.write(screenshot, "png", directory.resolve(image + (mode == 3 ? "-excess" : "") + ".png").toFile());
 		}
 		java.util.concurrent.atomic.AtomicInteger prompts = new java.util.concurrent.atomic.AtomicInteger();
+		java.util.concurrent.atomic.AtomicInteger terminalPrompts = new java.util.concurrent.atomic.AtomicInteger();
 		Timer authorizer = new Timer(100, event -> {
 			for (Window window : Window.getWindows())
 				if (window instanceof JDialog authorization && authorization.isShowing()
 						&& AppLocal.getIntString("title.supervisorauthorization").equals(authorization.getTitle())) {
 					prompts.incrementAndGet();
 					authorization.getRootPane().getDefaultButton().doClick();
+				} else if (window instanceof JDialog terminal && terminal.isShowing()
+						&& text("cardconfirmation").equals(terminal.getTitle())) {
+					terminalPrompts.incrementAndGet();
+					components(terminal, JButton.class).stream()
+							.filter(button -> text("carddone").equals(button.getText())).findFirst().orElseThrow()
+							.doClick();
 				}
 		});
 		authorizer.start();
@@ -237,6 +247,73 @@ class CustomerVisitUiTest {
 			authorizer.stop();
 		}
 		assertThat(prompts.get()).isEqualTo(mode == 3 ? 1 : 0);
+		assertThat(terminalPrompts.get()).isEqualTo(mode == 2 ? 1 : 0);
+	}
+	private static void assertDeniedApprovalDoesNotReachTerminal(CustomerVisitDialog dialog, JButton confirm) {
+		var approvals = new java.util.concurrent.atomic.AtomicInteger();
+		var terminals = new java.util.concurrent.atomic.AtomicInteger();
+		Timer decline = new Timer(100, event -> {
+			for (Window window : Window.getWindows())
+				if (window instanceof JDialog prompt && prompt.isShowing()
+						&& AppLocal.getIntString("title.supervisorauthorization").equals(prompt.getTitle())) {
+					approvals.incrementAndGet();
+					components(prompt, JOptionPane.class).get(0).setValue(JOptionPane.CANCEL_OPTION);
+				} else if (window instanceof JDialog prompt && prompt.isShowing()
+						&& text("cardconfirmation").equals(prompt.getTitle())) {
+					terminals.incrementAndGet();
+					prompt.getRootPane().getDefaultButton().doClick();
+				}
+		});
+		decline.start();
+		try {
+			confirm.doClick();
+		} finally {
+			decline.stop();
+		}
+		assertThat(approvals.get()).isEqualTo(1);
+		assertThat(terminals.get()).isZero();
+		assertThat(dialog.getResult()).isNull();
+		assertThat(dialog.isShowing()).isTrue();
+	}
+	private static void assertEntitlements(AppView app, DataLogicSales sales, Session session, DataLogicSystem system,
+			AtomicReference<AppUser> activeUser, AppUser administrator) throws Exception {
+		String customer = CustomerVisitIT.customer(session);
+		CustomerVisitIT.sale(sales, customer, 1, 50);
+		try {
+			for (String permission : List.of("sales.Total", "sales.RefundTicket", "")) {
+				String role = UUID.randomUUID().toString();
+				try (var insert = session.getConnection()
+						.prepareStatement("INSERT INTO ROLES (ID, NAME, PERMISSIONS) VALUES (?, ?, ?)")) {
+					insert.setString(1, role);
+					insert.setString(2, "Restricted settlement test " + role);
+					insert.setBytes(3, ("<permissions><class name=\"" + permission + "\"/></permissions>")
+							.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+					insert.executeUpdate();
+				}
+				AppUser restricted = new AppUser("0", "Restricted", "", null, role, null);
+				restricted.fillPermissions(system);
+				activeUser.set(restricted);
+				CustomerVisitDialog dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(customer));
+				try {
+					JTable table = components(dialog, JTable.class).get(0);
+					assertThat(table.isCellEditable(0, 3)).isFalse();
+					JButton confirm = components(dialog, JButton.class).stream()
+							.filter(button -> text("confirm").equals(button.getText())).findFirst().orElseThrow();
+					assertThat(confirm.isEnabled()).isEqualTo("sales.Total".equals(permission));
+					table.getModel().setValueAt(true, 0, 3);
+					var save = CustomerVisitDialog.class.getDeclaredMethod("save");
+					save.setAccessible(true);
+					save.invoke(dialog);
+					assertThat(dialog.getResult()).isNull();
+					assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt()))
+							.isEqualByComparingTo("50");
+				} finally {
+					dialog.dispose();
+				}
+			}
+		} finally {
+			activeUser.set(administrator);
+		}
 	}
 	private static String text(String key) {
 		return AppLocal.getIntString("customer.visit." + key);
