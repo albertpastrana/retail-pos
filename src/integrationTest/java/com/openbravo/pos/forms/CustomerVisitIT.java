@@ -78,6 +78,7 @@ class CustomerVisitIT {
 				replacementsAreAtomic(session, sales, visit);
 				concurrentReturns(fixture, sales, visit);
 				concurrentCollectionReplacement(fixture, sales, visit);
+				customerLockSurvivesCursorClose(fixture, sales);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
 				try (var sql = session.getConnection().createStatement();
@@ -340,6 +341,46 @@ class CustomerVisitIT {
 			}
 			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("55");
 			assertThat(CustomerAccount.load(fixture.session, sales.loadCustomerExt(customer)).matches()).isTrue();
+		} finally {
+			if (fixture.session.isTransaction())
+				fixture.session.rollback();
+			executor.shutdownNow();
+			executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+			contender.close();
+		}
+	}
+	private void customerLockSurvivesCursorClose(Fixture fixture, DataLogicSales sales) throws Exception {
+		String customer = customer(fixture.session);
+		sale(sales, customer, 1, 50);
+		TicketInfo collection = new TicketInfo();
+		collection.setTicketType(TicketInfo.RECEIPT_PAYMENT);
+		collection.setCustomer(sales.loadCustomerExt(customer));
+		collection.setUser(new UserInfo("0", "Administrator"));
+		collection.setActiveCash("visit-cash");
+		collection.getPayments().add(new com.openbravo.pos.payment.PaymentInfoCash(20, 20));
+		collection.getPayments().add(new PaymentInfoTicket(-20, "debtpaid"));
+		Session contender = new Session(fixture.url, fixture.user, fixture.password);
+		contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+		DataLogicSales other = new DataLogicSales();
+		other.init(contender);
+		var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+		fixture.session.begin();
+		try {
+			var lock = DataLogicSales.class.getDeclaredMethod("lockCustomer", String.class);
+			lock.setAccessible(true);
+			lock.invoke(sales, customer);
+			var started = new java.util.concurrent.CountDownLatch(1);
+			var future = executor.submit(() -> {
+				started.countDown();
+				other.saveTicket(collection, "0");
+				return null;
+			});
+			assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> future.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+					.isInstanceOf(java.util.concurrent.TimeoutException.class);
+			fixture.session.commit();
+			future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
 		} finally {
 			if (fixture.session.isTransaction())
 				fixture.session.rollback();

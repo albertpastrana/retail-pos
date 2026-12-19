@@ -34,6 +34,8 @@ public final class CustomerVisitDialog extends JDialog {
 	private final JLabel excessValue = new JLabel();
 	private final JLabel cardHandoff = new JLabel();
 	private BigDecimal collectAmount;
+	private BigDecimal cardCollection = BigDecimal.ZERO;
+	private BigDecimal cardRefund = BigDecimal.ZERO;
 	private java.util.List<CustomerVisit.Return> quotedSelections;
 	private BigDecimal quotedValue;
 	private CustomerVisit.Result result;
@@ -50,7 +52,7 @@ public final class CustomerVisitDialog extends JDialog {
 		JPanel heading = new JPanel(new GridLayout(0, 1, 8, 8));
 		heading.add(new JLabel(customer.getName()));
 		heading.add(new JLabel(text("debt") + ": " + CustomerAccountPrint.amount(snapshot.debt())));
-		heading.add(new JLabel(text(snapshot.items().isEmpty() ? "empty" : "hint")));
+		heading.add(new JLabel(text(!canReturn() ? "collectonly" : snapshot.items().isEmpty() ? "empty" : "hint")));
 		content.add(heading, BorderLayout.NORTH);
 		lines = new DefaultTableModel(
 				new Object[]{text("sale"), text("item"), text("units"), text("returns"), text("quantity")}, 0) {
@@ -60,7 +62,7 @@ public final class CustomerVisitDialog extends JDialog {
 			}
 			@Override
 			public boolean isCellEditable(int row, int column) {
-				return column == 3 || (column == 4 && Boolean.TRUE.equals(getValueAt(row, 3)));
+				return canReturn() && (column == 3 || (column == 4 && Boolean.TRUE.equals(getValueAt(row, 3))));
 			}
 		};
 		for (var item : snapshot.items())
@@ -194,14 +196,15 @@ public final class CustomerVisitDialog extends JDialog {
 			if (collectAmount.signum() < 0 || collectAmount.scale() > 2 || collectAmount.compareTo(after) > 0)
 				throw new IllegalArgumentException();
 			collect.setText(text("collect") + ": " + CustomerAccountPrint.amount(collectAmount));
-			BigDecimal cardCollection = tender.getSelectedIndex() == 1 ? collectAmount : BigDecimal.ZERO;
-			BigDecimal cardRefund = excess.getSelectedIndex() == 2
+			cardCollection = tender.getSelectedIndex() == 1 ? collectAmount : BigDecimal.ZERO;
+			cardRefund = excess.getSelectedIndex() == 2
 					? value.subtract(snapshot.debt()).max(BigDecimal.ZERO)
 					: BigDecimal.ZERO;
 			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
-			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardhandoff"),
+			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardpending"),
 					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>");
-			confirm.setEnabled(!selected.isEmpty() || collectAmount.signum() > 0);
+			confirm.setEnabled(canCollect() && (selected.isEmpty() || canReturn())
+					&& (!selected.isEmpty() || collectAmount.signum() > 0));
 			error.setText(" ");
 		} catch (IllegalArgumentException | BasicException exception) {
 			collectAmount = null;
@@ -215,7 +218,18 @@ public final class CustomerVisitDialog extends JDialog {
 		update();
 		if (!confirm.isEnabled() || collectAmount == null)
 			return;
+		if (!canCollect() || (!selections().isEmpty() && !canReturn()))
+			return;
 		if (!SupervisorAuthorization.authorize(this, app, text("authorize")))
+			return;
+		if (cardCollection.signum() > 0 || cardRefund.signum() > 0) {
+			String handoff = "<html>" + java.text.MessageFormat.format(text("cardhandoff"),
+					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>";
+			if (com.openbravo.data.gui.JConfirmationDialog.show(this, handoff, text("cardconfirmation"),
+					AppLocal.getIntString("confirm.cancel"), text("carddone"), false) != JOptionPane.YES_OPTION)
+				return;
+		}
+		if (!canCollect() || (!selections().isEmpty() && !canReturn()))
 			return;
 		UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
 		if (user == null)
@@ -236,6 +250,12 @@ public final class CustomerVisitDialog extends JDialog {
 	}
 	private static BigDecimal number(String value) {
 		return new BigDecimal(value.trim().replace(',', '.'));
+	}
+	private boolean canCollect() {
+		return app.getAppUserView().getUser().hasPermission("sales.Total");
+	}
+	private boolean canReturn() {
+		return canCollect() && app.getAppUserView().getUser().hasPermission("sales.RefundTicket");
 	}
 	private static String text(String key) {
 		return AppLocal.getIntString("customer.visit." + key);
