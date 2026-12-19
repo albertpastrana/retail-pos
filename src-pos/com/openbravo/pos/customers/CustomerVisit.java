@@ -17,7 +17,8 @@ import java.util.*;
  * One account-level settlement, with a separate traceable refund for each sale.
  */
 public final class CustomerVisit {
-	public record Item(int sale, int line, String name, double units, double unitPrice) {
+	public record Item(int sale, int line, String name, double units, double unitPrice, String ticketId,
+			String productId) {
 	}
 	public record Return(int sale, int line, double units) {
 	}
@@ -49,7 +50,7 @@ public final class CustomerVisit {
 					if (remaining[i] > 0 && !line.isGiftVoucher() && line.getPriceTax() >= 0
 							&& !"total".equals(line.getProperty("discount.scope")))
 						items.add(new Item(sale.getTicketId(), i, line.getProductName(), remaining[i],
-								returnPrice(sale, line) * (1 + line.getTaxRate())));
+								returnPrice(sale, line) * (1 + line.getTaxRate()), sale.getId(), line.getProductID()));
 				}
 			}
 		}
@@ -88,13 +89,6 @@ public final class CustomerVisit {
 		return new Transaction<Result>(session) {
 			@Override
 			protected Result transact() throws BasicException {
-				// Acquire the customer row before reloading the snapshot. The expected
-				// value also detects changes committed since the screen was opened.
-				Object[] locked = (Object[]) new PreparedSentence(session,
-						"SELECT ID, CURDEBT FROM CUSTOMERS WHERE ID = ? FOR UPDATE", SerializerWriteString.INSTANCE,
-						new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.DOUBLE})).find(customerId);
-				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
-					throw changed();
 				// Lock selected originals before any consistent read establishes a
 				// MySQL REPEATABLE READ snapshot. Ordinary refunds lock these too.
 				for (int number : returns.stream().map(Return::sale).distinct().sorted().toList()) {
@@ -103,6 +97,12 @@ public final class CustomerVisit {
 							SerializerWriteInteger.INSTANCE, SerializerReadString.INSTANCE).find(number) == null)
 						throw changed();
 				}
+				// Use the same original-before-customer order as refunds/replacements.
+				Object[] locked = (Object[]) new PreparedSentence(session,
+						"SELECT ID, CURDEBT FROM CUSTOMERS WHERE ID = ? FOR UPDATE", SerializerWriteString.INSTANCE,
+						new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.DOUBLE})).find(customerId);
+				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
+					throw changed();
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 				Snapshot current = load(customerId);
 				if (!current.equals(expected))
@@ -161,7 +161,9 @@ public final class CustomerVisit {
 					|| !selected.add(selection.sale() + ":" + selection.line()))
 				throw changed();
 			TicketInfo original = sales.loadTicket(TicketInfo.RECEIPT_NORMAL, selection.sale());
-			if (original == null || selection.line() < 0 || selection.line() >= original.getLinesCount())
+			if (original == null || !original.getId().equals(item.ticketId()) || selection.line() < 0
+					|| selection.line() >= original.getLinesCount()
+					|| !Objects.equals(original.getLine(selection.line()).getProductID(), item.productId()))
 				throw changed();
 			TicketInfo refund = refunds.get(selection.sale());
 			if (refund == null) {
@@ -180,12 +182,62 @@ public final class CustomerVisit {
 			for (TicketInfo refund : refunds.values()) {
 				try {
 					taxes.calculateTaxes(refund);
+					allocateCumulativeValue(refund, taxes);
 				} catch (TaxesException exception) {
 					throw new BasicException(exception);
 				}
 			}
 		}
 		return List.copyOf(refunds.values());
+	}
+	private void allocateCumulativeValue(TicketInfo refund, TaxesLogic taxes) throws BasicException, TaxesException {
+		Object[] row = (Object[]) new PreparedSentence(session, "SELECT TICKETTYPE, TICKETID FROM TICKETS WHERE ID = ?",
+				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.INT, Datas.INT}))
+				.find(refund.getOriginalTicket());
+		if (row == null)
+			throw changed();
+		TicketInfo original = sales.loadTicket((Integer) row[0], (Integer) row[1]);
+		if (original.getLines().stream().noneMatch(line -> "total".equals(line.getProperty("discount.scope"))))
+			return;
+		double[] remaining = remaining(original);
+		Map<Integer, Double> selected = new HashMap<>();
+		for (TicketLineInfo line : refund.getLines())
+			selected.merge(Integer.valueOf(line.getProperty("refund.originalLine")), -line.getMultiply(), Double::sum);
+		TicketInfo cumulative = new TicketInfo();
+		for (int i = 0; i < original.getLinesCount(); i++) {
+			TicketLineInfo source = original.getLine(i);
+			if (source.getMultiply() <= 0 || source.getPrice() < 0
+					|| "total".equals(source.getProperty("discount.scope")))
+				continue;
+			double quantity = source.getMultiply() - remaining[i] + selected.getOrDefault(i, 0.0);
+			if (quantity > 0) {
+				TicketLineInfo line = source.copyTicketLine();
+				line.setMultiply(quantity);
+				line.setPrice(returnPrice(original, source));
+				cumulative.addLine(line);
+			}
+		}
+		taxes.calculateTaxes(cumulative);
+		BigDecimal already = BigDecimal.ZERO;
+		List<Object[]> history = new PreparedSentence(session,
+				"SELECT TICKETTYPE, TICKETID FROM TICKETS WHERE ORIGINALTICKET = ?", SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.INT})).list(original.getId());
+		for (Object[] prior : history) {
+			TicketInfo returned = new TicketInfo();
+			for (TicketLineInfo line : sales.loadTicket((Integer) prior[0], (Integer) prior[1]).getLines())
+				if (line.getProperty("refund.originalLine") != null && line.getMultiply() < 0)
+					returned.addLine(line.copyTicketLine());
+			taxes.calculateTaxes(returned);
+			already = already.add(CustomerAccount.money(-returned.getTotal()));
+		}
+		BigDecimal target = CustomerAccount.money(cumulative.getTotal()).subtract(already).max(BigDecimal.ZERO);
+		double raw = -refund.getTotal();
+		if (raw > 0) {
+			double factor = target.doubleValue() / raw;
+			for (TicketLineInfo line : refund.getLines())
+				line.setPrice(line.getPrice() * factor);
+			taxes.calculateTaxes(refund);
+		}
 	}
 	private static double returnPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
 		if (merchandise.isProductCom())

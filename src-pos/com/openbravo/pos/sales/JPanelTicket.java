@@ -592,8 +592,10 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 		for (int i = 0; i < m_oTicket.getLinesCount(); i++) {
 			TicketLineInfo line = m_oTicket.getLine(i);
-			if (!line.isProductCom() && oLine.getProductID().equals(line.getProductID())
-					&& line.getPrice() == oLine.getPrice() && (line.getMultiply() > 0.0) == (oLine.getMultiply() > 0.0)
+			if (!line.isProductCom()
+					&& oLine.getProductID().equals(line.getProductID()) && line.getPrice() == oLine.getPrice()
+					&& (line.getMultiply() > 0.0) == (oLine.getMultiply() > 0.0) && java.util.Objects
+							.equals(line.getProperty("refund.originalLine"), oLine.getProperty("refund.originalLine"))
 					&& !hasComments(i)) {
 				return i;
 			}
@@ -924,7 +926,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 					LOGGER.info("event=ticket_close_success ticket=" + m_oTicket.getId() + " type="
 							+ ticketTypeName(m_oTicket) + " total=" + m_dLastCloseTotal + " lines="
 							+ m_oTicket.getLinesCount() + " duration_ms=" + elapsedMillis(started));
-					m_ticketsbag.deleteTicket();
+					m_ticketsbag.afterPayment();
 				} else {
 					LOGGER.warning("event=ticket_close_failed ticket=" + m_oTicket.getId() + " type="
 							+ ticketTypeName(m_oTicket) + " total=" + m_dLastCloseTotal + " lines="

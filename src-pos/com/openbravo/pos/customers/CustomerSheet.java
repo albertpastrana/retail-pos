@@ -143,21 +143,25 @@ public class CustomerSheet extends JDialog {
 			}
 			refreshAccount();
 			if (saved != null) {
-				try {
-					// Printing follows commit: a printer error must never undo a settlement.
-					for (TicketInfo refund : saved.refunds()) {
+				java.util.List<String> failed = new java.util.ArrayList<>();
+				// Printing follows commit; each document is independent.
+				for (TicketInfo refund : saved.refunds()) {
+					try {
 						var script = com.openbravo.pos.scripting.ScriptFactory
 								.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
 						script.put("ticket", refund);
 						new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class)).printTicket(
 								script.eval(app.getBean(DataLogicSystem.class).getResourceAsXML("Printer.Ticket"))
 										.toString());
+					} catch (Exception exception) {
+						failed.add(Integer.toString(refund.getTicketId()));
 					}
-					if (saved.collection() != null)
-						printAccount(saved.collection());
-				} catch (Exception exception) {
-					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.printerror"));
 				}
+				if (saved.collection() != null)
+					printAccount(saved.collection());
+				if (!failed.isEmpty())
+					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.printerror") + "\n"
+							+ AppLocal.getIntString("customer.account.return") + ": " + String.join(", ", failed));
 			}
 		});
 		getRootPane().registerKeyboardAction(e -> dispose(), javax.swing.KeyStroke.getKeyStroke("ESCAPE"),
