@@ -1,0 +1,169 @@
+# Settle a customer visit: return some items, keep the rest, pay
+
+Captured: 2026-12-11
+
+Related: `tickets/done/credit-return-to-account.md`, `tickets/done/customer-account-tab.md`
+
+## Goal
+
+A customer who took items on account comes back, returns some, keeps the rest and pays, all from one screen in one step.
+
+## Context
+
+Builds on the two earlier credit tickets. Design: screen "4 · Pantalla: Liquidar visita" on https://claude.ai/artifact/NT6ehiMSY5tfurrCjCtuVp
+
+- Today a refund receipt does not record which sale it returns. Persist the original ticket on refund tickets: a new nullable column on `TICKETS`, added by a new versioned migration (Derby, MySQL, PostgreSQL; update `migration-checksums.sha256`; migration-path coverage per the repo rules). Old refunds keep it empty.
+- Pending items = lines sold on account minus lines already returned against that sale.
+- The screen lists pending items from all the customer's credit sales; each item is "Keeps" (default) or "Returns". It shows current debt, returned value, balance after the return, and the amount to collect now (full balance by default, "nothing, leave on account", or a typed partial amount).
+- Confirming saves a refund-to-account ticket and, if an amount is collected, a payment receipt, in one transaction. Stock is returned as in a normal refund.
+- One supervisor authorisation for the whole operation.
+- Same rule as the return ticket when the return is worth more than the debt.
+
+## Done when
+
+- Sale on account of 4 items (€200); settle visit returning 3 (€150) and collecting €50 → debt €0, 3 items back in stock, pending items empty.
+- The same visit collecting nothing leaves €50 on account and the kept item still pending.
+- The refund ticket stores its original sale; the customer sheet movement list shows "Return (of 18)".
+- Migration verified on an empty and an existing database, and when run a second time.
+- Labels in English, Spanish and Catalan; verified with keyboard, touch and resize.
+
+## Implementation decisions
+
+- Start from fetched `origin/main` at `36e022d9` in an isolated worktree; preserve
+  unrelated local work in the original checkout.
+- Enter from the customer sheet. Choose return quantities (keeps by default),
+  full/nothing/partial collection and cash/card on the same screen. Excess
+  returns default to voucher, with cash/card alternatives.
+- Each original sale gets its own linked refund, all saved with the optional
+  collection in one transaction. Refund line attributes retain the original
+  line number, including ordinary refunds, so repeated products stay distinct.
+- Payments remain account-level. Pending-sale status uses the account statement's
+  oldest-first display convention; linked returns reduce their own sale before
+  unallocated payments/legacy returns are applied. Fully covered sales disappear;
+  partially covered sales show their unreturned quantities. Old unlinked refunds
+  cannot be retroactively assigned to an original sale.
+- Reject stale balances or changed pending quantities rather than collecting
+  against a screen snapshot that is no longer current.
+- Preserve the original-sale link when the existing exchange classification
+  turns a mixed return/replacement into a normal receipt; its returned lines
+  still count against the original quantities.
+
+## Shipped implementation — 2026-12-13
+
+- Local implementation on `feat/customer-account-settle-visit`, based on
+  `36e022d9`. Entry: customer sheet → Account → Settle visit.
+- `CustomerVisitDialog` reviews return quantities, account balance, full/partial/
+  no collection, cash/card collection, and voucher/cash/card excess. Keeps is the
+  default. A shared `JNumberKeys` supports touch input; Enter commits table edits
+  without implicitly confirming a financial operation. One supervisor approval
+  covers the complete settlement and the selected seller stays on the receipts.
+- `CustomerVisit` revalidates the locked customer's balance and pending snapshot,
+  saves all linked refunds and collection atomically through `DataLogicSales`,
+  and uses the same tax calculation for the quote and persisted refunds. Printing
+  happens after commit; stock uses the normal refund persistence path.
+- V64 adds the nullable original-ticket reference, index and foreign key. Ordinary
+  refunds retain original line numbers too. Account movements and printed
+  statements include the original sale number. Historical unlinked refunds remain
+  unlinked.
+
+## Verification
+
+- `CustomerVisitIT` passes on Derby, MySQL and PostgreSQL: fresh install, upgrade
+  from V63 containing an old refund, migration rerun, foreign key enforcement,
+  €200/€150/€50 and no/partial collection, stock and cash totals, multiple sales,
+  fractional quantities, ordinary cash returns, exchanges, duplicate/stale
+  selections, card collection, voucher excess, and rollback when the collection
+  fails after refund/stock writes.
+- `CustomerVisitUiTest` passes 24 visible-dialog scenarios: all four collection/
+  excess flows in English, Spanish and Catalan and both themes. It checks safe
+  defaults, the table's Enter action, decimal-comma input, numeric keypad actions,
+  48px touch geometry, resize and translated-label widths. Seller-session excess
+  flows exercise exactly one real supervisor prompt. Twelve rendered screenshots
+  are in `build/reports/customer-visit-ui/` (normal and excess, each language/theme).
+- Relevant existing credit return, customer-sheet partial payment and exchange
+  tests pass. Two minimal stock-test schemas now include the TICKETS prerequisite
+  needed by V64; their receiving/repository checks pass.
+- `fastTest`, `externalDatabaseTest`, migration checksums, `spotlessCheck`,
+  `verifyTestLaneCoverage` (355 assigned methods), and `git diff --check` pass.
+- Ran `docker compose up -d --wait`, `./gradlew ciCheck` and the complete
+  `./gradlew ciCheck --continue` diagnostic run. The full Derby lane has 123/124
+  passing tests: the existing
+  `ReleaseNotesUiTest.keyboardReachesBothActionsAndHistoryAndEscapeClosesIt` times
+  out waiting for initial focus. Reproduced that same failure independently on a
+  clean worktree at the unchanged base commit `36e022d9`; no release-notes code was
+  changed. The new lane-count assertion was updated and rechecked successfully.
+- Final targeted run: all seven credit/settlement/exchange tests pass, including
+  the 24 settlement UI scenarios. Physical touch hardware/native OS scaling and
+  a manual shop session are not claimed as tested. Automated checks are the
+  evidence for the implementation, per the current main workflow.
+- Disposable database containers were removed with `docker compose down -v`.
+  No shop/development database or unrelated original-checkout work was changed.
+
+## Requested visual E2E follow-up
+
+- Run the real application in the light theme, capture the complete settlement
+  flow and generate a reviewable HTML gallery. Include full/no/partial collection
+  and excess refund, with real seller-session supervisor prompts and printed
+  receipts. Seed only fictitious master data in a new in-memory test database;
+  create all financial operations through the UI.
+
+## Visual E2E result — 2026-12-14
+
+- **PASS**: `CreditReturnEndToEndTest.cashierSettlesVisitInLightThemeWithScreenshots`.
+  Real `JRootApp`, Catalan, light theme throughout, seller login, actual customer
+  sheet → Account → Settle visit entry, and exactly one supervisor approval per
+  settlement. No transaction fixtures, mocked services or direct persistence
+  calls create the financial operations.
+- 33 numbered screenshots with actions and expected results are embedded in the
+  self-contained review gallery: `build/reports/customer-visit-e2e/index.html`.
+  Original PNGs are kept alongside the HTML. The report includes a step index,
+  verified outcomes, the 1024×768 settlement view, account movements and actual
+  printed sale/refund/collection/voucher receipts.
+- A: sell four €50 products on account; return three and collect €50 in the
+  settlement dialog → debt €0, three stock returns, cash €50, pending list empty.
+- B: second €200 sale; return three products and select no collection → debt €50,
+  one item pending, no additional collection receipt or cash movement.
+- C: reopen the visit; enter `20,00` using focused Swing keyboard events → debt
+  €30 and cumulative cash €70, with the same item pending.
+- D: return the remaining €50 item → debt reduction €30 plus voucher €20,
+  debt €0 and no cash payout. All three refunds retain their original sale.
+  Final stock is 10 each for products 1–3 and 9 for product 4 (one unit kept and
+  paid in A). The actual close-cash overview displays €70 cash.
+- The initial run exposed macOS application activation in the existing E2E
+  harness: a native pointer click now activates the real text field before
+  asserting focus and sending the existing Swing keyboard events. The close-cash
+  assertion now reads the current overview's cash metric, replacing the obsolete
+  `m_jCash` field. These are test-harness adjustments, not application changes.
+- The existing sale/return/partial-payment/excess E2E also passes after the shared
+  fixture changes. `spotlessCheck`, `verifyTestLaneCoverage` (356 methods) and
+  compilation pass. Captures are supplied for the user's visual review; physical
+  touch hardware is not claimed as tested.
+
+Reproduce the light-theme gallery:
+
+```sh
+./gradlew visualE2eTest --tests 'com.openbravo.pos.forms.CreditReturnEndToEndTest.cashierSettlesVisitInLightThemeWithScreenshots'
+```
+
+## Recovery checkpoint — 2026-12-19
+
+- The temporary worktree and generated HTML disappeared. Historical verification
+  above describes the original runs; those artifacts are no longer available.
+- Recovered the implementation, migration, translations and tests from the saved
+  editing history on a new branch from freshly fetched `origin/main` (`36e022d9`):
+  `feat/customer-account-settle-visit-recovered`.
+- Persistent worktree: `/Users/albert/pworkspace/openbravopos-customer-account-settle-visit`.
+  The original checkout's unrelated changes are preserved. The user requested
+  one commit containing all task changes before continuing with gallery recovery.
+- Compared all 19 recovered code/configuration files against the historical
+  edits (ignoring formatting/comments): all match. Compilation and the 356-test
+  lane assignment pass.
+- Recovery verification: all seven targeted settlement/credit-return/exchange
+  tests pass, including the 24 settlement dialog scenarios. Full
+  `./gradlew ciCheck --continue` passes `fastTest`, `externalDatabaseTest`,
+  formatting, checksums and lane assignment; Derby is 123/124 with the same
+  previously reproduced release-notes initial-focus timeout. No release-notes
+  change is included. Disposable database containers were removed afterwards.
+- The visual E2E source and self-contained HTML generator are recovered and
+  compile. The lost gallery has not yet been regenerated during this checkpoint;
+  the requested single commit takes priority before continuing that work.

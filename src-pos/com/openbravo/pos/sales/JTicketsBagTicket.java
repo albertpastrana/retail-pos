@@ -857,6 +857,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		for (int i = 0; i < m_ticket.getLinesCount(); i++) {
 			TicketLineInfo newline = new TicketLineInfo(m_ticket.getLine(i));
+			newline.setProperty("refund.originalLine", Integer.toString(i));
 			aRefundLines.add(newline);
 		}
 
@@ -866,6 +867,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		TicketInfo refundticket = new TicketInfo();
 		refundticket.setTicketType(TicketInfo.RECEIPT_REFUND);
+		refundticket.setOriginalTicket(m_ticket.getId());
 		refundticket.setCustomer(m_ticket.getCustomer());
 		refundticket.setProperty("refund.originalAccount", Boolean
 				.toString(m_ticket.getPayments().stream().anyMatch(payment -> "debt".equals(payment.getName()))));

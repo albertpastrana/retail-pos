@@ -42,6 +42,7 @@ class StockSessionRepositoryTest {
 			sql.execute("CREATE UNIQUE INDEX REPLENISHMENT_OPEN_PRODUCT_INX ON REPLENISHMENT_ENTRIES(OPEN_PRODUCT_ID)");
 			sql.execute("INSERT INTO REPLENISHMENT_ENTRIES VALUES ('request-1','p1','ORDERED',NULL,NULL)");
 			sql.execute("CREATE TABLE ROLES (ID VARCHAR(255),PERMISSIONS BLOB)");
+			sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255) PRIMARY KEY)");
 			try (PreparedStatement role = c.prepareStatement("INSERT INTO ROLES VALUES ('0',?)")) {
 				role.setBytes(1,
 						"<permissions><class name=\"com.openbravo.pos.inventory.StockDiaryPanel\"/></permissions>"

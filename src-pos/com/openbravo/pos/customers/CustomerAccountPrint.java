@@ -13,6 +13,9 @@ public final class CustomerAccountPrint {
 		return Formats.CURRENCY.formatValue(value.doubleValue());
 	}
 	public static String movement(CustomerAccount.Movement item) {
+		if (item.originalNumber() != null && item.amount().signum() < 0)
+			return java.text.MessageFormat.format(AppLocal.getIntString("customer.account.returnof"),
+					item.originalNumber().toString());
 		return AppLocal.getIntString("customer.account."
 				+ ("debtpaid".equals(item.payment()) ? "payment" : item.amount().signum() < 0 ? "return" : "sale"));
 	}
