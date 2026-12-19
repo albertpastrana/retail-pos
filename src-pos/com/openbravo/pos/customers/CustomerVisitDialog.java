@@ -43,6 +43,15 @@ public final class CustomerVisitDialog extends JDialog {
 		super(parent, text("title"), ModalityType.APPLICATION_MODAL);
 		this.app = app;
 		this.customer = customer;
+		var user = app.getAppUserView().getUser();
+		if (!user.hasPermission("payment.cash") && user.hasPermission("payment.magcard"))
+			tender.setSelectedIndex(1);
+		if (!user.hasPermission("refund.paper")) {
+			if (user.hasPermission("refund.cash"))
+				excess.setSelectedIndex(1);
+			else if (user.hasPermission("refund.magcard"))
+				excess.setSelectedIndex(2);
+		}
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
 		snapshot = visit.load(customer.getId());
 		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -203,7 +212,7 @@ public final class CustomerVisitDialog extends JDialog {
 			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
 			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardpending"),
 					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>");
-			confirm.setEnabled(canCollect() && (selected.isEmpty() || canReturn())
+			confirm.setEnabled(canCollect() && allowedTenders() && (selected.isEmpty() || canReturn())
 					&& (!selected.isEmpty() || collectAmount.signum() > 0));
 			error.setText(" ");
 		} catch (IllegalArgumentException | BasicException exception) {
@@ -218,7 +227,7 @@ public final class CustomerVisitDialog extends JDialog {
 		update();
 		if (!confirm.isEnabled() || collectAmount == null)
 			return;
-		if (!canCollect() || (!selections().isEmpty() && !canReturn()))
+		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
 			return;
 		if (!SupervisorAuthorization.authorize(this, app, text("authorize")))
 			return;
@@ -229,7 +238,7 @@ public final class CustomerVisitDialog extends JDialog {
 					AppLocal.getIntString("confirm.cancel"), text("carddone"), false) != JOptionPane.YES_OPTION)
 				return;
 		}
-		if (!canCollect() || (!selections().isEmpty() && !canReturn()))
+		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
 			return;
 		UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
 		if (user == null)
@@ -253,6 +262,13 @@ public final class CustomerVisitDialog extends JDialog {
 	}
 	private boolean canCollect() {
 		return app.getAppUserView().getUser().hasPermission("sales.Total");
+	}
+	private boolean allowedTenders() {
+		var user = app.getAppUserView().getUser();
+		return (collectAmount.signum() == 0
+				|| user.hasPermission(tender.getSelectedIndex() == 0 ? "payment.cash" : "payment.magcard"))
+				&& (quotedValue.compareTo(snapshot.debt()) <= 0 || user.hasPermission(
+						new String[]{"refund.paper", "refund.cash", "refund.magcard"}[excess.getSelectedIndex()]));
 	}
 	private boolean canReturn() {
 		return canCollect() && app.getAppUserView().getUser().hasPermission("sales.RefundTicket");
