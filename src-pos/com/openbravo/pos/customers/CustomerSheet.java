@@ -49,6 +49,7 @@ public class CustomerSheet extends JDialog {
 	private final JLabel mismatch = new JLabel();
 	private final JButton pay = new JButton(AppLocal.getIntString("customer.paydebt"));
 	private final JButton print = new JButton(AppLocal.getIntString("customer.account.statement"));
+	private final JButton settle = new JButton(AppLocal.getIntString("customer.visit.title"));
 	private final DefaultTableModel movements = new DefaultTableModel(new Object[]{
 			AppLocal.getIntString("customer.account.date"), AppLocal.getIntString("customer.account.movement"),
 			AppLocal.getIntString("customer.account.receipt"), AppLocal.getIntString("customer.account.amount"),
@@ -92,7 +93,10 @@ public class CustomerSheet extends JDialog {
 		table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
 		table.setPreferredScrollableViewportSize(new java.awt.Dimension(680, 288));
 		accountPanel.add(new JScrollPane(table), BorderLayout.CENTER);
-		accountPanel.add(print, BorderLayout.SOUTH);
+		JPanel accountActions = new JPanel(new FlowLayout(FlowLayout.LEADING));
+		accountActions.add(settle);
+		accountActions.add(print);
+		accountPanel.add(accountActions, BorderLayout.SOUTH);
 		accountPanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(14, 14, 14, 14));
 		tabs.addTab(AppLocal.getIntString("customer.account.tab"), accountPanel);
 		add(tabs, BorderLayout.CENTER);
@@ -118,7 +122,7 @@ public class CustomerSheet extends JDialog {
 			dispose();
 		});
 		close.addActionListener(e -> dispose());
-		for (JButton button : new JButton[]{pay, change, remove, close, print}) {
+		for (JButton button : new JButton[]{pay, change, remove, close, print, settle}) {
 			java.awt.Dimension size = button.getPreferredSize();
 			button.setPreferredSize(new java.awt.Dimension(size.width,
 					Math.max(com.formdev.flatlaf.util.UIScale.scale(48), size.height)));
@@ -126,6 +130,39 @@ public class CustomerSheet extends JDialog {
 		print.addActionListener(e -> {
 			if (refreshAccount())
 				printAccount(null);
+		});
+		settle.addActionListener(e -> {
+			CustomerVisit.Result saved;
+			try {
+				CustomerVisitDialog dialog = new CustomerVisitDialog(this, app, customer);
+				dialog.setVisible(true);
+				saved = dialog.getResult();
+			} catch (BasicException exception) {
+				JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.error"));
+				return;
+			}
+			refreshAccount();
+			if (saved != null) {
+				java.util.List<String> failed = new java.util.ArrayList<>();
+				// Printing follows commit; each document is independent.
+				for (TicketInfo refund : saved.refunds()) {
+					try {
+						var script = com.openbravo.pos.scripting.ScriptFactory
+								.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
+						script.put("ticket", refund);
+						new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class)).printTicket(
+								script.eval(app.getBean(DataLogicSystem.class).getResourceAsXML("Printer.Ticket"))
+										.toString());
+					} catch (Exception exception) {
+						failed.add(Integer.toString(refund.getTicketId()));
+					}
+				}
+				if (saved.collection() != null)
+					printAccount(saved.collection());
+				if (!failed.isEmpty())
+					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.printerror") + "\n"
+							+ AppLocal.getIntString("customer.account.return") + ": " + String.join(", ", failed));
+			}
 		});
 		getRootPane().registerKeyboardAction(e -> dispose(), javax.swing.KeyStroke.getKeyStroke("ESCAPE"),
 				javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -166,10 +203,13 @@ public class CustomerSheet extends JDialog {
 				table.getColumnModel().getColumn(column).setPreferredWidth(width + 24);
 			}
 			pay.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0);
+			settle.setEnabled(CustomerAccount.money(customer.getCurdebt()).signum() > 0
+					&& app.getAppUserView().getUser().hasPermission("sales.Total"));
 			print.setEnabled(true);
 			return true;
 		} catch (BasicException exception) {
 			pay.setEnabled(false);
+			settle.setEnabled(false);
 			print.setEnabled(false);
 			mismatch.setText(AppLocal.getIntString("customer.account.loaderror"));
 			return false;

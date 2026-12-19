@@ -337,6 +337,21 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 	public TicketInfo getActiveTicket() {
 		return m_oTicket;
 	}
+	/**
+	 * Apply a validated draft's prices while keeping its identity and visible
+	 * totals in sync.
+	 */
+	public void applyReturnPricing(TicketInfo priced) {
+		m_oTicket.setLines(new ArrayList<>());
+		for (TicketLineInfo line : priced.getLines())
+			m_oTicket.addLine(line);
+		m_oTicket.setTaxes(priced.getTaxes());
+		m_ticketlines.clearTicketLines();
+		for (TicketLineInfo line : m_oTicket.getLines())
+			m_ticketlines.addTicketLine(line);
+		printPartialTotals();
+		notifyTicketChanged();
+	}
 
 	public UserInfo getSelectedSeller() {
 		if (m_ticketsbag instanceof JTicketsBagShared) {
@@ -592,8 +607,10 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 		for (int i = 0; i < m_oTicket.getLinesCount(); i++) {
 			TicketLineInfo line = m_oTicket.getLine(i);
-			if (!line.isProductCom() && oLine.getProductID().equals(line.getProductID())
-					&& line.getPrice() == oLine.getPrice() && (line.getMultiply() > 0.0) == (oLine.getMultiply() > 0.0)
+			if (!line.isProductCom()
+					&& oLine.getProductID().equals(line.getProductID()) && line.getPrice() == oLine.getPrice()
+					&& (line.getMultiply() > 0.0) == (oLine.getMultiply() > 0.0) && java.util.Objects
+							.equals(line.getProperty("refund.originalLine"), oLine.getProperty("refund.originalLine"))
 					&& !hasComments(i)) {
 				return i;
 			}
@@ -924,7 +941,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 					LOGGER.info("event=ticket_close_success ticket=" + m_oTicket.getId() + " type="
 							+ ticketTypeName(m_oTicket) + " total=" + m_dLastCloseTotal + " lines="
 							+ m_oTicket.getLinesCount() + " duration_ms=" + elapsedMillis(started));
-					m_ticketsbag.deleteTicket();
+					m_ticketsbag.afterPayment();
 				} else {
 					LOGGER.warning("event=ticket_close_failed ticket=" + m_oTicket.getId() + " type="
 							+ ticketTypeName(m_oTicket) + " total=" + m_dLastCloseTotal + " lines="
@@ -1326,7 +1343,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 								m_App.getSession()) {
 							@Override
 							protected com.openbravo.pos.forms.CashSession transact() throws BasicException {
-								com.openbravo.pos.forms.CashSession active = dlSales.saveTicket(ticket,
+								com.openbravo.pos.forms.CashSession active = m_ticketsbag.saveTicket(ticket,
 										m_App.getInventoryLocation(), m_App.getProperties().getHost());
 								m_ticketsbag.completePayment();
 								return active;
@@ -1336,6 +1353,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						ticket.setActiveCash(cash.getId());
 						ticket.setDate(cash.getOperationTime());
 					} catch (BasicException eData) {
+						com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(m_App.getSession());
 						failureReason = "persistence_failed";
 						LOGGER.log(Level.SEVERE, "event=" + (refund ? "refund" : "ticket")
 								+ "_persistence_failed ticket=" + ticket.getId() + " total=" + ticket.getTotal(),
@@ -1343,6 +1361,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE,
 								AppLocal.getIntString("message.nosaveticket"), eData);
 						msg.show(this);
+						com.openbravo.pos.payment.CardPaymentRecovery.completed(ticket.getPayments()).reconcile(this);
 						saved = false;
 					}
 

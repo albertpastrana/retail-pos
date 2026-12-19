@@ -146,7 +146,11 @@ public final class CashSession {
 		}.execute();
 	}
 
-	private static void lockTerminal(Session session, String terminal) throws BasicException {
+	/**
+	 * Lock without starting a consistent-read snapshot before caller's customer
+	 * locks.
+	 */
+	public static void lockTerminal(Session session, String terminal) throws BasicException {
 		if (!session.isTransaction()) {
 			throw new BasicException("Till operations require a transaction");
 		}
@@ -158,7 +162,7 @@ public final class CashSession {
 			// MySQL useAffectedRows=true returns zero for the lock's self-assignment.
 			// Confirm existence separately while retaining the write lock until commit.
 			try (PreparedStatement query = session.getConnection()
-					.prepareStatement("SELECT ID FROM TERMINALS WHERE ID = ?")) {
+					.prepareStatement("SELECT ID FROM TERMINALS WHERE ID = ? FOR UPDATE")) {
 				query.setString(1, terminal);
 				try (ResultSet result = query.executeQuery()) {
 					if (!result.next()) {

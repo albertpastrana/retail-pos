@@ -999,6 +999,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				});
 		if (ticket != null) {
+			ticket.setOriginalTicket((String) new PreparedSentence(s, "SELECT ORIGINALTICKET FROM TICKETS WHERE ID = ?",
+					SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).find(ticket.getId()));
 
 			String customerid = ticket.getCustomerId();
 			ticket.setCustomer(customerid == null ? null : loadCustomerExt(customerid));
@@ -1037,9 +1039,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction<CashSession> t = new Transaction<CashSession>(s) {
 			public CashSession transact() throws BasicException {
+				if (ticket.getOriginalTicket() != null)
+					lockTicket(ticket.getOriginalTicket());
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
+				validateLinkedReturn(ticket, null);
 				boolean accountReduction = reduceCustomerAccount(ticket);
 
 				// Set Receipt Id
@@ -1078,7 +1083,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 				// new ticket
 				new PreparedSentence(s,
-						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES (?, ?, ?, ?, ?)",
+						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER, ORIGINALTICKET) VALUES (?, ?, ?, ?, ?, ?)",
 						SerializerWriteParams.INSTANCE).exec(new DataParams() {
 							public void writeValues() throws BasicException {
 								setString(1, ticket.getId());
@@ -1086,6 +1091,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								setInt(3, ticket.getTicketId());
 								setString(4, ticket.getUser().getId());
 								setString(5, ticket.getCustomerId());
+								setString(6, ticket.getOriginalTicket());
 							}
 						});
 
@@ -1238,6 +1244,123 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		}
 	}
 
+	private void lockTicket(String id) throws BasicException {
+		new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?", SerializerWriteString.INSTANCE)
+				.exec(id);
+	}
+	/**
+	 * Every multi-receipt operation takes the same UUID order, before customer
+	 * locks.
+	 */
+	public final void lockTickets(java.util.Collection<String> ids) throws BasicException {
+		for (String id : ids.stream().filter(java.util.Objects::nonNull).distinct().sorted().toList())
+			lockTicket(id);
+	}
+
+	public final void validateCurrentTicket(TicketInfo previous) throws BasicException {
+		TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
+		if (current == null || !current.getId().equals(previous.getId()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		validateExternalCorrection(current);
+		if (current.getOriginalTicket() != null && !isCashActive(current.getActiveCash()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.closedcorrection"));
+	}
+	private void lockCorrectionCash(TicketInfo ticket) throws BasicException {
+		if (ticket.getOriginalTicket() == null)
+			return;
+		// Till close updates this same row. The write lock survives cursor close;
+		// the following locking read sees current state even after an RR snapshot.
+		new PreparedSentence(s, "UPDATE CLOSEDCASH SET MONEY = MONEY WHERE MONEY = ?", SerializerWriteString.INSTANCE)
+				.exec(ticket.getActiveCash());
+		if (new PreparedSentence(s, "SELECT MONEY FROM CLOSEDCASH WHERE MONEY = ? AND DATEEND IS NULL FOR UPDATE",
+				SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).find(ticket.getActiveCash()) == null)
+			throw new BasicException(AppLocal.getIntString("customer.visit.closedcorrection"));
+	}
+	private void validateExternalCorrection(TicketInfo ticket) throws BasicException {
+		if (ticket.getOriginalTicket() != null && ticket.getPayments().stream()
+				.anyMatch(payment -> ("magcardrefund".equals(payment.getName()) || "magcard".equals(payment.getName()))
+						&& payment.getTotal() != 0))
+			throw new BasicException(AppLocal.getIntString("customer.visit.cardcorrection"));
+	}
+
+	/** Read-only preflight; saveTicket repeats this under its original-row lock. */
+	public final void validateLinkedReturn(TicketInfo ticket, String excludedRefund) throws BasicException {
+		if (ticket == null || ticket.getOriginalTicket() == null)
+			return;
+		Object[] original = (Object[]) new PreparedSentence(s,
+				"SELECT TICKETTYPE, CUSTOMER, TICKETID FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.STRING, Datas.INT}))
+				.find(ticket.getOriginalTicket());
+		boolean returnOrExchange = ticket.getTicketType() == TicketInfo.RECEIPT_REFUND
+				|| (ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
+						&& ticket.getLines().stream().anyMatch(line -> line.getMultiply() < 0));
+		if (!returnOrExchange || original == null || !Integer.valueOf(TicketInfo.RECEIPT_NORMAL).equals(original[0])
+				|| !java.util.Objects.equals(original[1], ticket.getCustomerId()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		TicketInfo source = loadTicket(TicketInfo.RECEIPT_NORMAL, (Integer) original[2]);
+		if (source == null || !source.getId().equals(ticket.getOriginalTicket()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		double[] remaining = new com.openbravo.pos.customers.CustomerVisit(s, this).remaining(source, excludedRefund);
+		for (TicketLineInfo line : ticket.getLines()) {
+			String index = line.getProperty("refund.originalLine");
+			if (index != null && line.getMultiply() < 0) {
+				try {
+					int i = Integer.parseInt(index);
+					if (i < 0 || i >= remaining.length || !Double.isFinite(line.getMultiply())
+							|| -line.getMultiply() > remaining[i] + 0.000001)
+						throw new NumberFormatException();
+					remaining[i] += line.getMultiply();
+				} catch (NumberFormatException exception) {
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				}
+			}
+		}
+		new com.openbravo.pos.customers.CustomerVisit(s, this).validateReturnValue(source, ticket, excludedRefund);
+	}
+	public final boolean hasLinkedReturns(String id) throws BasicException {
+		return ((Integer) new PreparedSentence(s, "SELECT COUNT(*) FROM TICKETS WHERE ORIGINALTICKET = ?",
+				SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(id)) > 0;
+	}
+
+	private void lockCustomer(String id) throws BasicException {
+		if (id != null)
+			new PreparedSentence(s, "UPDATE CUSTOMERS SET ID = ID WHERE ID = ?", SerializerWriteString.INSTANCE)
+					.exec(id);
+	}
+
+	/**
+	 * Replace before saving, in the same transaction, so quantity/debt checks see
+	 * only the other refunds. A linked original cannot be removed or duplicated.
+	 */
+	public final CashSession replaceTicket(TicketInfo replacement, TicketInfo previous, String location,
+			String terminal) throws BasicException {
+		return new Transaction<CashSession>(s) {
+			@Override
+			protected CashSession transact() throws BasicException {
+				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket(),
+						replacement.getOriginalTicket()));
+				if (terminal != null)
+					CashSession.lockTerminal(s, terminal);
+				for (String id : java.util.stream.Stream.of(previous.getCustomerId(), replacement.getCustomerId())
+						.filter(java.util.Objects::nonNull).distinct().sorted().toList())
+					lockCustomer(id);
+				TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
+				if (current == null || !current.getId().equals(previous.getId()))
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				validateExternalCorrection(current);
+				lockCorrectionCash(current);
+				List linked = new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
+						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
+				if (!linked.isEmpty())
+					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
+				deleteTicket(current, location);
+				if (replacement.getCustomerId() != null)
+					replacement.setCustomer(loadCustomerExt(replacement.getCustomerId()));
+				return saveTicket(replacement, location, terminal);
+			}
+		}.execute();
+	}
+
 	private boolean reduceCustomerAccount(TicketInfo ticket) throws BasicException {
 		// A saved refund can be edited to use a different tender.
 		ticket.getProperties().remove("account.return.balance");
@@ -1306,15 +1429,31 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		return raw.substring(0, 4) + "-" + raw.substring(4, 8) + "-" + raw.substring(8, 12);
 	}
 
-	public final void deleteTicket(final TicketInfo ticket, final String location) throws BasicException {
+	public final void deleteTicket(final TicketInfo previous, final String location) throws BasicException {
 
 		Transaction t = new Transaction(s) {
 			public Object transact() throws BasicException {
+				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket()));
+				lockCustomer(previous.getCustomerId());
+				TicketInfo ticket = loadTicket(previous.getTicketType(), previous.getTicketId());
+				if (ticket == null || !ticket.getId().equals(previous.getId()))
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				validateExternalCorrection(ticket);
+				lockCorrectionCash(ticket);
+				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
+						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
+					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 
-				Integer usedIssuedVouchers = (Integer) new PreparedSentence(s,
-						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ? AND BALANCE <> INITIALVALUE",
-						SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(ticket.getId());
-				if (usedIssuedVouchers != null && usedIssuedVouchers.intValue() > 0) {
+				Integer issuedVouchers = (Integer) new PreparedSentence(s,
+						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?", SerializerWriteString.INSTANCE,
+						SerializerReadInteger.INSTANCE).find(ticket.getId());
+				// Conditional deletion is atomic against redemption and reports actual
+				// deleted rows even with MySQL useAffectedRows=true. A mismatch rolls
+				// back all deletions, retaining any unused vouchers too.
+				int unusedVouchers = new PreparedSentence(s,
+						"DELETE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ? AND BALANCE = INITIALVALUE",
+						SerializerWriteString.INSTANCE).exec(ticket.getId());
+				if (issuedVouchers == null || unusedVouchers != issuedVouchers.intValue()) {
 					throw new BasicException(AppLocal.getIntString("message.voucherissuedused"));
 				}
 
@@ -1357,9 +1496,6 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								.exec(new Double(RoundUtils.round(p.getTotal())), p.getTransactionID());
 					}
 				}
-				new StaticSentence(s, "DELETE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?",
-						SerializerWriteString.INSTANCE).exec(ticket.getId());
-
 				// and delete the receipt
 				new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
 						.exec(ticket.getId());

@@ -57,6 +57,7 @@ class StockReceivingLayoutTest {
 				sql.execute(
 						"CREATE TABLE STOCKDIARY (ID VARCHAR(255),DATENEW TIMESTAMP,REASON INTEGER,LOCATION VARCHAR(255),PRODUCT VARCHAR(255),UNITS DOUBLE,PRICE DOUBLE)");
 				sql.execute("CREATE TABLE ROLES (ID VARCHAR(255),PERMISSIONS BLOB)");
+				sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255) PRIMARY KEY)");
 				Flyway.configure()
 						.dataSource(new DriverDataSource(StockReceivingLayoutTest.class.getClassLoader(),
 								"org.apache.derby.iapi.jdbc.AutoloadedDriver", url, null, null))

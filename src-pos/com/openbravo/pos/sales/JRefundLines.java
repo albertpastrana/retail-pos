@@ -29,6 +29,7 @@ public class JRefundLines extends javax.swing.JPanel {
 
 	private JTicketLines ticketlines;
 	private List m_aLines;
+	private boolean loading;
 
 	private JPanelTicketEdits m_jTicketEdit;
 
@@ -40,6 +41,9 @@ public class JRefundLines extends javax.swing.JPanel {
 		initComponents();
 
 		ticketlines = new JTicketLines();
+		ticketlines.addListSelectionListener(event -> updateRefundOne());
+		m_jTicketEdit.setTicketChangeListener(this::updateRefundOne);
+		m_jbtnAddOne.setEnabled(false);
 
 		jPanel3.add(ticketlines, BorderLayout.CENTER);
 	}
@@ -47,6 +51,7 @@ public class JRefundLines extends javax.swing.JPanel {
 	public void setLines(List aRefundLines) {
 
 		m_aLines = aRefundLines;
+		loading = true;
 		ticketlines.clearTicketLines();
 
 		if (m_aLines != null) {
@@ -54,6 +59,36 @@ public class JRefundLines extends javax.swing.JPanel {
 				ticketlines.addTicketLine((TicketLineInfo) m_aLines.get(i));
 			}
 		}
+		loading = false;
+		updateRefundOne();
+	}
+	private double available(TicketLineInfo offered) {
+		java.math.BigDecimal remaining = java.math.BigDecimal.valueOf(offered.getMultiply());
+		String origin = offered.getProperty("refund.originalLine");
+		if (origin != null && m_jTicketEdit.getActiveTicket() != null)
+			for (TicketLineInfo line : m_jTicketEdit.getActiveTicket().getLines())
+				if (origin.equals(line.getProperty("refund.originalLine")) && line.getMultiply() < 0)
+					remaining = remaining.add(java.math.BigDecimal.valueOf(line.getMultiply()));
+		return remaining.max(java.math.BigDecimal.ZERO).doubleValue();
+	}
+	private void updateRefundOne() {
+		if (loading)
+			return;
+		int index = ticketlines.getSelectedIndex();
+		double selected = m_aLines != null && index >= 0 && index < m_aLines.size()
+				? available((TicketLineInfo) m_aLines.get(index))
+				: 0;
+		m_jbtnAddOne.setEnabled(selected >= 1);
+		m_jbtnAddLine.setEnabled(selected > 0);
+		boolean any = false;
+		if (m_aLines != null)
+			for (int i = 0; i < m_aLines.size(); i++) {
+				TicketLineInfo display = ((TicketLineInfo) m_aLines.get(i)).copyTicketLine();
+				display.setMultiply(available(display));
+				any |= display.getMultiply() > 0;
+				ticketlines.setTicketLine(i, display);
+			}
+		m_jbtnAddAll.setEnabled(any);
 	}
 
 	/**
@@ -129,22 +164,27 @@ public class JRefundLines extends javax.swing.JPanel {
 
 		for (int i = 0; i < m_aLines.size(); i++) {
 			TicketLineInfo oLine = (TicketLineInfo) m_aLines.get(i);
+			double units = available(oLine);
+			if (units <= 0)
+				continue;
 			TicketLineInfo oNewLine = new TicketLineInfo(oLine);
-			oNewLine.setMultiply(-oLine.getMultiply());
+			oNewLine.setMultiply(-units);
 			m_jTicketEdit.addTicketLine(oNewLine);
 		}
+		updateRefundOne();
 
 	}// GEN-LAST:event_m_jbtnAddAllActionPerformed
 
 	private void m_jbtnAddOneActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jbtnAddOneActionPerformed
 
 		int index = ticketlines.getSelectedIndex();
-		if (index >= 0) {
+		if (index >= 0 && available((TicketLineInfo) m_aLines.get(index)) >= 1) {
 			TicketLineInfo oLine = (TicketLineInfo) m_aLines.get(index);
 			TicketLineInfo oNewLine = new TicketLineInfo(oLine);
 			oNewLine.setMultiply(-1.0);
 			m_jTicketEdit.addTicketLine(oNewLine);
 		}
+		updateRefundOne();
 
 	}// GEN-LAST:event_m_jbtnAddOneActionPerformed
 
@@ -153,10 +193,14 @@ public class JRefundLines extends javax.swing.JPanel {
 		int index = ticketlines.getSelectedIndex();
 		if (index >= 0) {
 			TicketLineInfo oLine = (TicketLineInfo) m_aLines.get(index);
+			double units = available(oLine);
+			if (units <= 0)
+				return;
 			TicketLineInfo oNewLine = new TicketLineInfo(oLine);
-			oNewLine.setMultiply(-oLine.getMultiply());
+			oNewLine.setMultiply(-units);
 			m_jTicketEdit.addTicketLine(oNewLine);
 		}
+		updateRefundOne();
 	}// GEN-LAST:event_m_jbtnAddLineActionPerformed
 
 	// Variables declaration - do not modify//GEN-BEGIN:variables

@@ -43,8 +43,17 @@ public abstract class JTicketsBag extends JPanel {
 
 	public abstract void deleteTicket();
 
+	public void afterPayment() {
+		deleteTicket();
+	}
+
 	public boolean preparePayment() {
 		return true;
+	}
+
+	public com.openbravo.pos.forms.CashSession saveTicket(com.openbravo.pos.ticket.TicketInfo ticket, String location,
+			String terminal) throws com.openbravo.basic.BasicException {
+		return m_dlSales.saveTicket(ticket, location, terminal);
 	}
 
 	public void cancelPayment() {

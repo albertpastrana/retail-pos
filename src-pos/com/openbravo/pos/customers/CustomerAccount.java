@@ -19,7 +19,7 @@ import java.util.List;
 public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Double debtLimit, Date debtDate,
 		List<Movement> movements) {
 	public record Movement(Date date, int type, int number, String payment, BigDecimal amount, BigDecimal balance,
-			BigDecimal pending) {
+			BigDecimal pending, Integer originalNumber) {
 	}
 
 	public boolean matches() {
@@ -33,9 +33,9 @@ public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Doub
 
 	public static CustomerAccount load(Session session, CustomerInfoExt customer) throws BasicException {
 		List<Object[]> rows = new PreparedSentence(session,
-				"SELECT R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, SUM(P.TOTAL), C.CURDEBT, C.MAXDEBT, C.CURDATE FROM CUSTOMERS C LEFT JOIN TICKETS T ON T.CUSTOMER = C.ID LEFT JOIN RECEIPTS R ON R.ID = T.ID LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT IN ('debt', 'debtpaid') WHERE C.ID = ? GROUP BY C.CURDEBT, C.MAXDEBT, C.CURDATE, R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, R.ID ORDER BY R.DATENEW, T.TICKETTYPE, T.TICKETID, R.ID, P.PAYMENT",
+				"SELECT R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, SUM(P.TOTAL), C.CURDEBT, C.MAXDEBT, C.CURDATE, O.TICKETID FROM CUSTOMERS C LEFT JOIN TICKETS T ON T.CUSTOMER = C.ID LEFT JOIN TICKETS O ON O.ID = T.ORIGINALTICKET LEFT JOIN RECEIPTS R ON R.ID = T.ID LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT IN ('debt', 'debtpaid') WHERE C.ID = ? GROUP BY C.CURDEBT, C.MAXDEBT, C.CURDATE, R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, R.ID, O.TICKETID ORDER BY R.DATENEW, T.TICKETTYPE, T.TICKETID, R.ID, P.PAYMENT",
 				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.TIMESTAMP, Datas.INT,
-						Datas.INT, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE, Datas.DOUBLE, Datas.TIMESTAMP}))
+						Datas.INT, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE, Datas.DOUBLE, Datas.TIMESTAMP, Datas.INT}))
 				.list(customer.getId());
 		if (rows.isEmpty())
 			throw new BasicException("Customer account not found");
@@ -51,8 +51,21 @@ public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Doub
 	private static CustomerAccount fromRows(List<Object[]> rows, BigDecimal stored, Double debtLimit, Date debtDate) {
 		// Keep persisted precision throughout the ledger; round only for
 		// comparison/display.
-		BigDecimal covered = rows.stream().map(row -> decimal((Double) row[4])).filter(n -> n.signum() < 0)
-				.reduce(BigDecimal.ZERO, BigDecimal::add).negate();
+		BigDecimal covered = rows.stream().filter(row -> row[8] == null).map(row -> decimal((Double) row[4]))
+				.filter(n -> n.signum() < 0).reduce(BigDecimal.ZERO, BigDecimal::add).negate();
+		java.util.Map<Integer, BigDecimal> returned = new java.util.HashMap<>();
+		for (Object[] row : rows)
+			if (row[8] != null && decimal((Double) row[4]).signum() < 0)
+				returned.merge((Integer) row[8], decimal((Double) row[4]).negate(), BigDecimal::add);
+		// A linked return can also reduce debt from another sale (for example a
+		// mixed cash/account original). Keep that excess as an unallocated credit.
+		java.util.Map<Integer, BigDecimal> charges = new java.util.HashMap<>();
+		for (Object[] row : rows)
+			if (Integer.valueOf(0).equals(row[1]) && decimal((Double) row[4]).signum() > 0)
+				charges.merge((Integer) row[2], decimal((Double) row[4]), BigDecimal::add);
+		for (var credit : returned.entrySet())
+			covered = covered.add(credit.getValue().subtract(charges.getOrDefault(credit.getKey(), BigDecimal.ZERO))
+					.max(BigDecimal.ZERO));
 		BigDecimal balance = money(0.0);
 		List<Movement> movements = new ArrayList<>();
 		for (Object[] row : rows) {
@@ -60,12 +73,14 @@ public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Doub
 			balance = balance.add(amount);
 			BigDecimal pending = null;
 			if ("debt".equals(row[3]) && amount.signum() > 0) {
-				BigDecimal applied = covered.min(amount);
-				pending = amount.subtract(applied);
+				BigDecimal remaining = amount.subtract(returned.getOrDefault((Integer) row[2], BigDecimal.ZERO))
+						.max(BigDecimal.ZERO);
+				BigDecimal applied = covered.min(remaining);
+				pending = remaining.subtract(applied);
 				covered = covered.subtract(applied);
 			}
 			movements.add(new Movement((Date) row[0], (Integer) row[1], (Integer) row[2], (String) row[3], amount,
-					balance, pending));
+					balance, pending, (Integer) row[8]));
 		}
 		java.util.Collections.reverse(movements);
 		return new CustomerAccount(balance, stored, debtLimit, debtDate, List.copyOf(movements));

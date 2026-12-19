@@ -1,0 +1,1183 @@
+package com.openbravo.pos.forms;
+
+import static org.assertj.core.api.Assertions.*;
+import com.openbravo.basic.BasicException;
+import com.openbravo.data.loader.Session;
+import com.openbravo.pos.customers.*;
+import com.openbravo.pos.payment.PaymentInfoTicket;
+import com.openbravo.pos.ticket.*;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+
+class CustomerVisitIT {
+	@Test
+	void derby() throws Exception {
+		verify(null, null, null);
+	}
+	@Test
+	void mysql() throws Exception {
+		verify(System.getProperty("pos.mysql.url"), System.getProperty("pos.mysql.user"),
+				System.getProperty("pos.mysql.password"));
+		String url = System.getProperty("pos.mysql.url");
+		if (url != null)
+			try (Fixture fixture = new Fixture(url + (url.contains("?") ? "&" : "?") + "useAffectedRows=true",
+					System.getProperty("pos.mysql.user"), System.getProperty("pos.mysql.password"), false)) {
+				DataLogicSales sales = new DataLogicSales();
+				sales.init(fixture.session);
+				try (var sql = fixture.session.getConnection().createStatement()) {
+					assertThat(sql.executeUpdate("UPDATE CLOSEDCASH SET MONEY = MONEY WHERE MONEY = 'visit-cash'"))
+							.isZero();
+				}
+				voucherCorrectionRace(fixture, sales, new CustomerVisit(fixture.session, sales));
+			}
+	}
+	@Test
+	void postgres() throws Exception {
+		verify(System.getProperty("pos.postgres.url"), System.getProperty("pos.postgres.user"),
+				System.getProperty("pos.postgres.password"));
+	}
+	private void verify(String server, String user, String password) throws Exception {
+		for (boolean upgrade : new boolean[]{false, true}) {
+			try (Fixture fixture = new Fixture(server, user, password, upgrade)) {
+				var session = fixture.session;
+				var sales = new DataLogicSales();
+				sales.init(session);
+				var visit = new CustomerVisit(session, sales);
+				for (double collection : new double[]{50, 0, 20}) {
+					String customer = customer(session);
+					TicketInfo sale = sale(sales, customer, 4, 50);
+					double stockBefore = stock(session);
+					double cashBefore = sales.getCashTotal("visit-cash");
+					var snapshot = visit.load(customer);
+					assertThat(snapshot.items()).hasSize(4);
+					var selections = snapshot.items().subList(0, 3).stream()
+							.map(i -> new CustomerVisit.Return(i.sale(), i.line(), 1)).toList();
+					var result = settle(visit, customer, snapshot, selections, collection);
+					assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt()))
+							.isEqualByComparingTo(Double.toString(50 - collection));
+					assertThat(result.refunds()).hasSize(1);
+					TicketInfo refund = sales.loadTicket(TicketInfo.RECEIPT_REFUND,
+							result.refunds().get(0).getTicketId());
+					assertThat(refund.getOriginalTicket()).isEqualTo(sale.getId());
+					assertThat(refund.getLines()).extracting(l -> l.getProperty("refund.originalLine"))
+							.containsExactly("0", "1", "2");
+					assertThat(stock(session)).isEqualTo(stockBefore + 3);
+					assertThat(sales.getCashTotal("visit-cash")).isEqualTo(cashBefore + collection);
+					var account = CustomerAccount.load(session, sales.loadCustomerExt(customer));
+					assertThat(account.matches()).isTrue();
+					assertThat(account.movements().stream().filter(m -> m.originalNumber() != null)).singleElement()
+							.satisfies(m -> {
+								assertThat(m.originalNumber()).isEqualTo(sale.getTicketId());
+								assertThat(CustomerAccountPrint.movement(m))
+										.contains(Integer.toString(sale.getTicketId()));
+							});
+					if (collection == 50) {
+						assertThat(visit.load(customer).items()).isEmpty();
+					} else {
+						assertThat(visit.load(customer).items()).singleElement()
+								.satisfies(i -> assertThat(i.line()).isEqualTo(3));
+						// A second submission of the stale screen cannot duplicate returns.
+						assertThatThrownBy(() -> settle(visit, customer, snapshot, selections, 0))
+								.isInstanceOf(BasicException.class);
+					}
+				}
+				multipleSalesExcessAndRollback(session, sales, visit);
+				fractionalReturnsAndOrdinaryExchange(session, sales, visit);
+				discountedReturns(session, sales, visit);
+				loyaltyReturns(session, sales, visit);
+				cardRefundCorrection(session, sales, visit);
+				voucherCorrectionRace(fixture, sales, visit);
+				closedSessionCorrections(fixture, sales);
+				vanishingRefundQuote(fixture, sales, visit);
+				replacementsAreAtomic(session, sales, visit);
+				concurrentReturns(fixture, sales, visit);
+				concurrentCollectionReplacement(fixture, sales, visit);
+				concurrentExchangeLocks(fixture, sales);
+				customerLockSurvivesCursorClose(fixture, sales);
+				quotedAmountMustMatch(session, sales, visit);
+				collectionDoesNotDependOnItems(session, sales, visit);
+				failedCommitBoundary(fixture);
+				DatabaseMigrator.migrate(fixture.url, user, password);
+				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
+				try (var sql = session.getConnection().createStatement();
+						var row = sql.executeQuery("SELECT ORIGINALTICKET FROM TICKETS WHERE ID = 'legacy-refund'")) {
+					assertThat(row.next()).isTrue();
+					assertThat(row.getString(1)).isNull();
+				}
+				try (var sql = session.getConnection().createStatement()) {
+					assertThatThrownBy(() -> sql.executeUpdate(
+							"UPDATE TICKETS SET ORIGINALTICKET = 'missing-original' WHERE ID = 'legacy-refund'"))
+							.isInstanceOf(SQLException.class);
+				}
+			}
+		}
+	}
+	private void fractionalReturnsAndOrdinaryExchange(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 4, 50);
+		double cash = sales.getCashTotal("visit-cash");
+		visit.settle(customer, visit.load(customer), List.of(), BigDecimal.ZERO, new BigDecimal("20.00"), "magcard",
+				"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		assertThat(sales.getCashTotal("visit-cash")).isEqualTo(cash);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("180");
+		var stale = visit.load(customer);
+		TicketInfo refund = new TicketInfo();
+		refund.setTicketType(TicketInfo.RECEIPT_REFUND);
+		refund.setOriginalTicket(original.getId());
+		refund.setCustomer(sales.loadCustomerExt(customer));
+		refund.setUser(new UserInfo("0", "Administrator"));
+		refund.setActiveCash("visit-cash");
+		TicketLineInfo line = original.getLine(1).copyTicketLine();
+		line.setMultiply(-0.5);
+		line.setProperty("refund.originalLine", "1");
+		refund.addLine(line);
+		refund.getPayments().add(new PaymentInfoTicket(-25, "cashrefund"));
+		sales.saveTicket(refund, "0");
+		// Even when debt did not change, a cash return invalidates the pending list.
+		assertThatThrownBy(() -> settle(visit, customer, stale,
+				List.of(new CustomerVisit.Return(original.getTicketId(), 1, 1)), 0)).isInstanceOf(BasicException.class);
+		var current = visit.load(customer);
+		var partial = List.of(new CustomerVisit.Return(original.getTicketId(), 1, 0.25));
+		assertThat(visit.quoteReturns(current, partial)).isEqualByComparingTo("12.50");
+		settle(visit, customer, current, partial, 0);
+		assertThat(visit.remaining(original)[1]).isEqualTo(0.25);
+		assertThatThrownBy(
+				() -> settle(visit, customer, visit.load(customer), List.of(partial.get(0), partial.get(0)), 0))
+				.isInstanceOf(BasicException.class);
+		TicketInfo exchange = new TicketInfo();
+		exchange.setTicketType(TicketInfo.RECEIPT_REFUND);
+		exchange.setOriginalTicket(original.getId());
+		exchange.setCustomer(sales.loadCustomerExt(customer));
+		exchange.setUser(new UserInfo("0", "Administrator"));
+		exchange.setActiveCash("visit-cash");
+		TicketLineInfo returned = original.getLine(0).copyTicketLine();
+		returned.setMultiply(-1);
+		returned.setProperty("refund.originalLine", "0");
+		exchange.addLine(returned);
+		TicketLineInfo replacement = original.getLine(0).copyTicketLine();
+		replacement.setMultiply(2);
+		exchange.addLine(replacement);
+		exchange.classifyExchangeByBalance();
+		exchange.getPayments().add(new PaymentInfoTicket(50, "cash"));
+		sales.saveTicket(exchange, "0");
+		assertThat(exchange.getTicketType()).isEqualTo(TicketInfo.RECEIPT_NORMAL);
+		assertThat(visit.remaining(original)[0]).isZero();
+		assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, exchange.getTicketId()).getOriginalTicket())
+				.isEqualTo(original.getId());
+	}
+	private void multipleSalesExcessAndRollback(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(session);
+		TicketInfo first = sale(sales, customer, 2, 50);
+		TicketInfo second = sale(sales, customer, 2, 50);
+		var snapshot = visit.load(customer);
+		var selected = List.of(new CustomerVisit.Return(first.getTicketId(), 0, 1),
+				new CustomerVisit.Return(second.getTicketId(), 0, 1));
+		long receipts = count(session, "RECEIPTS");
+		double stock = stock(session);
+		// Fail only the collection insert, after both refunds and their stock writes.
+		try (var sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("ALTER TABLE TICKETS ADD CONSTRAINT VISIT_ROLLBACK CHECK (CUSTOMER <> '" + customer
+					+ "' OR TICKETTYPE <> 2)");
+			try {
+				assertThatThrownBy(() -> settle(visit, customer, snapshot, selected, 100))
+						.isInstanceOf(BasicException.class);
+			} finally {
+				sql.executeUpdate("ALTER TABLE TICKETS DROP CONSTRAINT VISIT_ROLLBACK");
+			}
+		}
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(stock);
+		assertThat(visit.load(customer)).isEqualTo(snapshot);
+		var result = settle(visit, customer, snapshot, selected, 0);
+		assertThat(result.refunds()).hasSize(2);
+		assertThat(visit.load(customer).items()).hasSize(2);
+		assertThat(stock(session)).isEqualTo(stock + 2);
+		// A linked return against the newer sale does not hide an older sale.
+		assertThat(visit.load(customer).items()).extracting(CustomerVisit.Item::sale).contains(first.getTicketId(),
+				second.getTicketId());
+		// Collection is deliberately account-level; reduce balance to 20, then return
+		// 50.
+		settle(visit, customer, visit.load(customer), List.of(), 80);
+		var pending = visit.load(customer).items().get(0);
+		var excess = settle(visit, customer, visit.load(customer),
+				List.of(new CustomerVisit.Return(pending.sale(), pending.line(), 1)), 0);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		assertThat(excess.refunds().get(0).getPayments()).extracting(p -> p.getName()).containsExactly("debt",
+				"paperout");
+		try (var sql = session.getConnection()
+				.prepareStatement("SELECT BALANCE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?")) {
+			sql.setString(1, excess.refunds().get(0).getId());
+			try (var row = sql.executeQuery()) {
+				assertThat(row.next()).isTrue();
+				assertThat(row.getDouble(1)).isEqualTo(30);
+			}
+		}
+		assertThatThrownBy(() -> settle(visit, customer, snapshot, selected, 0)).isInstanceOf(BasicException.class);
+	}
+	static CustomerVisit.Result settle(CustomerVisit visit, String customer, CustomerVisit.Snapshot snapshot,
+			List<CustomerVisit.Return> selected, double collect) throws BasicException {
+		return visit.settle(customer, snapshot, selected, visit.quoteReturns(snapshot, selected),
+				BigDecimal.valueOf(collect), "cash", "paperout", new UserInfo("0", "Administrator"), "visit-cash", "0",
+				null);
+	}
+
+	private void discountedReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo original = new TicketInfo();
+		original.setCustomer(sales.loadCustomerExt(customer));
+		original.setUser(new UserInfo("0", "Administrator"));
+		original.setActiveCash("visit-cash");
+		TaxInfo tax = new TaxInfo("000", "Tax Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Discounted product", "000", 1, 100, tax));
+		TicketLineInfo discount = new TicketLineInfo("Total discount", "000", 1, -10, tax);
+		discount.setProperty("discount.scope", "total");
+		discount.setProperty("discount.percent", "10.0");
+		original.addLine(discount);
+		original.getPayments().add(new PaymentInfoTicket(90, "debt"));
+		sales.saveTicket(original, "0");
+		long vouchers = count(session, "GIFTVOUCHERS");
+		for (int i = 0; i < 2; i++) {
+			var snapshot = visit.load(customer);
+			assertThat(snapshot.items()).singleElement().satisfies(item -> assertThat(item.unitPrice()).isEqualTo(90));
+			var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5));
+			assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("45.00");
+			var saved = settle(visit, customer, snapshot, selected, 0);
+			assertThat(saved.refunds().get(0).getTotal()).isEqualTo(-45);
+			assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+		}
+		assertThat(visit.load(customer).debt()).isZero();
+		assertThat(visit.remaining(original)[0]).isZero();
+		String centsCustomer = customer(session);
+		TicketInfo cents = original.copyTicket();
+		cents.setTicketId(0);
+		cents.setCustomer(sales.loadCustomerExt(centsCustomer));
+		cents.getLine(0).setMultiply(2);
+		cents.getLine(0).setPrice(9.99);
+		cents.getLine(1).setPrice(-9.99);
+		cents.getPayments().clear();
+		cents.getPayments().add(new PaymentInfoTicket(9.99, "debt"));
+		sales.saveTicket(cents, "0");
+		for (double amount : new double[]{5, 4.99}) {
+			var selected = List.of(new CustomerVisit.Return(cents.getTicketId(), 0, 1));
+			var snapshot = visit.load(centsCustomer);
+			assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo(Double.toString(amount));
+			settle(visit, centsCustomer, snapshot, selected, 0);
+		}
+		assertThat(visit.load(centsCustomer).debt()).isZero();
+		assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+		mixedDiscountedReturns(session, sales, visit, original);
+	}
+	private void mixedDiscountedReturns(Session session, DataLogicSales sales, CustomerVisit visit, TicketInfo template)
+			throws Exception {
+		for (boolean visitFirst : new boolean[]{true, false}) {
+			String customer = customer(session);
+			TicketInfo original = template.copyTicket();
+			original.setTicketId(0);
+			original.setCustomer(sales.loadCustomerExt(customer));
+			sales.saveTicket(original, "0");
+			var half = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5));
+			if (visitFirst)
+				settle(visit, customer, visit.load(customer), half, 0);
+			TicketInfo ordinary = cashRefund(sales, original, 0.5);
+			long receipts = count(session, "RECEIPTS");
+			double stockBefore = stock(session);
+			// Add Line at the old price cannot over-refund the remaining entitlement.
+			assertThatThrownBy(() -> sales.validateLinkedReturn(ordinary, null)).isInstanceOf(BasicException.class);
+			assertThatThrownBy(() -> sales.saveTicket(ordinary, "0")).isInstanceOf(BasicException.class);
+			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+			assertThat(stock(session)).isEqualTo(stockBefore);
+			// Refund All must not retain the entire standalone discount either.
+			visit.priceLinkedReturn(ordinary, null);
+			sales.validateLinkedReturn(ordinary, null);
+			TicketLineInfo adjustment = original.getLine(1).copyTicketLine();
+			adjustment.setMultiply(-1);
+			adjustment.setProperty("refund.originalLine", "1");
+			ordinary.addLine(adjustment);
+			assertThatThrownBy(() -> sales.validateLinkedReturn(ordinary, null)).isInstanceOf(BasicException.class);
+			visit.priceLinkedReturn(ordinary, null);
+			assertThat(ordinary.getLines()).hasSize(1);
+			assertThat(ordinary.getTotal()).isEqualTo(-45);
+			ordinary.getPayments().clear();
+			ordinary.getPayments().add(new PaymentInfoTicket(-45, "debt"));
+			sales.validateLinkedReturn(ordinary, null);
+			sales.saveTicket(ordinary, "0");
+			TicketInfo edited = ordinary.copyTicket();
+			visit.priceLinkedReturn(edited, ordinary.getId());
+			sales.validateLinkedReturn(edited, ordinary.getId());
+			sales.replaceTicket(edited, ordinary, "0", null);
+			if (!visitFirst) {
+				var saved = settle(visit, customer, visit.load(customer), half, 0).refunds().get(0);
+				assertThat(saved.getTotal()).isEqualTo(-45);
+				assertThat(saved.getPayments()).noneMatch(payment -> "paperout".equals(payment.getName()));
+			}
+			assertThat(visit.remaining(original)[0]).isZero();
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+			assertThat(CustomerAccount.load(session, sales.loadCustomerExt(customer)).matches()).isTrue();
+		}
+		// Cumulative rounding is also shared across flows (5.00, then 4.99).
+		String customer = customer(session);
+		TicketInfo cents = template.copyTicket();
+		cents.setTicketId(0);
+		cents.setCustomer(sales.loadCustomerExt(customer));
+		cents.getLine(0).setMultiply(2);
+		cents.getLine(0).setPrice(9.99);
+		cents.getLine(1).setPrice(-9.99);
+		cents.getPayments().clear();
+		cents.getPayments().add(new PaymentInfoTicket(9.99, "debt"));
+		sales.saveTicket(cents, "0");
+		settle(visit, customer, visit.load(customer), List.of(new CustomerVisit.Return(cents.getTicketId(), 0, 1)), 0);
+		TicketInfo last = cashRefund(sales, cents, 1);
+		visit.priceLinkedReturn(last, null);
+		assertThat(last.getTotal()).isEqualTo(-4.99);
+		last.getPayments().clear();
+		last.getPayments().add(new PaymentInfoTicket(-4.99, "debt"));
+		sales.saveTicket(last, "0");
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+	}
+	private void loyaltyReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		for (boolean totalDiscount : new boolean[]{true, false}) {
+			String customer = customer(session);
+			TicketInfo original = new TicketInfo();
+			original.setCustomer(sales.loadCustomerExt(customer));
+			original.setUser(new UserInfo("0", "Administrator"));
+			original.setActiveCash("visit-cash");
+			TaxInfo tax = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+			original.addLine(new TicketLineInfo("gift-voucher-10", "Loyalty product", "000", 1, 100, tax));
+			TicketLineInfo loyalty = new TicketLineInfo("Loyalty redemption", "000", 1, -10, tax);
+			LoyaltyStamps.markRedemption(loyalty);
+			original.addLine(loyalty);
+			if (totalDiscount) {
+				TicketLineInfo discount = new TicketLineInfo("Total discount", "000", 1, -9, tax);
+				discount.setProperty("discount.scope", "total");
+				original.addLine(discount);
+			}
+			double value = totalDiscount ? 81 : 90;
+			original.getPayments().add(new PaymentInfoTicket(value, "debt"));
+			sales.saveTicket(original, "0");
+			var snapshot = visit.load(customer);
+			var half = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5));
+			assertThat(visit.quoteReturns(snapshot, half)).isEqualByComparingTo(Double.toString(value / 2));
+			var first = settle(visit, customer, snapshot, half, 0).refunds().get(0);
+			assertThat(first.getTotal()).isEqualTo(-value / 2);
+			TicketInfo last = cashRefund(sales, original, 0.5);
+			TicketLineInfo reversal = loyalty.copyTicketLine();
+			reversal.setMultiply(-1);
+			reversal.setProperty("refund.originalLine", "1");
+			last.addLine(reversal);
+			visit.priceLinkedReturn(last, null);
+			assertThat(last.getLines()).hasSize(1);
+			assertThat(last.getTotal()).isEqualTo(-value / 2);
+			last.getPayments().clear();
+			last.getPayments().add(new PaymentInfoTicket(-value / 2, "debt"));
+			sales.saveTicket(last, "0");
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		}
+		String customer = customer(session);
+		TicketInfo fractional = sale(sales, customer, 1, 10);
+		TicketInfo source = fractional.copyTicket();
+		source.getLine(0).setMultiply(0.3);
+		source.getPayments().clear();
+		source.getPayments().add(new PaymentInfoTicket(3, "debt"));
+		sales.replaceTicket(source, fractional, "0", null);
+		for (double quantity : new double[]{0.1, 0.2}) {
+			var saved = settle(visit, customer, visit.load(customer),
+					List.of(new CustomerVisit.Return(source.getTicketId(), 0, quantity)), 0);
+			assertThat(saved.refunds().get(0).getLine(0).getMultiply()).isEqualTo(-quantity);
+		}
+		assertThat(visit.remaining(source)[0]).isZero();
+		assertThat(CustomerVisit.returnUnits(0.9999995, 1)).isEqualTo(0.9999995);
+		assertThat(CustomerVisit.returnUnits(1.0000005, 1)).isEqualTo(1);
+		assertThatThrownBy(() -> CustomerVisit.returnUnits(1.00001, 1)).isInstanceOf(IllegalArgumentException.class);
+		mixedTaxLoyaltyReturns(session, sales, visit);
+	}
+	private void mixedTaxLoyaltyReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		List<TaxInfo> merchandiseTaxes = new ArrayList<>();
+		for (double rate : new double[]{0.21, 0.1}) {
+			String id = UUID.randomUUID().toString();
+			try (var sql = session.getConnection().createStatement()) {
+				sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, RATE) VALUES ('" + id + "', 'Mixed loyalty "
+						+ id + "', '000', " + rate + ")");
+			}
+			merchandiseTaxes
+					.add(new TaxInfo(id, "Mixed loyalty", "000", new java.util.Date(0), null, null, rate, false, null));
+		}
+		for (boolean discount : new boolean[]{true, false}) {
+			String customer = customer(session);
+			TicketInfo original = new TicketInfo();
+			original.setCustomer(sales.loadCustomerExt(customer));
+			original.setUser(new UserInfo("0", "Administrator"));
+			original.setActiveCash("visit-cash");
+			for (TaxInfo tax : merchandiseTaxes)
+				original.addLine(new TicketLineInfo("gift-voucher-10", "Taxed merchandise", "000", 1,
+						50 / (1 + tax.getRate()), tax));
+			TaxInfo exempt = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+			TicketLineInfo redemption = new TicketLineInfo("Loyalty", "000", 1, -10, exempt);
+			LoyaltyStamps.markRedemption(redemption);
+			original.addLine(redemption);
+			if (discount) {
+				for (TaxInfo tax : merchandiseTaxes) {
+					TicketLineInfo adjustment = new TicketLineInfo("Total discount", "000", 1, -5 / (1 + tax.getRate()),
+							tax);
+					adjustment.setProperty("discount.scope", "total");
+					original.addLine(adjustment);
+				}
+				TicketLineInfo adjustment = new TicketLineInfo("Loyalty total discount", "000", 1, 1, exempt);
+				adjustment.setProperty("discount.scope", "total");
+				original.addLine(adjustment);
+			}
+			var taxes = new com.openbravo.pos.sales.TaxesLogic(sales.getTaxList().list());
+			taxes.calculateTaxes(original);
+			BigDecimal paid = CustomerAccount.money(original.getTotal());
+			original.getPayments().add(new PaymentInfoTicket(paid.doubleValue(), "debt"));
+			sales.saveTicket(original, "0");
+			var snapshot = visit.load(customer);
+			var all = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1),
+					new CustomerVisit.Return(original.getTicketId(), 1, 1));
+			assertThat(visit.quoteReturns(snapshot, all)).isEqualByComparingTo(paid);
+			var half = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5),
+					new CustomerVisit.Return(original.getTicketId(), 1, 0.5));
+			TicketInfo first = settle(visit, customer, snapshot, half, 0).refunds().get(0);
+			TicketInfo last = cashRefund(sales, original, 0.5);
+			TicketLineInfo second = original.getLine(1).copyTicketLine();
+			second.setMultiply(-0.5);
+			second.setProperty("refund.originalLine", "1");
+			last.addLine(second);
+			visit.priceLinkedReturn(last, null);
+			BigDecimal finalAmount = CustomerAccount.money(-last.getTotal());
+			last.getPayments().clear();
+			last.getPayments().add(new PaymentInfoTicket(-finalAmount.doubleValue(), "debt"));
+			sales.saveTicket(last, "0");
+			assertThat(CustomerAccount.money(-first.getTotal()).add(finalAmount)).isEqualByComparingTo(paid);
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		}
+	}
+	private void closedSessionCorrections(Fixture fixture, DataLogicSales sales) throws Exception {
+		for (boolean closeFirst : new boolean[]{true, false}) {
+			for (boolean replace : new boolean[]{true, false}) {
+				String terminal = UUID.randomUUID().toString();
+				try (var sql = fixture.session.getConnection().createStatement()) {
+					sql.executeUpdate("INSERT INTO TERMINALS (ID, LEGACY_RESOURCE, LOCATION_ID) VALUES ('" + terminal
+							+ "', '" + terminal + "', '0')");
+				}
+				String customer = customer(fixture.session);
+				TicketInfo original = sale(sales, customer, 1, 50);
+				TicketInfo draft = cashRefund(sales, original, 0.5);
+				sales.saveTicket(draft, "0", terminal);
+				TicketInfo refund = sales.loadTicket(TicketInfo.RECEIPT_REFUND, draft.getTicketId());
+				TicketInfo successor = refund.copyTicket();
+				Session contender = new Session(fixture.url, fixture.user, fixture.password);
+				contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+				DataLogicSales other = new DataLogicSales();
+				other.init(contender);
+				var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+				fixture.session.begin();
+				try {
+					if (closeFirst)
+						CashSession.close(fixture.session, terminal, refund.getActiveCash());
+					else if (replace)
+						sales.replaceTicket(successor, refund, "0", terminal);
+					else
+						sales.deleteTicket(refund, "0");
+					var started = new java.util.concurrent.CountDownLatch(1);
+					var future = executor.submit(() -> {
+						started.countDown();
+						if (!closeFirst)
+							CashSession.close(contender, terminal, refund.getActiveCash());
+						else if (replace)
+							other.replaceTicket(successor, refund, "0", terminal);
+						else
+							other.deleteTicket(refund, "0");
+						return null;
+					});
+					assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+					assertThatThrownBy(() -> future.get(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+							.isInstanceOf(java.util.concurrent.TimeoutException.class);
+					fixture.session.commit();
+					if (closeFirst)
+						assertThatThrownBy(() -> future.get(15, java.util.concurrent.TimeUnit.SECONDS))
+								.isInstanceOf(java.util.concurrent.ExecutionException.class)
+								.hasCauseInstanceOf(BasicException.class);
+					else {
+						try {
+							future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+						} catch (java.util.concurrent.ExecutionException exception) {
+							// PostgreSQL RR may abort the losing close rather than wait on
+							// the updated row. Only that retryable serialization is valid.
+							Throwable cause = exception.getCause();
+							while (cause.getCause() != null)
+								cause = cause.getCause();
+							assertThat(cause).isInstanceOf(SQLException.class);
+							assertThat(((SQLException) cause).getSQLState()).isEqualTo("40001");
+							CashSession.close(contender, terminal, refund.getActiveCash());
+						}
+					}
+					TicketInfo saved = sales.loadTicket(TicketInfo.RECEIPT_REFUND, refund.getTicketId());
+					if (closeFirst) {
+						assertThat(saved.getId()).isEqualTo(refund.getId());
+						assertThatThrownBy(() -> sales.validateCurrentTicket(refund))
+								.isInstanceOf(BasicException.class);
+					} else if (replace)
+						assertThat(saved.getId()).isEqualTo(successor.getId());
+					else
+						assertThat(saved).isNull();
+					assertThat(sales.isCashActive(refund.getActiveCash())).isFalse();
+				} finally {
+					if (fixture.session.isTransaction())
+						fixture.session.rollback();
+					executor.shutdownNow();
+					executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+					contender.close();
+				}
+			}
+		}
+	}
+	private void vanishingRefundQuote(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(fixture.session);
+		TicketInfo original = sale(sales, customer, 1, 9.99);
+		TicketInfo discounted = original.copyTicket();
+		discounted.getLine(0).setMultiply(2);
+		TicketLineInfo adjustment = new TicketLineInfo("Total discount", "000", 1, -9.99,
+				original.getLine(0).getTaxInfo());
+		adjustment.setProperty("discount.scope", "total");
+		discounted.addLine(adjustment);
+		sales.replaceTicket(discounted, original, "0", null);
+		TicketInfo prior = settle(visit, customer, visit.load(customer),
+				List.of(new CustomerVisit.Return(discounted.getTicketId(), 0, 1)), 0).refunds().get(0);
+		var snapshot = visit.load(customer);
+		var remaining = List.of(new CustomerVisit.Return(discounted.getTicketId(), 0, 1));
+		assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("4.99");
+		Session contender = new Session(fixture.url, fixture.user, fixture.password);
+		DataLogicSales other = new DataLogicSales();
+		other.init(contender);
+		Connection physical = fixture.session.getConnection();
+		var replaced = new java.util.concurrent.atomic.AtomicBoolean();
+		Connection observed = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+					Object result = invokeJdbc(physical, method, args);
+					if (method.getName().equals("prepareStatement")
+							&& ((String) args[0]).startsWith("SELECT L.TICKET, L.LINE")) {
+						PreparedStatement statement = (PreparedStatement) result;
+						var bound = new java.util.concurrent.atomic.AtomicReference<String>();
+						return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+								new Class<?>[]{PreparedStatement.class}, (ignored, call, values) -> {
+									if (call.getName().equals("setString"))
+										bound.set((String) values[1]);
+									if (call.getName().startsWith("execute") && prior.getId().equals(bound.get())
+											&& replaced.compareAndSet(false, true))
+										other.replaceTicket(prior.copyTicket(), prior, "0", null);
+									return invokeJdbc(statement, call, values);
+								});
+					}
+					return result;
+				});
+		var connection = Session.class.getDeclaredField("m_c");
+		connection.setAccessible(true);
+		connection.set(fixture.session, observed);
+		try {
+			assertThatThrownBy(() -> visit.quoteReturns(snapshot, remaining)).isInstanceOf(BasicException.class);
+			assertThat(replaced.get()).isTrue();
+			assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("4.99");
+		} finally {
+			connection.set(fixture.session, physical);
+			contender.close();
+		}
+	}
+	private void cardRefundCorrection(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		settle(visit, customer, visit.load(customer), List.of(), 40);
+		var snapshot = visit.load(customer);
+		var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+		TicketInfo refund = visit.settle(customer, snapshot, selected, visit.quoteReturns(snapshot, selected),
+				BigDecimal.ZERO, "cash", "magcardrefund", new UserInfo("0", "Administrator"), "visit-cash", "0", null)
+				.refunds().get(0);
+		long receipts = count(session, "RECEIPTS");
+		double stockBefore = stock(session);
+		assertThatThrownBy(() -> sales.validateCurrentTicket(refund)).isInstanceOf(BasicException.class);
+		assertThatThrownBy(() -> sales.deleteTicket(refund, "0")).isInstanceOf(BasicException.class);
+		assertThatThrownBy(() -> sales.replaceTicket(refund.copyTicket(), refund, "0", null))
+				.isInstanceOf(BasicException.class);
+		assertThat(visit.remaining(original)[0]).isZero();
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(stockBefore);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+	}
+	private void voucherCorrectionRace(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		for (boolean redemptionFirst : new boolean[]{true, false}) {
+			String customer = customer(fixture.session);
+			TicketInfo original = sale(sales, customer, 1, 50);
+			settle(visit, customer, visit.load(customer), List.of(), 40);
+			TicketInfo issued = settle(visit, customer, visit.load(customer),
+					List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1)), 0).refunds().get(0);
+			TicketInfo replacement = issued.copyTicket();
+			sales.replaceTicket(replacement, issued, "0", null);
+			TicketInfo refund = sales.loadTicket(TicketInfo.RECEIPT_REFUND, replacement.getTicketId());
+			String code = refund.getPayments().stream().filter(payment -> "paperout".equals(payment.getName()))
+					.findFirst().orElseThrow().getTransactionID();
+			TicketInfo redemption = new TicketInfo();
+			redemption.setUser(new UserInfo("0", "Administrator"));
+			redemption.setActiveCash("visit-cash");
+			redemption.addLine(new TicketLineInfo("Voucher purchase", "000", 1, 5, original.getLine(0).getTaxInfo()));
+			redemption.getPayments().add(new PaymentInfoTicket(5, "paperin", code));
+			Session contender = new Session(fixture.url, fixture.user, fixture.password);
+			contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+			DataLogicSales other = new DataLogicSales();
+			other.init(contender);
+			var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+			fixture.session.begin();
+			try {
+				if (redemptionFirst)
+					sales.saveTicket(redemption, "0");
+				else
+					sales.deleteTicket(refund, "0");
+				var started = new java.util.concurrent.CountDownLatch(1);
+				var future = executor.submit(() -> {
+					started.countDown();
+					if (redemptionFirst)
+						other.deleteTicket(refund, "0");
+					else
+						other.saveTicket(redemption, "0");
+					return null;
+				});
+				assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				assertThatThrownBy(() -> future.get(150, java.util.concurrent.TimeUnit.MILLISECONDS))
+						.isInstanceOf(java.util.concurrent.TimeoutException.class);
+				fixture.session.commit();
+				assertThatThrownBy(() -> future.get(15, java.util.concurrent.TimeUnit.SECONDS))
+						.isInstanceOf(java.util.concurrent.ExecutionException.class)
+						.hasCauseInstanceOf(BasicException.class);
+				assertThat(sales.loadTicket(TicketInfo.RECEIPT_REFUND, refund.getTicketId()) != null)
+						.isEqualTo(redemptionFirst);
+				assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, redemption.getTicketId()) != null)
+						.isEqualTo(redemptionFirst);
+				assertThat(visit.remaining(original)[0]).isEqualTo(redemptionFirst ? 0 : 1);
+			} finally {
+				if (fixture.session.isTransaction())
+					fixture.session.rollback();
+				executor.shutdownNow();
+				executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+				contender.close();
+			}
+		}
+	}
+
+	private void replacementsAreAtomic(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		TicketInfo first = cashRefund(sales, original, 0.5);
+		sales.saveTicket(first, "0");
+		TicketInfo second = cashRefund(sales, original, 0.5);
+		sales.saveTicket(second, "0");
+		double stockBefore = stock(session);
+		long receipts = count(session, "RECEIPTS");
+		TicketInfo edited = first.copyTicket();
+		sales.validateLinkedReturn(edited, first.getId());
+		assertThatThrownBy(() -> sales.validateLinkedReturn(edited, null)).isInstanceOf(BasicException.class);
+		sales.replaceTicket(edited, first, "0", null);
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(stockBefore);
+		assertThat(visit.remaining(original)[0]).isZero();
+		TicketInfo tooMany = edited.copyTicket();
+		tooMany.getLine(0).setMultiply(-1);
+		tooMany.getPayments().clear();
+		tooMany.getPayments().add(new PaymentInfoTicket(-50, "cashrefund"));
+		assertThatThrownBy(() -> sales.replaceTicket(tooMany, edited, "0", null)).isInstanceOf(BasicException.class);
+		assertThat(sales.loadTicket(TicketInfo.RECEIPT_REFUND, edited.getTicketId()).getId()).isEqualTo(edited.getId());
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(stockBefore);
+		assertThatThrownBy(() -> sales.replaceTicket(original.copyTicket(), original, "0", null))
+				.isInstanceOf(BasicException.class);
+		assertThatThrownBy(() -> sales.deleteTicket(original, "0")).isInstanceOf(BasicException.class);
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(stockBefore);
+		assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, original.getTicketId()).getId())
+				.isEqualTo(original.getId());
+		String accountCustomer = customer(session);
+		TicketInfo accountSale = sale(sales, accountCustomer, 1, 50);
+		TicketInfo accountReturn = settle(visit, accountCustomer, visit.load(accountCustomer),
+				List.of(new CustomerVisit.Return(accountSale.getTicketId(), 0, 0.5)), 0).refunds().get(0);
+		sales.replaceTicket(accountReturn.copyTicket(), accountReturn, "0", null);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(accountCustomer).getCurdebt()))
+				.isEqualByComparingTo("25");
+		assertThat(CustomerAccount.load(session, sales.loadCustomerExt(accountCustomer)).matches()).isTrue();
+		assertThat(visit.remaining(accountSale)[0]).isEqualTo(0.5);
+		String editableCustomer = customer(session);
+		TicketInfo editable = sale(sales, editableCustomer, 1, 50);
+		var stale = visit.load(editableCustomer);
+		TicketInfo successor = editable.copyTicket();
+		successor.setLine(0, new TicketLineInfo("Visit article 0", "000", 1, 50, editable.getLine(0).getTaxInfo()));
+		sales.replaceTicket(successor, editable, "0", null);
+		assertThatThrownBy(() -> settle(visit, editableCustomer, stale,
+				List.of(new CustomerVisit.Return(editable.getTicketId(), 0, 1)), 0)).isInstanceOf(BasicException.class);
+		long beforeDelete = count(session, "RECEIPTS");
+		sales.deleteTicket(successor, "0");
+		assertThat(count(session, "RECEIPTS")).isEqualTo(beforeDelete - 1);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(editableCustomer).getCurdebt())).isZero();
+	}
+
+	private void concurrentCollectionReplacement(Fixture fixture, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(fixture.session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		TicketInfo refund = settle(visit, customer, visit.load(customer),
+				List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5)), 0).refunds().get(0);
+		sale(sales, customer, 1, 50);
+		TicketInfo collection = new TicketInfo();
+		collection.setTicketType(TicketInfo.RECEIPT_PAYMENT);
+		collection.setCustomer(sales.loadCustomerExt(customer));
+		collection.setUser(new UserInfo("0", "Administrator"));
+		collection.setActiveCash("visit-cash");
+		collection.getPayments().add(new com.openbravo.pos.payment.PaymentInfoCash(20, 20));
+		collection.getPayments().add(new PaymentInfoTicket(-20, "debtpaid"));
+		Session contender = new Session(fixture.url, fixture.user, fixture.password);
+		contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+		DataLogicSales other = new DataLogicSales();
+		other.init(contender);
+		var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+		fixture.session.begin();
+		try {
+			sales.saveTicket(collection, "0");
+			var started = new java.util.concurrent.CountDownLatch(1);
+			var future = executor.submit(() -> {
+				started.countDown();
+				return other.replaceTicket(refund.copyTicket(), refund, "0", null);
+			});
+			assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> future.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+					.isInstanceOf(java.util.concurrent.TimeoutException.class);
+			fixture.session.commit();
+			try {
+				future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+			} catch (java.util.concurrent.ExecutionException exception) {
+				// PostgreSQL may abort an RR transaction whose locked row changed.
+				assertThat(exception.getCause()).isInstanceOf(BasicException.class);
+			}
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("55");
+			assertThat(CustomerAccount.load(fixture.session, sales.loadCustomerExt(customer)).matches()).isTrue();
+		} finally {
+			if (fixture.session.isTransaction())
+				fixture.session.rollback();
+			executor.shutdownNow();
+			executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+			contender.close();
+		}
+	}
+	private void concurrentExchangeLocks(Fixture fixture, DataLogicSales sales) throws Exception {
+		for (boolean deleting : new boolean[]{false, true}) {
+			String customer = customer(fixture.session);
+			TicketInfo first = new TicketInfo();
+			TicketInfo second = new TicketInfo();
+			TicketInfo original = first.getId().compareTo(second.getId()) > 0 ? first : second;
+			TicketInfo exchange = original == first ? second : first;
+			original.setCustomer(sales.loadCustomerExt(customer));
+			original.setUser(new UserInfo("0", "Administrator"));
+			original.setActiveCash("visit-cash");
+			TaxInfo tax = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+			original.addLine(new TicketLineInfo("gift-voucher-10", "Original", "000", 1, 50, tax));
+			original.getPayments().add(new PaymentInfoTicket(50, "debt"));
+			sales.saveTicket(original, "0");
+			exchange.setOriginalTicket(original.getId());
+			exchange.setCustomer(sales.loadCustomerExt(customer));
+			exchange.setUser(original.getUser());
+			exchange.setActiveCash("visit-cash");
+			TicketLineInfo returned = original.getLine(0).copyTicketLine();
+			returned.setMultiply(-0.5);
+			returned.setProperty("refund.originalLine", "0");
+			exchange.addLine(returned);
+			exchange.addLine(original.getLine(0).copyTicketLine());
+			exchange.getPayments().add(new PaymentInfoTicket(25, "debt"));
+			sales.saveTicket(exchange, "0");
+			Session contender = new Session(fixture.url, fixture.user, fixture.password);
+			Connection physical = contender.getConnection();
+			var attempted = new java.util.concurrent.CountDownLatch(1);
+			var firstLock = new java.util.concurrent.atomic.AtomicReference<String>();
+			List<String> lockExecutions = Collections.synchronizedList(new ArrayList<>());
+			Connection observed = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+						Object result = invokeJdbc(physical, method, args);
+						if (method.getName().equals("prepareStatement")
+								&& (((String) args[0]).startsWith("UPDATE TICKETS SET TICKETID = TICKETID")
+										|| ((String) args[0]).startsWith("UPDATE CUSTOMERS SET ID = ID"))) {
+							PreparedStatement statement = (PreparedStatement) result;
+							String kind = ((String) args[0]).contains("UPDATE TICKETS") ? "ticket:" : "customer:";
+							var bound = new java.util.concurrent.atomic.AtomicReference<String>();
+							return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+									new Class<?>[]{PreparedStatement.class}, (ignored, call, values) -> {
+										if (call.getName().equals("setString"))
+											bound.set((String) values[1]);
+										if (call.getName().startsWith("execute")) {
+											lockExecutions.add(kind + bound.get());
+											if (firstLock.compareAndSet(null, bound.get()))
+												attempted.countDown();
+										}
+										return invokeJdbc(statement, call, values);
+									});
+						}
+						return result;
+					});
+			var connection = Session.class.getDeclaredField("m_c");
+			connection.setAccessible(true);
+			connection.set(contender, observed);
+			DataLogicSales other = new DataLogicSales();
+			other.init(contender);
+			var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+			fixture.session.begin();
+			try {
+				// Pause a settlement after its first selected UUID, E < A.
+				sales.lockTickets(List.of(exchange.getId()));
+				var future = executor.submit(() -> {
+					if (deleting) {
+						other.deleteTicket(exchange, "0");
+						return null;
+					}
+					return other.replaceTicket(exchange.copyTicket(), exchange, "0", null);
+				});
+				assertThat(attempted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				// The contender must wait for E, rather than holding A and forming ABBA.
+				assertThat(firstLock.get()).isEqualTo(exchange.getId());
+				assertThatThrownBy(() -> future.get(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+						.isInstanceOf(java.util.concurrent.TimeoutException.class);
+				sales.lockTickets(List.of(original.getId()));
+				fixture.session.commit();
+				future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+				assertThat(lockExecutions.stream().distinct().toList()).startsWith("ticket:" + exchange.getId(),
+						"ticket:" + original.getId(), "customer:" + customer);
+				assertThat(CustomerAccount.load(fixture.session, sales.loadCustomerExt(customer)).matches()).isTrue();
+			} finally {
+				if (fixture.session.isTransaction())
+					fixture.session.rollback();
+				executor.shutdownNow();
+				executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+				contender.close();
+			}
+		}
+	}
+	private static Object invokeJdbc(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
+		try {
+			return method.invoke(target, args);
+		} catch (java.lang.reflect.InvocationTargetException exception) {
+			throw exception.getCause();
+		}
+	}
+	private void customerLockSurvivesCursorClose(Fixture fixture, DataLogicSales sales) throws Exception {
+		String customer = customer(fixture.session);
+		sale(sales, customer, 1, 50);
+		TicketInfo collection = new TicketInfo();
+		collection.setTicketType(TicketInfo.RECEIPT_PAYMENT);
+		collection.setCustomer(sales.loadCustomerExt(customer));
+		collection.setUser(new UserInfo("0", "Administrator"));
+		collection.setActiveCash("visit-cash");
+		collection.getPayments().add(new com.openbravo.pos.payment.PaymentInfoCash(20, 20));
+		collection.getPayments().add(new PaymentInfoTicket(-20, "debtpaid"));
+		Session contender = new Session(fixture.url, fixture.user, fixture.password);
+		contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+		DataLogicSales other = new DataLogicSales();
+		other.init(contender);
+		var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+		fixture.session.begin();
+		try {
+			var lock = DataLogicSales.class.getDeclaredMethod("lockCustomer", String.class);
+			lock.setAccessible(true);
+			lock.invoke(sales, customer);
+			var started = new java.util.concurrent.CountDownLatch(1);
+			var future = executor.submit(() -> {
+				started.countDown();
+				other.saveTicket(collection, "0");
+				return null;
+			});
+			assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> future.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+					.isInstanceOf(java.util.concurrent.TimeoutException.class);
+			fixture.session.commit();
+			future.get(15, java.util.concurrent.TimeUnit.SECONDS);
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
+		} finally {
+			if (fixture.session.isTransaction())
+				fixture.session.rollback();
+			executor.shutdownNow();
+			executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+			contender.close();
+		}
+	}
+
+	private static TicketInfo cashRefund(DataLogicSales sales, TicketInfo original, double units)
+			throws BasicException {
+		TicketInfo refund = new TicketInfo();
+		refund.setTicketType(TicketInfo.RECEIPT_REFUND);
+		refund.setOriginalTicket(original.getId());
+		refund.setCustomer(sales.loadCustomerExt(original.getCustomerId()));
+		refund.setUser(new UserInfo("0", "Administrator"));
+		refund.setActiveCash("visit-cash");
+		TicketLineInfo line = original.getLine(0).copyTicketLine();
+		line.setMultiply(-units);
+		line.setProperty("refund.originalLine", "0");
+		refund.addLine(line);
+		refund.getPayments().add(new PaymentInfoTicket(refund.getTotal(), "cashrefund"));
+		return refund;
+	}
+	private void failedCommitBoundary(Fixture fixture) throws Exception {
+		Session session = fixture.session;
+		Connection physical = session.getConnection();
+		try (var sql = physical.createStatement()) {
+			sql.executeUpdate("CREATE TABLE RECOVERY_BOUNDARY (ID INTEGER PRIMARY KEY)");
+		}
+		var failCommit = new java.util.concurrent.atomic.AtomicBoolean(true);
+		var failRollback = new java.util.concurrent.atomic.AtomicBoolean(false);
+		Connection proxy = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{Connection.class}, (instance, method, args) -> {
+					if (method.getName().equals("commit") && failCommit.getAndSet(false))
+						throw new SQLException("Injected failure before JDBC commit");
+					if (method.getName().equals("rollback") && failRollback.get())
+						throw new SQLException("Injected rollback failure");
+					try {
+						return method.invoke(physical, args);
+					} catch (java.lang.reflect.InvocationTargetException exception) {
+						throw exception.getCause();
+					}
+				});
+		var field = Session.class.getDeclaredField("m_c");
+		field.setAccessible(true);
+		field.set(session, proxy);
+		assertThatThrownBy(() -> recoveryInsert(session, 1)).isInstanceOf(BasicException.class);
+		assertThat(session.isTransaction()).isFalse();
+		assertThat(session.getConnection().getAutoCommit()).isFalse();
+		com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(session);
+		assertThat(session.getConnection().getAutoCommit()).isTrue();
+		recoveryInsert(session, 2);
+		failCommit.set(true);
+		failRollback.set(true);
+		assertThatThrownBy(() -> recoveryInsert(session, 3)).isInstanceOf(BasicException.class);
+		com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(session);
+		assertThat(session.getConnection()).isNotSameAs(proxy);
+		recoveryInsert(session, 4);
+		try (var sql = session.getConnection().createStatement();
+				var rows = sql.executeQuery("SELECT ID FROM RECOVERY_BOUNDARY ORDER BY ID")) {
+			List<Integer> ids = new ArrayList<>();
+			while (rows.next())
+				ids.add(rows.getInt(1));
+			assertThat(ids).containsExactly(2, 4);
+		}
+	}
+	private static void recoveryInsert(Session session, int id) throws BasicException {
+		new com.openbravo.data.loader.Transaction<Void>(session) {
+			@Override
+			protected Void transact() throws BasicException {
+				try (var sql = session.getConnection().createStatement()) {
+					sql.executeUpdate("INSERT INTO RECOVERY_BOUNDARY VALUES (" + id + ")");
+				} catch (SQLException exception) {
+					throw new BasicException(exception);
+				}
+				return null;
+			}
+		}.execute();
+	}
+	private void quotedAmountMustMatch(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		String child = UUID.randomUUID().toString();
+		String bool = session.getConnection().getMetaData().getDatabaseProductName().contains("Derby") ? "0" : "FALSE";
+		try (var sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, PARENTID, RATE, RATECASCADE, RATEORDER) VALUES ('"
+					+ child + "', 'Quote test " + child + "', '000', '000', 0, " + bool + ", 0)");
+			try {
+				var snapshot = visit.load(customer);
+				var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+				BigDecimal approved = visit.quoteReturns(snapshot, selected);
+				assertThat(approved).isEqualByComparingTo("50");
+				long receipts = count(session, "RECEIPTS");
+				long vouchers = count(session, "GIFTVOUCHERS");
+				double stockBefore = stock(session);
+				sql.executeUpdate("UPDATE TAXES SET RATE = 0.1 WHERE ID = '" + child + "'");
+				assertThat(visit.load(customer)).isEqualTo(snapshot);
+				assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("55");
+				assertThatThrownBy(() -> visit.settle(customer, snapshot, selected, approved, BigDecimal.ZERO, "cash",
+						"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null))
+						.isInstanceOf(BasicException.class);
+				assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+				assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+				assertThat(stock(session)).isEqualTo(stockBefore);
+			} finally {
+				sql.executeUpdate("DELETE FROM TAXES WHERE ID = '" + child + "'");
+			}
+		}
+	}
+	private void collectionDoesNotDependOnItems(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(session);
+		TicketInfo original = sale(sales, customer, 1, 50);
+		var snapshot = visit.load(customer);
+		TicketInfo successor = original.copyTicket();
+		successor.setLine(0, new TicketLineInfo("Visit article 0", "000", 1, 50, original.getLine(0).getTaxInfo()));
+		sales.replaceTicket(successor, original, "0", null);
+		assertThat(visit.load(customer)).isNotEqualTo(snapshot);
+		var result = visit.settle(customer, snapshot, List.of(), BigDecimal.ZERO, new BigDecimal("20.00"), "magcard",
+				"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		assertThat(result.collection()).isNotNull();
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
+	}
+
+	private void concurrentReturns(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		for (boolean settlement : new boolean[]{false, true}) {
+			String customer = customer(fixture.session);
+			TicketInfo original = sale(sales, customer, 1, 50);
+			var expected = visit.load(customer);
+			var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+			BigDecimal approved = visit.quoteReturns(expected, selected);
+			TicketInfo first = cashRefund(sales, original, 1);
+			TicketInfo second = cashRefund(sales, original, 1);
+			long receipts = count(fixture.session, "RECEIPTS");
+			double stockBefore = stock(fixture.session);
+			Session contender = new Session(fixture.url, fixture.user, fixture.password);
+			contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+			DataLogicSales other = new DataLogicSales();
+			other.init(contender);
+			var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+			fixture.session.begin();
+			try {
+				sales.saveTicket(first, "0");
+				var started = new java.util.concurrent.CountDownLatch(1);
+				var future = executor.submit(() -> {
+					started.countDown();
+					if (settlement) {
+						new CustomerVisit(contender, other).settle(customer, expected, selected, approved,
+								BigDecimal.ZERO, "cash", "paperout", new UserInfo("0", "Administrator"), "visit-cash",
+								"0", null);
+					} else {
+						other.saveTicket(second, "0");
+					}
+					return null;
+				});
+				assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				assertThatThrownBy(() -> future.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+						.isInstanceOf(java.util.concurrent.TimeoutException.class);
+				fixture.session.commit();
+				assertThatThrownBy(() -> future.get(15, java.util.concurrent.TimeUnit.SECONDS))
+						.isInstanceOf(java.util.concurrent.ExecutionException.class)
+						.hasCauseInstanceOf(BasicException.class);
+				assertThat(count(fixture.session, "RECEIPTS")).isEqualTo(receipts + 1);
+				assertThat(stock(fixture.session)).isCloseTo(stockBefore + 1, within(0.00000001));
+				assertThat(visit.remaining(original)[0]).isZero();
+			} finally {
+				if (fixture.session.isTransaction())
+					fixture.session.rollback();
+				executor.shutdownNow();
+				executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+				contender.close();
+			}
+		}
+	}
+
+	static String customer(Session session) throws Exception {
+		String id = UUID.randomUUID().toString();
+		try (var sql = session.getConnection().prepareStatement(
+				"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, MAXDEBT, CURDEBT) VALUES (?, ?, 'Visit test', 1000, 0)")) {
+			sql.setString(1, id);
+			sql.setString(2, id);
+			sql.executeUpdate();
+		}
+		return id;
+	}
+	static TicketInfo sale(DataLogicSales sales, String customer, int units, double price) throws BasicException {
+		TicketInfo sale = new TicketInfo();
+		sale.setCustomer(sales.loadCustomerExt(customer));
+		sale.setUser(new UserInfo("0", "Administrator"));
+		sale.setActiveCash("visit-cash");
+		TaxInfo tax = new TaxInfo("000", "Tax Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+		for (int i = 0; i < units; i++)
+			sale.addLine(new TicketLineInfo("gift-voucher-10", "Visit article " + i, "000", 1, price, tax));
+		sale.getPayments().add(new PaymentInfoTicket(units * price, "debt"));
+		sales.saveTicket(sale, "0");
+		return sale;
+	}
+	private static long count(Session session, String table) throws Exception {
+		try (var sql = session.getConnection().createStatement();
+				var row = sql.executeQuery("SELECT COUNT(*) FROM " + table)) {
+			row.next();
+			return row.getLong(1);
+		}
+	}
+	private static double stock(Session session) throws Exception {
+		try (var sql = session.getConnection().createStatement();
+				var row = sql.executeQuery("SELECT SUM(UNITS) FROM STOCKDIARY WHERE PRODUCT = 'gift-voucher-10'")) {
+			row.next();
+			return row.getDouble(1);
+		}
+	}
+	private static final class Fixture implements AutoCloseable {
+		final String url;
+		final Session session;
+		final String legacyCustomer;
+		final String schema = "visit_" + UUID.randomUUID().toString().replace("-", "");
+		final String server;
+		final String user;
+		final String password;
+		Fixture(String server, String user, String password, boolean upgrade) throws Exception {
+			this.server = server;
+			this.user = user;
+			this.password = password;
+			if (server == null) {
+				url = "jdbc:derby:memory:" + schema + ";create=true";
+			} else {
+				try (var connection = DriverManager.getConnection(server, user, password);
+						var sql = connection.createStatement()) {
+					sql.executeUpdate(
+							server.startsWith("jdbc:mysql:") ? "CREATE DATABASE " + schema : "CREATE SCHEMA " + schema);
+				}
+				// Legacy migrations inspect metadata with a null catalog. Restrict it
+				// to this disposable database, even after other CI tests created pos.
+				url = server.startsWith("jdbc:mysql:")
+						? server.substring(0, server.lastIndexOf('/') + 1) + schema + "?nullDatabaseMeansCurrent=true"
+								+ (server.contains("?") ? "&" + server.substring(server.indexOf('?') + 1) : "")
+						: server + "?currentSchema=" + schema;
+			}
+			if (upgrade) {
+				var method = DatabaseMigrator.class.getDeclaredMethod("placeholdersFor", String.class);
+				method.setAccessible(true);
+				@SuppressWarnings("unchecked")
+				Map<String, String> placeholders = (Map<String, String>) method.invoke(null, url);
+				placeholders.put("app_id", AppLocal.APP_ID);
+				placeholders.put("app_name", AppLocal.APP_NAME);
+				placeholders.put("app_version", AppLocal.APP_VERSION);
+				var configuration = Flyway.configure();
+				if (server == null)
+					configuration.dataSource(
+							new org.flywaydb.core.internal.jdbc.DriverDataSource(getClass().getClassLoader(),
+									"org.apache.derby.iapi.jdbc.AutoloadedDriver", url, user, password));
+				else
+					configuration.dataSource(url, user, password);
+				configuration.locations("classpath:db/migration").placeholders(placeholders).target("63").load()
+						.migrate();
+			} else {
+				DatabaseMigrator.migrate(url, user, password);
+			}
+			session = new Session(url, user, password);
+			legacyCustomer = customer(session);
+			try (var sql = session.getConnection().createStatement()) {
+				sql.executeUpdate(
+						"INSERT INTO CLOSEDCASH VALUES ('visit-cash', 'visit-host', 1, CURRENT_TIMESTAMP, NULL)");
+				sql.executeUpdate(
+						"INSERT INTO RECEIPTS (ID, MONEY, DATENEW) VALUES ('legacy-refund', 'visit-cash', CURRENT_TIMESTAMP)");
+				sql.executeUpdate(
+						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES ('legacy-refund', 1, 99999, '0', '"
+								+ legacyCustomer + "')");
+			}
+			DatabaseMigrator.migrate(url, user, password);
+		}
+		@Override
+		public void close() throws Exception {
+			session.close();
+			if (server != null)
+				try (var connection = DriverManager.getConnection(server, user, password);
+						var sql = connection.createStatement()) {
+					sql.executeUpdate(server.startsWith("jdbc:mysql:")
+							? "DROP DATABASE " + schema
+							: "DROP SCHEMA " + schema + " CASCADE");
+				}
+		}
+	}
+}
