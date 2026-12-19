@@ -1262,6 +1262,19 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		if (current == null || !current.getId().equals(previous.getId()))
 			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
 		validateExternalCorrection(current);
+		if (current.getOriginalTicket() != null && !isCashActive(current.getActiveCash()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.closedcorrection"));
+	}
+	private void lockCorrectionCash(TicketInfo ticket) throws BasicException {
+		if (ticket.getOriginalTicket() == null)
+			return;
+		// Till close updates this same row. The write lock survives cursor close;
+		// the following locking read sees current state even after an RR snapshot.
+		new PreparedSentence(s, "UPDATE CLOSEDCASH SET MONEY = MONEY WHERE MONEY = ?", SerializerWriteString.INSTANCE)
+				.exec(ticket.getActiveCash());
+		if (new PreparedSentence(s, "SELECT MONEY FROM CLOSEDCASH WHERE MONEY = ? AND DATEEND IS NULL FOR UPDATE",
+				SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).find(ticket.getActiveCash()) == null)
+			throw new BasicException(AppLocal.getIntString("customer.visit.closedcorrection"));
 	}
 	private void validateExternalCorrection(TicketInfo ticket) throws BasicException {
 		if (ticket.getOriginalTicket() != null && ticket.getPayments().stream()
@@ -1326,6 +1339,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			protected CashSession transact() throws BasicException {
 				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket(),
 						replacement.getOriginalTicket()));
+				if (terminal != null)
+					CashSession.lockTerminal(s, terminal);
 				for (String id : java.util.stream.Stream.of(previous.getCustomerId(), replacement.getCustomerId())
 						.filter(java.util.Objects::nonNull).distinct().sorted().toList())
 					lockCustomer(id);
@@ -1333,6 +1348,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				if (current == null || !current.getId().equals(previous.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
 				validateExternalCorrection(current);
+				lockCorrectionCash(current);
 				List linked = new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
 				if (!linked.isEmpty())
@@ -1423,6 +1439,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				if (ticket == null || !ticket.getId().equals(previous.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
 				validateExternalCorrection(ticket);
+				lockCorrectionCash(ticket);
 				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
@@ -1430,11 +1447,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				Integer issuedVouchers = (Integer) new PreparedSentence(s,
 						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?", SerializerWriteString.INSTANCE,
 						SerializerReadInteger.INSTANCE).find(ticket.getId());
-				// A conditional write is a current read on MySQL too, and retains the
-				// unused rows' locks until cancellation commits. Redemption then either
-				// wins first (veto correction) or finds no voucher after cancellation.
+				// Conditional deletion is atomic against redemption and reports actual
+				// deleted rows even with MySQL useAffectedRows=true. A mismatch rolls
+				// back all deletions, retaining any unused vouchers too.
 				int unusedVouchers = new PreparedSentence(s,
-						"UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE ISSUEDRECEIPT = ? AND BALANCE = INITIALVALUE",
+						"DELETE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ? AND BALANCE = INITIALVALUE",
 						SerializerWriteString.INSTANCE).exec(ticket.getId());
 				if (issuedVouchers == null || unusedVouchers != issuedVouchers.intValue()) {
 					throw new BasicException(AppLocal.getIntString("message.voucherissuedused"));
@@ -1479,9 +1496,6 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								.exec(new Double(RoundUtils.round(p.getTotal())), p.getTransactionID());
 					}
 				}
-				new StaticSentence(s, "DELETE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?",
-						SerializerWriteString.INSTANCE).exec(ticket.getId());
-
 				// and delete the receipt
 				new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
 						.exec(ticket.getId());

@@ -580,9 +580,13 @@ class CustomerVisitUiTest {
 			throws Exception {
 		var added = new ArrayList<com.openbravo.pos.ticket.TicketLineInfo>();
 		var editor = new com.openbravo.pos.sales.JPanelTicketEdits() {
+			{
+				m_oTicket = new com.openbravo.pos.ticket.TicketInfo();
+			}
 			@Override
 			protected void addTicketLine(com.openbravo.pos.ticket.TicketLineInfo line) {
 				added.add(line);
+				m_oTicket.addLine(line);
 			}
 		};
 		var picker = new com.openbravo.pos.sales.JRefundLines(null, editor);
@@ -601,6 +605,28 @@ class CustomerVisitUiTest {
 		assertThat(line.isEnabled()).isTrue();
 		line.doClick();
 		assertThat(added).singleElement().satisfies(value -> assertThat(value.getMultiply()).isEqualTo(-0.5));
+		assertThat(line.isEnabled()).isFalse();
+		editor.getActiveTicket().getLines().clear();
+		added.clear();
+		var oneAndHalf = offered.get(0).copyTicketLine();
+		oneAndHalf.setMultiply(1.5);
+		picker.setLines(List.of(oneAndHalf));
+		table.setRowSelectionInterval(0, 0);
+		assertThat(one.isEnabled()).isTrue();
+		one.doClick();
+		assertThat(one.isEnabled()).isFalse();
+		one.doClick();
+		assertThat(added).hasSize(1);
+		assertThat(table.getValueAt(0, 2)).isEqualTo("x" + com.openbravo.format.Formats.DOUBLE.formatValue(0.5));
+		line.doClick();
+		assertThat(added).extracting(com.openbravo.pos.ticket.TicketLineInfo::getMultiply).containsExactly(-1.0, -0.5);
+		assertThat(line.isEnabled()).isFalse();
+		editor.getActiveTicket().removeLine(0);
+		var change = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("ticketChangeListener");
+		change.setAccessible(true);
+		((Runnable) change.get(editor)).run();
+		assertThat(one.isEnabled()).isTrue();
+		assertThat(line.isEnabled()).isTrue();
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

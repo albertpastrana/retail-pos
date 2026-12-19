@@ -350,6 +350,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		for (TicketLineInfo line : m_oTicket.getLines())
 			m_ticketlines.addTicketLine(line);
 		printPartialTotals();
+		notifyTicketChanged();
 	}
 
 	public UserInfo getSelectedSeller() {
