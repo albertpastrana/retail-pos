@@ -177,8 +177,7 @@ public final class CustomerVisitDialog extends JDialog {
 			if (Boolean.TRUE.equals(lines.getValueAt(row, 3))) {
 				var item = snapshot.items().get(row);
 				double quantity = number(lines.getValueAt(row, 4).toString()).doubleValue();
-				if (!Double.isFinite(quantity) || quantity <= 0 || quantity > item.units())
-					throw new IllegalArgumentException();
+				quantity = CustomerVisit.returnUnits(quantity, item.units());
 				selected.add(new CustomerVisit.Return(item.sale(), item.line(), quantity));
 			}
 		}

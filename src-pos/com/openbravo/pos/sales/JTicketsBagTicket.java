@@ -166,10 +166,15 @@ public class JTicketsBagTicket extends JTicketsBag {
 				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
 				return false;
 			}
-			new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales).priceLinkedReturn(
-					m_panelticketedit.getActiveTicket(), m_ticketCopy == null ? null : m_ticketCopy.getId());
-			m_dlSales.validateLinkedReturn(m_panelticketedit.getActiveTicket(),
-					m_ticketCopy == null ? null : m_ticketCopy.getId());
+			TicketInfo active = m_panelticketedit.getActiveTicket();
+			if (active != null && active.getOriginalTicket() != null) {
+				TicketInfo priced = active.copyTicket();
+				String excluded = m_ticketCopy == null ? null : m_ticketCopy.getId();
+				new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales).priceLinkedReturn(priced,
+						excluded);
+				m_dlSales.validateLinkedReturn(priced, excluded);
+				m_panelticketedit.applyReturnPricing(priced);
+			}
 			return true;
 		} catch (BasicException exception) {
 			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"), exception).show(this);
@@ -716,11 +721,13 @@ public class JTicketsBagTicket extends JTicketsBag {
 		try {
 			if (m_ticket == null)
 				return;
+			m_dlSales.validateCurrentTicket(m_ticket);
 			if (m_dlSales.hasLinkedReturns(m_ticket.getId())) {
 				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
 				return;
 			}
 		} catch (BasicException exception) {
+			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"), exception).show(this);
 			return;
 		}
 		if (!SupervisorAuthorization.authorize(this, m_App, AppLocal.getIntString("message.authorizedticketedit"))) {
@@ -902,7 +909,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 					.remaining(m_ticket);
 			for (int i = 0; i < m_ticket.getLinesCount(); i++) {
 				if (remaining[i] <= 0 || m_ticket.getLine(i).isGiftVoucher()
-						|| "total".equals(m_ticket.getLine(i).getProperty("discount.scope")))
+						|| com.openbravo.pos.customers.CustomerVisit.isReturnAdjustment(m_ticket.getLine(i)))
 					continue;
 				TicketLineInfo newline = new TicketLineInfo(m_ticket.getLine(i));
 				newline.setMultiply(remaining[i]);
