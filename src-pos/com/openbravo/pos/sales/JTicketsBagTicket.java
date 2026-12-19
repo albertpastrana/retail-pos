@@ -157,6 +157,19 @@ public class JTicketsBagTicket extends JTicketsBag {
 				? super.saveTicket(ticket, location, terminal)
 				: m_dlSales.replaceTicket(ticket, m_ticketCopy, location, terminal);
 	}
+	@Override
+	public boolean preparePayment() {
+		try {
+			if (m_ticketCopy != null && m_dlSales.hasLinkedReturns(m_ticketCopy.getId())) {
+				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
+				return false;
+			}
+			return true;
+		} catch (BasicException exception) {
+			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"), exception).show(this);
+			return false;
+		}
+	}
 
 	@Override
 	public void afterPayment() {
@@ -694,6 +707,16 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void m_jEditActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jEditActionPerformed
+		try {
+			if (m_ticket == null)
+				return;
+			if (m_dlSales.hasLinkedReturns(m_ticket.getId())) {
+				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
+				return;
+			}
+		} catch (BasicException exception) {
+			return;
+		}
 		if (!SupervisorAuthorization.authorize(this, m_App, AppLocal.getIntString("message.authorizedticketedit"))) {
 			return;
 		}

@@ -61,6 +61,7 @@ class CustomerVisitUiTest {
 				try {
 					assertExplicitDeletion(app, sales, session);
 					assertEntitlements(app, sales, session, system, activeUser, user);
+					assertCardRecovery(app, sales, session);
 				} catch (Exception exception) {
 					throw new AssertionError(exception);
 				}
@@ -345,6 +346,78 @@ class CustomerVisitUiTest {
 	private static String text(String key) {
 		return AppLocal.getIntString("customer.visit." + key);
 	}
+	private static void assertCardRecovery(AppView app, DataLogicSales sales, Session session) throws Exception {
+		String customer = CustomerVisitIT.customer(session);
+		CustomerVisitIT.sale(sales, customer, 1, 50);
+		var dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(customer));
+		var completed = new java.util.concurrent.atomic.AtomicInteger();
+		var recoveries = new java.util.concurrent.atomic.AtomicInteger();
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		Timer watchdog = new Timer(8000, event -> {
+			failure.set(new AssertionError("Card recovery timed out"));
+			for (Window window : Window.getWindows())
+				if (window.isShowing())
+					window.dispose();
+		});
+		watchdog.setRepeats(false);
+		Timer prompts = new Timer(100, event -> {
+			try {
+				for (Window window : Window.getWindows())
+					if (window instanceof JDialog prompt && prompt.isShowing()
+							&& text("cardconfirmation").equals(prompt.getTitle())) {
+						completed.incrementAndGet();
+						var visit = new CustomerVisit(session, sales);
+						CustomerVisitIT.settle(visit, customer, visit.load(customer), List.of(), 10);
+						components(prompt, JButton.class).stream()
+								.filter(button -> text("carddone").equals(button.getText())).findFirst().orElseThrow()
+								.doClick();
+					} else if (window instanceof JDialog prompt && prompt.isShowing()
+							&& AppLocal.getIntString("payment.card.recoverytitle").equals(prompt.getTitle())) {
+						int count = recoveries.incrementAndGet();
+						assertThat(components(prompt, JOptionPane.class).get(0).getMessage().toString())
+								.contains(CustomerAccountPrint.amount(new java.math.BigDecimal("20")));
+						if (count == 1)
+							prompt.getRootPane().getDefaultButton().doClick();
+						else
+							components(prompt, JButton.class).stream().filter(
+									button -> AppLocal.getIntString("payment.card.reconciled").equals(button.getText()))
+									.findFirst().orElseThrow().doClick();
+					}
+			} catch (Throwable exception) {
+				failure.set(exception);
+				dialog.dispose();
+			}
+		});
+		Timer start = new Timer(150, event -> {
+			var choices = components(dialog, JComboBox.class);
+			choices.stream().filter(c -> text("full").equals(c.getItemAt(0))).findFirst().orElseThrow()
+					.setSelectedIndex(2);
+			components(dialog, JTextField.class).get(0).setText("20");
+			choices.stream().filter(c -> text("cash").equals(c.getItemAt(0))).findFirst().orElseThrow()
+					.setSelectedIndex(1);
+			components(dialog, JButton.class).stream().filter(button -> text("confirm").equals(button.getText()))
+					.findFirst().orElseThrow().doClick();
+		});
+		start.setRepeats(false);
+		watchdog.start();
+		prompts.start();
+		start.start();
+		try {
+			dialog.setVisible(true);
+		} finally {
+			watchdog.stop();
+			prompts.stop();
+			start.stop();
+			dialog.dispose();
+		}
+		if (failure.get() != null)
+			throw new AssertionError(failure.get());
+		assertThat(completed.get()).isEqualTo(1);
+		assertThat(recoveries.get()).isEqualTo(2);
+		assertThat(dialog.getResult()).isNull();
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("40");
+		assertThat(CustomerAccount.load(session, sales.loadCustomerExt(customer)).movements()).hasSize(2);
+	}
 	private static void assertRefundLineIdentity() throws Exception {
 		var panel = new com.openbravo.pos.sales.JPanelTicketSales();
 		var ticket = new com.openbravo.pos.ticket.TicketInfo();
@@ -389,6 +462,29 @@ class CustomerVisitUiTest {
 		assertThat(sales.loadTicket(retained.getTicketType(), retained.getTicketId())).isNotNull();
 		copy.set(bag, retained);
 		bag.deleteTicket();
+		var protectedSale = CustomerVisitIT.sale(sales, customer, 1, 50);
+		var visit = new CustomerVisit(session, sales);
+		CustomerVisitIT.settle(visit, customer, visit.load(customer),
+				List.of(new CustomerVisit.Return(protectedSale.getTicketId(), 0, 0.5)), 0);
+		copy.set(bag, protectedSale);
+		var shown = new java.util.concurrent.atomic.AtomicInteger();
+		Timer dismiss = new Timer(100, event -> {
+			for (Window window : Window.getWindows())
+				if (window instanceof JDialog message && message.isShowing()
+						&& !components(message, JOptionPane.class).isEmpty()) {
+					assertThat(components(message, JOptionPane.class).get(0).getMessage().toString())
+							.isEqualTo(AppLocal.getIntString("customer.visit.linkededit"));
+					shown.incrementAndGet();
+					message.dispose();
+				}
+		});
+		dismiss.start();
+		try {
+			assertThat(bag.preparePayment()).isFalse();
+		} finally {
+			dismiss.stop();
+		}
+		assertThat(shown.get()).isEqualTo(1);
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

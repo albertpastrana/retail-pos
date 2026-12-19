@@ -80,10 +80,11 @@ public final class CustomerVisit {
 		}
 		return units;
 	}
-	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal collect, String tender,
-			String excessTender, UserInfo user, String cashId, String location, String terminal) throws BasicException {
-		if (collect == null || collect.signum() < 0 || collect.scale() > 2
-				|| !List.of("cash", "magcard").contains(tender)
+	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
+			BigDecimal collect, String tender, String excessTender, UserInfo user, String cashId, String location,
+			String terminal) throws BasicException {
+		if (quotedReturn == null || quotedReturn.signum() < 0 || quotedReturn.scale() > 2 || collect == null
+				|| collect.signum() < 0 || collect.scale() > 2 || !List.of("cash", "magcard").contains(tender)
 				|| !List.of("paperout", "cashrefund", "magcardrefund").contains(excessTender))
 			throw changed();
 		return new Transaction<Result>(session) {
@@ -108,11 +109,15 @@ public final class CustomerVisit {
 				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
 					throw changed();
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
-				Snapshot current = load(customerId);
-				if (!current.equals(expected))
+				Snapshot current = returns.isEmpty()
+						? new Snapshot(CustomerAccount.money(customer.getCurdebt()), List.of())
+						: load(customerId);
+				if (!returns.isEmpty() && !current.equals(expected))
 					throw changed();
 				List<TicketInfo> refunds = prepareRefunds(current, returns, customer, user, cashId);
 				BigDecimal returned = totalReturned(refunds);
+				if (returned.compareTo(quotedReturn) != 0)
+					throw changed();
 				BigDecimal balance = current.debt().subtract(returned).max(BigDecimal.ZERO);
 				if (collect.compareTo(balance) > 0 || (refunds.isEmpty() && collect.signum() == 0))
 					throw changed();

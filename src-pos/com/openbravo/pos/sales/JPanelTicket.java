@@ -1345,6 +1345,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE,
 								AppLocal.getIntString("message.nosaveticket"), eData);
 						msg.show(this);
+						com.openbravo.pos.payment.CardPaymentRecovery.completed(ticket.getPayments()).reconcile(this);
 						saved = false;
 					}
 
