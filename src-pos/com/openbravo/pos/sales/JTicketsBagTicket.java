@@ -160,10 +160,14 @@ public class JTicketsBagTicket extends JTicketsBag {
 	@Override
 	public boolean preparePayment() {
 		try {
+			if (m_ticketCopy != null)
+				m_dlSales.validateCurrentTicket(m_ticketCopy);
 			if (m_ticketCopy != null && m_dlSales.hasLinkedReturns(m_ticketCopy.getId())) {
 				javax.swing.JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.visit.linkededit"));
 				return false;
 			}
+			new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales).priceLinkedReturn(
+					m_panelticketedit.getActiveTicket(), m_ticketCopy == null ? null : m_ticketCopy.getId());
 			m_dlSales.validateLinkedReturn(m_panelticketedit.getActiveTicket(),
 					m_ticketCopy == null ? null : m_ticketCopy.getId());
 			return true;
@@ -897,12 +901,28 @@ public class JTicketsBagTicket extends JTicketsBag {
 			double[] remaining = new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales)
 					.remaining(m_ticket);
 			for (int i = 0; i < m_ticket.getLinesCount(); i++) {
-				if (remaining[i] <= 0 || m_ticket.getLine(i).isGiftVoucher())
+				if (remaining[i] <= 0 || m_ticket.getLine(i).isGiftVoucher()
+						|| "total".equals(m_ticket.getLine(i).getProperty("discount.scope")))
 					continue;
 				TicketLineInfo newline = new TicketLineInfo(m_ticket.getLine(i));
 				newline.setMultiply(remaining[i]);
 				newline.setProperty("refund.originalLine", Integer.toString(i));
 				aRefundLines.add(newline);
+			}
+			TicketInfo offered = new TicketInfo();
+			offered.setOriginalTicket(m_ticket.getId());
+			offered.setCustomer(m_ticket.getCustomer());
+			for (Object value : aRefundLines) {
+				TicketLineInfo line = (TicketLineInfo) value;
+				line.setMultiply(-line.getMultiply());
+				offered.addLine(line);
+			}
+			new com.openbravo.pos.customers.CustomerVisit(m_App.getSession(), m_dlSales).priceLinkedReturn(offered,
+					null);
+			aRefundLines.clear();
+			for (TicketLineInfo line : offered.getLines()) {
+				line.setMultiply(-line.getMultiply());
+				aRefundLines.add(line);
 			}
 		} catch (BasicException exception) {
 			new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("customer.visit.changed"), exception)
