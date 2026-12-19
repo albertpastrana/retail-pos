@@ -466,9 +466,40 @@ class CustomerVisitUiTest {
 		copy.set(bag, retained);
 		bag.afterPayment();
 		assertThat(sales.loadTicket(retained.getTicketType(), retained.getTicketId())).isNotNull();
+		var successor = retained.copyTicket();
+		sales.replaceTicket(successor, retained, "0", null);
 		copy.set(bag, retained);
+		editor.setActiveTicket(retained.copyTicket(), null);
+		var staleMessages = new java.util.concurrent.atomic.AtomicInteger();
+		Timer closeStale = new Timer(100, event -> {
+			for (Window window : Window.getWindows())
+				if (window instanceof JDialog message && message.isShowing()) {
+					staleMessages.incrementAndGet();
+					message.dispose();
+				}
+		});
+		closeStale.start();
+		try {
+			assertThat(bag.preparePayment()).isFalse();
+		} finally {
+			closeStale.stop();
+		}
+		assertThat(staleMessages.get()).isEqualTo(1);
+		assertThat(sales.loadTicket(successor.getTicketType(), successor.getTicketId()).getId())
+				.isEqualTo(successor.getId());
+		copy.set(bag, successor);
 		bag.deleteTicket();
-		var protectedSale = CustomerVisitIT.sale(sales, customer, 1, 50);
+		var protectedSale = retained.copyTicket();
+		protectedSale.setTicketId(0);
+		protectedSale.setCustomer(sales.loadCustomerExt(customer));
+		protectedSale.getLine(0).setPrice(100);
+		var adjustment = new com.openbravo.pos.ticket.TicketLineInfo("Total discount", "000", 1, -10,
+				protectedSale.getLine(0).getTaxInfo());
+		adjustment.setProperty("discount.scope", "total");
+		protectedSale.addLine(adjustment);
+		protectedSale.getPayments().clear();
+		protectedSale.getPayments().add(new com.openbravo.pos.payment.PaymentInfoTicket(90, "debt"));
+		sales.saveTicket(protectedSale, "0");
 		var visit = new CustomerVisit(session, sales);
 		CustomerVisitIT.settle(visit, customer, visit.load(customer),
 				List.of(new CustomerVisit.Return(protectedSale.getTicketId(), 0, 0.5)), 0);
@@ -500,8 +531,16 @@ class CustomerVisitUiTest {
 		refund.invoke(bag, new Object[]{null});
 		assertThat(offered.get()).singleElement().satisfies(line -> {
 			assertThat(line.getMultiply()).isEqualTo(0.5);
+			assertThat(line.getPrice()).isEqualTo(90);
 			assertThat(line.getProperty("refund.originalLine")).isEqualTo("0");
 		});
+		var selectedLine = offered.get().get(0).copyTicketLine();
+		selectedLine.setMultiply(-0.5);
+		// Even an edited old price is normalized before the real tender opens.
+		selectedLine.setPrice(100);
+		editor.getActiveTicket().addLine(selectedLine);
+		assertThat(bag.preparePayment()).isTrue();
+		assertThat(editor.getActiveTicket().getTotal()).isEqualTo(-45);
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

@@ -321,3 +321,33 @@ Reproduce the light-theme gallery:
 - Visit loading uses the account statement's stored-balance snapshot and rejects
   disappearing source receipts cleanly, rather than combining an earlier customer
   balance with a later movement snapshot.
+
+## Sixth review corrections — 2026-12-19
+
+- Sales History and visit settlement now share the cumulative discounted-return
+  allocation. The ordinary picker offers the remaining merchandise at its allocated
+  value, without a standalone full-ticket discount. Before tender, selected return
+  quantities are repriced with the same rule; save-time validation repeats the value
+  check under the original UUID lock and rejects changed or unallocated values
+  instead of changing an approved tender. Undiscounted returns retain their prices.
+- Editing a linked refund excludes only its old UUID from both prior units and
+  prior value. Mixed-flow regression covers visit → ordinary and ordinary → visit,
+  Add Line over-refunds, Refund All under-refunds, atomic refund editing, zero final
+  debt, and cumulative 5.00/4.99 rounding on Derby/MySQL/PostgreSQL, fresh and upgraded.
+- Settlement, replacement and deletion take all their ticket locks in the same
+  sorted UUID order, before customer locks. Replacement includes both old/new
+  original UUIDs. A two-session regression holds the exchange UUID E < original A,
+  observes replacement/deletion waiting for E first, then acquires A and completes
+  both transactions without the previous parent/child lock cycle on all engines.
+- Sales History checks the saved receipt UUID is still current before tender, in
+  addition to the locked persistence veto. Controller coverage replaces a receipt
+  while its old editor remains open and verifies payment preparation is rejected;
+  the discount picker and pre-tender repricing are exercised through the real bag.
+  The race after preflight remains protected by save-time validation/recovery.
+- Targeted Derby/controller/UI/exchange checks, both external databases, formatting
+  and 356-method lane coverage pass. Full `./gradlew ciCheck --continue` passes
+  fast/external lanes, checksums and formatting; Derby is 123/124 with the same
+  existing release-notes keyboard initial-focus timeout recorded above. The full
+  run's first attempt exceeded the shell timeout; the completed retry confirms the
+  sole failure. Disposable database containers were removed afterwards. No new
+  native desktop E2E or physical-device verification is claimed for this revision.
