@@ -194,3 +194,48 @@ Reproduce the light-theme gallery:
   E2Es, formatting and test-lane coverage. Expanded discount, replacement,
   rollback and concurrency coverage passes on Derby, MySQL and PostgreSQL for
   fresh and upgraded databases. Shared-ticket and exchange checks also pass.
+
+## Second review corrections and rollout contract — 2026-12-19
+
+- Explicit Delete Ticket retains persistence; a separate `afterPayment` hook
+  performs UI-only cleanup after successful checkout. A real completed-sales bag
+  test verifies deletion removes the receipt/debt and checkout cleanup does not
+  delete a persisted receipt. Linked originals remain protected from both edits
+  and deletion.
+- Replacement/deletion locks the customer before loading the balance to reverse.
+  Settlement now uses the same original-before-customer order. Two-session RR
+  coverage also races replacement with a collection on another sale: the paid
+  amount is never overwritten, including when PostgreSQL safely aborts a stale
+  transaction. The expanded tests pass on all three supported databases.
+- Discounted returns allocate the rounded cumulative sale value less the actual
+  linked amounts already returned. Two 9.99 units with a 9.99 discount return
+  5.00 then 4.99, without issuing an artificial cent voucher. The quotation and
+  persisted prices/taxes use the same allocation; undiscounted sales are unchanged.
+- Snapshot items retain receipt UUID and product identity, rejecting a replaced
+  sale even if its number, visible descriptions and prices stayed equal. Ordinary
+  refund-line merging now also preserves the original-line identity; UI coverage
+  verifies separate origins cannot merge and unlinked sales still can.
+- Card collection/refund shows the external-terminal amount/direction and requires
+  completion there before confirming the POS record, matching the existing manual
+  card handoff. Three-language/both-theme coverage checks both directions. Refund
+  printing is isolated by document: failures identify receipt numbers while later
+  refund/collection printing still runs.
+- **Deployment contract:** V64 is a coordinated upgrade, not a rolling/mixed-version
+  writer protocol. Stop every till and other writer, preserve a database backup,
+  replace all old binaries/launchers, migrate once, and only then restart updated
+  tills. Disable/remove older launchers and prevent older database clients from
+  reconnecting (including changing their database access where old binaries cannot
+  be removed). Do not admit linked returns while any older writer can resume.
+  Downgrading requires restoring the matching pre-upgrade database with writers
+  stopped; never resume an older binary against the live V64 database. This
+  addresses both old save-then-delete writers and new unlinked legacy returns;
+  the application does not claim database-level fencing of arbitrary old clients.
+  Main integration does not deploy or migrate any shop database.
+- Current targeted Derby/UI/shared component checks, MySQL/PostgreSQL regressions,
+  formatting and lane assignment pass. The latest native desktop E2E retry stopped
+  at customer-search focus before any financial operation; the earlier successful
+  E2E runs remain historical evidence, not a claim that this retry passed.
+- A separate Linux/Xvfb visual retry also could not finish (AWT native-queue idle
+  synchronization in the temporary display); its disposable container was stopped.
+  This does not replace the passing modal/controller/persistence regressions or
+  the required GitHub CI checks, and is not reported as a successful E2E run.

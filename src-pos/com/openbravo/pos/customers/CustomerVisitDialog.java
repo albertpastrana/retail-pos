@@ -32,6 +32,7 @@ public final class CustomerVisitDialog extends JDialog {
 	private final JButton confirm = new JButton(text("confirm"));
 	private final JPanel excessPanel = new JPanel(new FlowLayout(FlowLayout.LEADING));
 	private final JLabel excessValue = new JLabel();
+	private final JLabel cardHandoff = new JLabel();
 	private BigDecimal collectAmount;
 	private java.util.List<CustomerVisit.Return> quotedSelections;
 	private BigDecimal quotedValue;
@@ -98,6 +99,7 @@ public final class CustomerVisitDialog extends JDialog {
 		excessPanel.add(excessValue);
 		options.add(excessPanel);
 		options.add(collect);
+		options.add(cardHandoff);
 		options.add(error);
 		for (Component component : options.getComponents())
 			((JComponent) component).setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -131,6 +133,8 @@ public final class CustomerVisitDialog extends JDialog {
 		}
 		lines.addTableModelListener(event -> update());
 		collection.addActionListener(event -> update());
+		tender.addActionListener(event -> update());
+		excess.addActionListener(event -> update());
 		partial.getDocument().addDocumentListener(new DocumentListener() {
 			public void insertUpdate(DocumentEvent event) {
 				update();
@@ -190,6 +194,13 @@ public final class CustomerVisitDialog extends JDialog {
 			if (collectAmount.signum() < 0 || collectAmount.scale() > 2 || collectAmount.compareTo(after) > 0)
 				throw new IllegalArgumentException();
 			collect.setText(text("collect") + ": " + CustomerAccountPrint.amount(collectAmount));
+			BigDecimal cardCollection = tender.getSelectedIndex() == 1 ? collectAmount : BigDecimal.ZERO;
+			BigDecimal cardRefund = excess.getSelectedIndex() == 2
+					? value.subtract(snapshot.debt()).max(BigDecimal.ZERO)
+					: BigDecimal.ZERO;
+			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
+			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardhandoff"),
+					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>");
 			confirm.setEnabled(!selected.isEmpty() || collectAmount.signum() > 0);
 			error.setText(" ");
 		} catch (IllegalArgumentException | BasicException exception) {

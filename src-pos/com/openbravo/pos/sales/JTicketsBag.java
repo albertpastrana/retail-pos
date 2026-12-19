@@ -43,6 +43,10 @@ public abstract class JTicketsBag extends JPanel {
 
 	public abstract void deleteTicket();
 
+	public void afterPayment() {
+		deleteTicket();
+	}
+
 	public boolean preparePayment() {
 		return true;
 	}
