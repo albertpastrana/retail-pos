@@ -42,12 +42,14 @@ class CategoryPickerTest {
 	}
 
 	@Test
-	void searchesFullPathsIgnoringCaseAndAccentsWithLeavesFirst() {
+	void searchesOnlyCurrentLevelNamesIgnoringCaseAndAccentsInCategoryOrder() {
 		CategoryPickerModel model = new CategoryPickerModel(categories());
-		assertEquals(List.of("short", "long"), ids(model.search("MANIGA")));
-		assertEquals(List.of("short", "long", "shirts", "women"), ids(model.search("samarretes")));
-		assertEquals(List.of("short", "long", "women"), ids(model.search("DÓNA")));
-		assertTrue(model.search("missing").isEmpty());
+		assertEquals(List.of("shirts"), ids(model.search(null, "samarretes")));
+		assertTrue(model.search("shirts", "samarretes").isEmpty());
+		assertEquals(List.of("women"), ids(model.search("shirts", "DÓNA")));
+		assertEquals(List.of("short", "long"), ids(model.search("women", "MANIGA")));
+		assertTrue(model.search("women", "samarretes").isEmpty());
+		assertTrue(model.search("women", "missing").isEmpty());
 	}
 
 	@Test
@@ -134,6 +136,12 @@ class CategoryPickerTest {
 				assertEquals("women", value(picker, "level", String.class));
 				action(search, "LEFT");
 				assertEquals("shirts", value(picker, "level", String.class));
+				search.setText("maniga");
+				assertEquals(0, value(picker, "rows", JList.class).getModel().getSize());
+				search.setText("");
+				action(search, "ENTER");
+				assertEquals("women", value(picker, "level", String.class));
+				assertTrue(search.getText().isEmpty());
 				search.setText("maniga");
 				assertEquals(2, value(picker, "rows", JList.class).getModel().getSize());
 				action(search, "ESCAPE");

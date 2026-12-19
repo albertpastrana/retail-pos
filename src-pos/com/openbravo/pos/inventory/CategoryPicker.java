@@ -206,11 +206,7 @@ public final class CategoryPicker extends JPanel {
 				String suffix = model.isLeaf(c.getID())
 						? ""
 						: "&nbsp;&nbsp;&nbsp;" + model.children(c.getID()).size() + " ›";
-				String path = search.getText().isBlank()
-						? ""
-						: "<br><small><font color='" + RetailPOSColors.toHex(RetailPOSColors.inkMuted()) + "'>"
-								+ escape(CategoryPickerModel.parentPath(c)) + "</font></small>";
-				label.setText("<html>" + name + suffix + path + "</html>");
+				label.setText("<html>" + name + suffix + "</html>");
 				label.setToolTipText(CategoryPickerModel.path(c));
 				label.setBackground(active ? RetailPOSColors.brandSubtle() : RetailPOSColors.surface100());
 				label.setForeground(RetailPOSColors.ink());
@@ -337,7 +333,9 @@ public final class CategoryPicker extends JPanel {
 		refreshPopup();
 	}
 	private void refreshPopup() {
-		List<CategoryInfo> values = search.getText().isBlank() ? model.children(level) : model.search(search.getText());
+		List<CategoryInfo> values = search.getText().isBlank()
+				? model.children(level)
+				: model.search(level, search.getText());
 		rows.setListData(values.toArray(CategoryInfo[]::new));
 		if (!values.isEmpty())
 			rows.setSelectedIndex(0);
