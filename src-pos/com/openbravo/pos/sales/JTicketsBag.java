@@ -47,6 +47,11 @@ public abstract class JTicketsBag extends JPanel {
 		return true;
 	}
 
+	public com.openbravo.pos.forms.CashSession saveTicket(com.openbravo.pos.ticket.TicketInfo ticket, String location,
+			String terminal) throws com.openbravo.basic.BasicException {
+		return m_dlSales.saveTicket(ticket, location, terminal);
+	}
+
 	public void cancelPayment() {
 		// Ticket modes without shared rows have no payment lock to release.
 	}

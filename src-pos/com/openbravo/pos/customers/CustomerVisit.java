@@ -46,9 +46,10 @@ public final class CustomerVisit {
 				double[] remaining = remaining(sale);
 				for (int i = 0; i < remaining.length; i++) {
 					TicketLineInfo line = sale.getLine(i);
-					if (remaining[i] > 0 && !line.isGiftVoucher() && line.getPriceTax() >= 0)
+					if (remaining[i] > 0 && !line.isGiftVoucher() && line.getPriceTax() >= 0
+							&& !"total".equals(line.getProperty("discount.scope")))
 						items.add(new Item(sale.getTicketId(), i, line.getProductName(), remaining[i],
-								line.getPriceTax()));
+								returnPrice(sale, line) * (1 + line.getTaxRate())));
 				}
 			}
 		}
@@ -94,6 +95,14 @@ public final class CustomerVisit {
 						new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.DOUBLE})).find(customerId);
 				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
 					throw changed();
+				// Lock selected originals before any consistent read establishes a
+				// MySQL REPEATABLE READ snapshot. Ordinary refunds lock these too.
+				for (int number : returns.stream().map(Return::sale).distinct().sorted().toList()) {
+					if (new PreparedSentence(session,
+							"SELECT ID FROM TICKETS WHERE TICKETTYPE = 0 AND TICKETID = ? FOR UPDATE",
+							SerializerWriteInteger.INSTANCE, SerializerReadString.INSTANCE).find(number) == null)
+						throw changed();
+				}
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 				Snapshot current = load(customerId);
 				if (!current.equals(expected))
@@ -161,6 +170,7 @@ public final class CustomerVisit {
 				refunds.put(selection.sale(), refund);
 			}
 			TicketLineInfo line = original.getLine(selection.line()).copyTicketLine();
+			line.setPrice(returnPrice(original, line));
 			line.setMultiply(-selection.units());
 			line.setProperty("refund.originalLine", Integer.toString(selection.line()));
 			refund.addLine(line);
@@ -176,6 +186,26 @@ public final class CustomerVisit {
 			}
 		}
 		return List.copyOf(refunds.values());
+	}
+	private static double returnPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
+		if (merchandise.isProductCom())
+			return merchandise.getPrice();
+		double base = 0;
+		double discount = 0;
+		for (TicketLineInfo line : original.getLines()) {
+			if (!Objects.equals(line.getTaxInfo().getId(), merchandise.getTaxInfo().getId()))
+				continue;
+			if ("total".equals(line.getProperty("discount.scope")))
+				discount += line.getSubValue();
+			else if (!line.isProductCom())
+				base += line.getSubValue();
+		}
+		if (discount == 0)
+			return merchandise.getPrice();
+		double factor = 1 + discount / base;
+		if (!Double.isFinite(factor) || factor < 0 || factor > 1)
+			throw changed();
+		return merchandise.getPrice() * factor;
 	}
 	private static TicketInfo receipt(int type, CustomerInfoExt customer, UserInfo user, String cashId) {
 		TicketInfo receipt = new TicketInfo();

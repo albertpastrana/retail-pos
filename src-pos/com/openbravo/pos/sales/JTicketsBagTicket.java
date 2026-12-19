@@ -150,18 +150,16 @@ public class JTicketsBagTicket extends JTicketsBag {
 		// postcondicion es que no tenemos ticket activado ni ticket en el panel
 	}
 
-	public void deleteTicket() {
+	@Override
+	public com.openbravo.pos.forms.CashSession saveTicket(TicketInfo ticket, String location, String terminal)
+			throws BasicException {
+		return m_ticketCopy == null
+				? super.saveTicket(ticket, location, terminal)
+				: m_dlSales.replaceTicket(ticket, m_ticketCopy, location, terminal);
+	}
 
-		if (m_ticketCopy != null) {
-			// Para editar borramos el ticket anterior
-			try {
-				m_dlSales.deleteTicket(m_ticketCopy, m_App.getInventoryLocation());
-			} catch (BasicException eData) {
-				MessageInf msg = new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.nosaveticket"),
-						eData);
-				msg.show(this);
-			}
-		}
+	public void deleteTicket() {
+		// Persistence already replaced the old receipt atomically at checkout.
 
 		m_ticket = null;
 		m_ticketCopy = null;
