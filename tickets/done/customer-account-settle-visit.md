@@ -226,8 +226,11 @@ Reproduce the light-theme gallery:
   tills. Disable/remove older launchers and prevent older database clients from
   reconnecting (including changing their database access where old binaries cannot
   be removed). Do not admit linked returns while any older writer can resume.
-  Downgrading requires restoring the matching pre-upgrade database with writers
-  stopped; never resume an older binary against the live V64 database. This
+  Before live V64 writes, a failed cutover can return to the previous release by
+  restoring the matching pre-upgrade database with writers stopped; never resume
+  an older binary against the live V64 database. After live writes, recovery must
+  preserve V64 state and follow the post-live procedure below, not restore that
+  pre-upgrade snapshot as an ordinary rollback. This
   addresses both old save-then-delete writers and new unlinked legacy returns;
   the application does not claim database-level fencing of arbitrary old clients.
   Main integration does not deploy or migrate any shop database.
@@ -391,3 +394,70 @@ Reproduce the light-theme gallery:
   commit's complete GitHub CI (including Derby) was green; current-head CI and final
   review must still be checked. Disposable database containers were removed. The
   previously documented native full-suite/E2E limitations remain unchanged.
+
+## Eighth review corrections — 2026-12-19
+
+- Loyalty is allocated over the full eligible merchandise value even when its tax
+  ID does not match any merchandise. Total discounts retain tax-group allocation;
+  the additional loyalty factor uses the actual shared tax calculator, including
+  compound taxes. A complete return uses the full discounted sale entitlement for
+  final cent rounding, minus prior payouts. Regression mixes 21%/10% merchandise
+  with exempt loyalty, with/without a total discount, and mixes visit/ordinary
+  halves: quotes and total payouts equal the original paid value, without excess.
+- Voucher cancellation conditionally **deletes** unused vouchers in the receipt
+  transaction and compares actual deleted rows, rolling back all deletions on a
+  mismatch. It no longer depends on self-assignment update counts. The MySQL test
+  preserves `useAffectedRows=true` in the fixture URL, asserts its no-op update
+  returns zero, and verifies unused-voucher replacement plus both redemption races.
+- Linked corrections lock/check the originating CLOSEDCASH row against till close
+  before destructive writes. An already closed source is vetoed before tender too.
+  Replacement and settlement take their target-terminal lock before customer locks;
+  terminal existence uses a locking read so it does not establish an early MySQL
+  RR snapshot. Two-session tests race deletion/replacement against actual till
+  close in both orders. PostgreSQL may abort the losing close with SQLSTATE 40001;
+  its explicit retry succeeds without removing a refund from closed history.
+- Quote hydration checks the expected UUID still exists after reading its lines
+  and payments. A JDBC-coordinated real second session replaces a 5.00 refund
+  between its header and line reads: the interrupted quote raises changed(), and
+  the retry still quotes 4.99. Valid below-limit quantities are never rounded up;
+  tolerance only clamps representation overages down to the actual remainder.
+- The ordinary picker subtracts matching original-line quantities already in the
+  draft and refreshes displayed quantities/buttons after draft changes. Repeated
+  Refund One cannot consume 2 units from an offered 1.5; Refund Line then consumes
+  exactly the remaining 0.5. Deleting a draft line restores its availability.
+- Targeted Derby/modal/controller/till-session checks and fresh/upgraded external
+  regressions pass, including the additional MySQL driver mode. Fast tests,
+  formatting and lane assignment pass. The native full-suite/E2E limitations
+  recorded above are unchanged; current-head GitHub CI/review remain required.
+- Full local `ciCheck --continue` again reaches Derby 123/124 with the known
+  release-notes focus timeout. The first full external run reused databases already
+  populated by the targeted till-session test and failed the fresh-install empty
+  TERMINALS assertion. Recreated only the disposable containers and reran the
+  complete external lane: all 17 methods pass. The earlier PostgreSQL race-test
+  failure was its expected RR serialization outcome, now asserted by SQLSTATE and
+  followed by a verified retry rather than accepted as an arbitrary failure.
+  Disposable database containers were removed after verification.
+
+## Operational recovery after cutover
+
+- Before admitting live transactions, the operator verifies a usable pre-upgrade
+  backup, exclusion of every old writer and successful V64 migration. Until the
+  first live V64 write, a failed cutover can restore that matching snapshot while
+  all writers remain stopped and then restart the matching previous release.
+- After any live V64 transaction, stop all writers on a deployment/data failure
+  and preserve a consistent copy of the current V64 database and its available
+  database recovery logs. Retain the receipt/cash-session records, issued and
+  redeemed vouchers, customer balances and stock movements together. Preserve
+  the corresponding terminal transaction/batch reports before any recovery action.
+- Recover forward on V64: repair the deployment against the preserved database or
+  recover the latest consistent V64 backup with available database redo. Reconcile
+  committed POS receipt IDs, account/stock/voucher effects and external terminal
+  outcomes before resuming trade or retrying any collection/refund. Do not treat
+  an absent/ambiguous POS receipt as permission to repeat a terminal operation.
+- Restoring the pre-upgrade snapshot after live use is **not** a supported
+  state-preserving downgrade: it loses later returns/collections and their consumed
+  entitlements and does not undo money moved externally or issued vouchers. Keep
+  the V64 evidence and writers stopped until the retained activity is recovered
+  and reconciled; do not reopen old clients on an incomplete snapshot. This is an
+  operator recovery procedure, not a claim that deployment, restore or terminal
+  reconciliation has been performed by this PR.
