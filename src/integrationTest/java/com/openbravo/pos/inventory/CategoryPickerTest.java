@@ -152,6 +152,41 @@ class CategoryPickerTest {
 				assertNull(picker.getSelectedKey());
 				assertEquals(AppLocal.getIntString("product.search.allCategories"), buttons(picker).get(0).getText());
 				assertFalse(value(picker, "popup", JPopupMenu.class).isVisible());
+				picker.setCategoryFilterMode(true);
+				picker.setSelectedKey("shirts");
+				assertFalse(value(picker, "warning", JPanel.class).isVisible());
+				assertFalse(buttons(picker).get(0).getText().contains(AppLocal.getIntString("categorypicker.choose")));
+				buttons(picker).get(0).doClick();
+				search = value(picker, "search", JTextField.class);
+				action(search, "ENTER");
+				JButton filterParent = buttons(value(picker, "bottom", JPanel.class)).stream()
+						.filter(button -> button.getText().contains(AppLocal.getIntString("categorypicker.filter")))
+						.findFirst().orElseThrow();
+				filterParent.doClick();
+				assertEquals("shirts", picker.getSelectedKey());
+				assertFalse(value(picker, "popup", JPopupMenu.class).isVisible());
+				Locale previous = Locale.getDefault();
+				try {
+					for (String language : List.of("en", "es", "ca")) {
+						AppLocal.setLocale(Locale.forLanguageTag(language));
+						CategoryPicker localized = new CategoryPicker();
+						localized.setCategories(categories());
+						localized.setCategoryFilterMode(true);
+						frame.getContentPane().removeAll();
+						frame.add(localized);
+						frame.pack();
+						buttons(localized).get(0).doClick();
+						JTextField localizedSearch = value(localized, "search", JTextField.class);
+						action(localizedSearch, "ENTER");
+						JButton filterAction = buttons(value(localized, "bottom", JPanel.class)).stream().filter(
+								button -> button.getText().contains(AppLocal.getIntString("categorypicker.filter")))
+								.findFirst().orElseThrow();
+						filterAction.doClick();
+						assertEquals("shirts", localized.getSelectedKey());
+					}
+				} finally {
+					AppLocal.setLocale(previous);
+				}
 			} finally {
 				frame.dispose();
 			}

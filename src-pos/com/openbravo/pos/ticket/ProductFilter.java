@@ -224,6 +224,7 @@ public class ProductFilter extends javax.swing.JPanel implements ReportEditorCre
 		categoryPicker.setEmptyLabel(AppLocal.getIntString("product.search.allCategories"));
 		categoryPicker.setClearSelectionLabel(AppLocal.getIntString("product.search.allCategories"));
 		categoryPicker.setRecentEnabled(false);
+		categoryPicker.setCategoryFilterMode(true);
 		setPlaceholder(m_jBarcode, "label.prodbarcode");
 		setPlaceholder(m_jSearch, "product.search.anyHint");
 
