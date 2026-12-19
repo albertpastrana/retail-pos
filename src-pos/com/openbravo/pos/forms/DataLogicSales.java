@@ -999,6 +999,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				});
 		if (ticket != null) {
+			ticket.setOriginalTicket((String) new PreparedSentence(s, "SELECT ORIGINALTICKET FROM TICKETS WHERE ID = ?",
+					SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).find(ticket.getId()));
 
 			String customerid = ticket.getCustomerId();
 			ticket.setCustomer(customerid == null ? null : loadCustomerExt(customerid));
@@ -1040,6 +1042,42 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
+				if (ticket.getOriginalTicket() != null) {
+					Object[] original = (Object[]) new PreparedSentence(s,
+							"SELECT TICKETTYPE, CUSTOMER FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE,
+							new SerializerReadBasic(new Datas[]{Datas.INT, Datas.STRING}))
+							.find(ticket.getOriginalTicket());
+					boolean returnOrExchange = ticket.getTicketType() == TicketInfo.RECEIPT_REFUND
+							|| (ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
+									&& ticket.getLines().stream().anyMatch(line -> line.getMultiply() < 0));
+					if (!returnOrExchange || original == null
+							|| !Integer.valueOf(TicketInfo.RECEIPT_NORMAL).equals(original[0])
+							|| !java.util.Objects.equals(original[1], ticket.getCustomerId()))
+						throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+					// Serialize linked returns, including cash-only ordinary refunds.
+					new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?",
+							SerializerWriteString.INSTANCE).exec(ticket.getOriginalTicket());
+					Integer number = (Integer) new PreparedSentence(s, "SELECT TICKETID FROM TICKETS WHERE ID = ?",
+							SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE)
+							.find(ticket.getOriginalTicket());
+					TicketInfo source = loadTicket(TicketInfo.RECEIPT_NORMAL, number);
+					double[] remaining = new com.openbravo.pos.customers.CustomerVisit(s, DataLogicSales.this)
+							.remaining(source);
+					for (TicketLineInfo line : ticket.getLines()) {
+						String index = line.getProperty("refund.originalLine");
+						if (index != null && line.getMultiply() < 0) {
+							try {
+								int i = Integer.parseInt(index);
+								if (i < 0 || i >= remaining.length || !Double.isFinite(line.getMultiply())
+										|| -line.getMultiply() > remaining[i] + 0.000001)
+									throw new NumberFormatException();
+								remaining[i] += line.getMultiply();
+							} catch (NumberFormatException exception) {
+								throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+							}
+						}
+					}
+				}
 				boolean accountReduction = reduceCustomerAccount(ticket);
 
 				// Set Receipt Id
@@ -1078,7 +1116,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 				// new ticket
 				new PreparedSentence(s,
-						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES (?, ?, ?, ?, ?)",
+						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER, ORIGINALTICKET) VALUES (?, ?, ?, ?, ?, ?)",
 						SerializerWriteParams.INSTANCE).exec(new DataParams() {
 							public void writeValues() throws BasicException {
 								setString(1, ticket.getId());
@@ -1086,6 +1124,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								setInt(3, ticket.getTicketId());
 								setString(4, ticket.getUser().getId());
 								setString(5, ticket.getCustomerId());
+								setString(6, ticket.getOriginalTicket());
 							}
 						});
 

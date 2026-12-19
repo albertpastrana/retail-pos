@@ -34,6 +34,8 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.openbravo.data.loader.Session;
 import com.openbravo.format.Formats;
 import com.openbravo.pos.customers.CustomerSheet;
+import com.openbravo.pos.customers.CustomerVisit;
+import com.openbravo.pos.customers.CustomerVisitDialog;
 import com.openbravo.pos.customers.JCustomerFinder;
 import com.openbravo.pos.panels.JPanelCloseMoney;
 import com.openbravo.pos.payment.JPaymentAccountRefund;
@@ -61,6 +63,7 @@ public class CreditReturnEndToEndTest {
 	private Component keyboardTarget;
 	private Path output;
 	private final List<String> steps = new ArrayList<>();
+	private final List<String> titles = new ArrayList<>();
 	private final List<String> checks = new ArrayList<>();
 	private static final java.util.Map<String, String> DOC_IMAGES = java.util.Map.ofEntries(
 			java.util.Map.entry("05.png", "sale-on-account.png"), java.util.Map.entry("11.png", "refund-items.png"),
@@ -76,64 +79,8 @@ public class CreditReturnEndToEndTest {
 	void cashierSellsReturnsCollectsAndRefundsExcessWithScreenshots() throws Exception {
 		Locale before = Locale.getDefault();
 		var lookAndFeel = UIManager.getLookAndFeel();
-		output = Path.of(System.getProperty("pos.test.outputDir", "build"), "reports", "credit-return-e2e");
-		Files.createDirectories(output);
-		String url = "jdbc:derby:memory:creditE2E" + UUID.randomUUID().toString().replace("-", "") + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		AppConfig config = new AppConfig();
-		config.load(null);
-		config.setProperty("db.URL", url);
-		config.setProperty("db.user", "");
-		config.setProperty("db.password", "");
-		config.setProperty("terminal.id", UUID.randomUUID().toString());
-		config.setProperty("machine.hostname", "E2E — compte client");
-		config.setProperty("whatsnew.lastSeenVersion", AppLocal.APP_VERSION);
-		Session seed = new Session(url, null, null);
 		try {
-			TerminalConfiguration.load(config, seed);
-			try (var sql = seed.getConnection().createStatement()) {
-				sql.executeUpdate(
-						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, MAXDEBT, CURDEBT, VISIBLE) VALUES ('e2e-customer', 'E2E', 'Client de prova E2E', 1000, 0, 1)");
-				sql.executeUpdate("INSERT INTO CATEGORIES (ID, NAME) VALUES ('e2e-category', 'Articles de prova E2E')");
-				for (int i = 1; i <= 4; i++) {
-					sql.executeUpdate(
-							"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT) VALUES ('e2e-"
-									+ i + "', 'E2E-" + i + "', '88000000000" + i + "', 'Article de prova " + i
-									+ "', 25, 50, 'e2e-category', '000')");
-					sql.executeUpdate(
-							"INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, UNITS) VALUES ('0', 'e2e-" + i + "', 10)");
-				}
-			}
-		} finally {
-			seed.close();
-		}
-		config.setProperty("backup.daily", "false");
-		config.setProperty("machine.printer", "screen");
-		config.setProperty("machine.display", "screen");
-		config.setProperty("machine.ticketsbag", "standard");
-		config.setProperty("catalog.import.directory", "");
-		config.setProperty("adhoc.sql.directory", "");
-		AppLocal.setLocale(Locale.forLanguageTag("ca-ES"));
-		Formats.setCurrencyPattern("#,##0.00 ¤");
-		robot = new Robot();
-		robot.setAutoDelay(40);
-		try {
-			edt(() -> {
-				RetailPOSTheme.registerDefaultsSource();
-				UIManager.setLookAndFeel(new FlatLightLaf());
-				RetailPOSTheme.applyFonts();
-				app = new JRootApp();
-				assertThat(app.initApp(config)).isTrue();
-				frame = new JFrame("Retail POS — E2E aïllat");
-				frame.setContentPane(app);
-				frame.setSize(1280, 900);
-				frame.setLocationRelativeTo(null);
-				frame.setVisible(true);
-				requestForeground();
-				frame.toFront();
-				frame.requestFocus();
-				return null;
-			});
+			startApplication("credit-return-e2e");
 			capture("Inici de l'aplicació amb base de dades de prova", frame);
 			click(field(app, "m_jSalesMode", AbstractButton.class));
 			await(() -> app.getAppUserView() != null, "login");
@@ -196,8 +143,7 @@ public class CreditReturnEndToEndTest {
 			checks.add("Devolució −150 €: deute 50 €; efectiu 0 €; cap pagament cashrefund.");
 			capture("Rebut de devolució amb el nou saldo de 50 €", printer());
 			JPanelCloseMoney closing = navigate(JPanelCloseMoney.class);
-			assertThat(edt(() -> field(closing, "m_jCash", JTextField.class).getText()))
-					.isEqualTo(Formats.CURRENCY.formatValue(0.0));
+			assertClosingCash(closing, 0);
 			capture("Caixa després de la devolució: cap sortida d'efectiu", frame);
 
 			sale = navigate(JPanelTicketSales.class);
@@ -291,6 +237,408 @@ public class CreditReturnEndToEndTest {
 		}
 	}
 
+	@Test
+	@Timeout(240)
+	void cashierSettlesVisitInLightThemeWithScreenshots() throws Exception {
+		Locale before = Locale.getDefault();
+		var lookAndFeel = UIManager.getLookAndFeel();
+		try {
+			startApplication("customer-visit-e2e");
+			captureVisit("Aplicació real en tema clar",
+					"Base de dades nova, quatre articles de 50 € i un client fictici sense deute.", frame);
+			click(field(app, "m_jSalesMode", AbstractButton.class));
+			await(() -> app.getAppUserView() != null, "seller login");
+			assertThat(edt(() -> app.getAppUserView().getUser().isSellerSession())).isTrue();
+			captureVisit("Sessió de caixa",
+					"La sessió és de venedor: cada liquidació haurà de demanar una autorització de supervisor.", frame);
+			JPanelTicketSales sale = navigate(JPanelTicketSales.class);
+			TicketInfo original = sellVisitItems(sale, "A");
+			checkDebt(200);
+			CustomerSheet sheet = visitSheet(sale);
+			captureVisit("A · Compte abans de liquidar",
+					"Deute de 200 €. L'acció Liquidar visita és accessible des del compte del client.", sheet);
+			CustomerVisitDialog visit = openVisit(sheet);
+			captureVisit("A · Liquidar visita: estat inicial",
+					"Quatre articles pendents. Cap retorn marcat; per defecte es queda els articles i es cobraria tot el saldo.",
+					visit);
+			selectVisitReturns(visit, 3);
+			assertVisitAmount(visit, "returned", 150);
+			assertVisitAmount(visit, "balance", 50);
+			assertVisitAmount(visit, "collect", 50);
+			captureVisit("A · Retorna tres articles i paga la resta",
+					"Devolució de 150 €, saldo després de la devolució de 50 € i cobrament de 50 €, en una sola pantalla.",
+					visit);
+			CustomerVisitDialog firstVisit = visit;
+			edt(() -> {
+				firstVisit.setSize(1024, 768);
+				firstVisit.validate();
+				AbstractButton confirm = button(firstVisit, AppLocal.getIntString("customer.visit.confirm"));
+				assertThat(confirm.getX() + confirm.getWidth()).isLessThanOrEqualTo(confirm.getParent().getWidth());
+				return null;
+			});
+			captureVisit("A · Revisió a 1024 × 768",
+					"Les accions, els imports i la taula continuen accessibles en una finestra de caixa més petita.",
+					visit);
+			confirmVisit(visit, 1, 1);
+			checkDebt(0);
+			assertThat(cash()).isEqualTo(50);
+			assertThat(latest(TicketInfo.RECEIPT_REFUND).getOriginalTicket()).isEqualTo(original.getId());
+			assertThat(number("SELECT SUM(UNITS) FROM STOCKCURRENT WHERE PRODUCT IN ('e2e-1','e2e-2','e2e-3')"))
+					.isEqualTo(30);
+			assertThat(number("SELECT UNITS FROM STOCKCURRENT WHERE PRODUCT = 'e2e-4'")).isEqualTo(9);
+			assertPending(0);
+			assertReturnMovement(sheet, original.getTicketId());
+			captureVisit("A · Visita liquidada",
+					"Deute zero. El compte mostra la devolució vinculada a la venda original i el cobrament de 50 €. No queden articles pendents de liquidar.",
+					sheet);
+			captureVisit("A · Rebut real de la devolució",
+					"Retorn de tres articles, sense sortida d'efectiu. El saldo després de la devolució és de 50 €.",
+					previousPrinterReceipt());
+			captureVisit("A · Rebut real del cobrament", "Cobrament de 50 €; saldo pendent final de 0 €.", printer());
+			checks.add(
+					"A · Venda 200 € − devolució 150 € − cobrament 50 € = deute 0 €. Estoc restaurat de tres articles; efectiu +50 €; pendents buits.");
+			closeSheet(sheet);
+			TicketInfo second = sellVisitItems(sale, "B");
+			checkDebt(200);
+			sheet = visitSheet(sale);
+			visit = openVisit(sheet);
+			selectVisitReturns(visit, 3);
+			CustomerVisitDialog noCollection = visit;
+			edt(() -> {
+				field(noCollection, "collection", javax.swing.JComboBox.class).setSelectedIndex(1);
+				return null;
+			});
+			assertVisitAmount(visit, "returned", 150);
+			assertVisitAmount(visit, "balance", 50);
+			assertVisitAmount(visit, "collect", 0);
+			captureVisit("B · Retorna tres articles i deixa el saldo a compte",
+					"Seleccionat Res, deixar a compte: es retornen 150 €, no es cobra res i queden 50 € de deute.",
+					visit);
+			confirmVisit(visit, 2, 1);
+			checkDebt(50);
+			assertThat(cash()).isEqualTo(50);
+			assertThat(latest(TicketInfo.RECEIPT_REFUND).getOriginalTicket()).isEqualTo(second.getId());
+			assertPending(1);
+			assertReturnMovement(sheet, second.getTicketId());
+			captureVisit("B · Retorn desat sense cobrament",
+					"El compte conserva 50 € pendents. Només s'ha generat la devolució: cap rebut de cobrament nou.",
+					sheet);
+			captureVisit("B · Rebut del retorn a compte", "La devolució mostra el saldo de 50 €; no retorna efectiu.",
+					printer());
+			checks.add(
+					"B · Venda 200 € − devolució 150 €, sense cobrar = deute 50 €. Un article pendent; efectiu sense canvis; cap rebut de cobrament addicional.");
+			visit = openVisit(sheet);
+			captureVisit("C · L'article conservat continua pendent",
+					"La visita només mostra el quart article de la segona venda. Els tres ja retornats no es poden retornar de nou.",
+					visit);
+			CustomerVisitDialog partialVisit = visit;
+			edt(() -> {
+				field(partialVisit, "collection", javax.swing.JComboBox.class).setSelectedIndex(2);
+				return null;
+			});
+			type(field(visit, "partial", JTextField.class), "20,00");
+			assertVisitAmount(visit, "collect", 20);
+			captureVisit("C · Cobrament parcial de 20 €",
+					"No es retorna cap article. Entrada amb coma decimal: cobrar 20,00 € dels 50 € pendents.", visit);
+			confirmVisit(visit, 2, 2);
+			checkDebt(30);
+			assertThat(cash()).isEqualTo(70);
+			assertPending(1);
+			captureVisit("C · Queden 30 € pendents",
+					"El cobrament parcial no crea cap devolució ni canvia l'estoc. El compte mostra 30 € de deute.",
+					sheet);
+			captureVisit("C · Rebut real del cobrament parcial", "Rebut de 20 € amb saldo pendent de 30 €.", printer());
+			checks.add(
+					"C · Cobrament parcial 20 € de 50 € = deute 30 €. Efectiu acumulat 70 €; el quart article continua pendent.");
+			visit = openVisit(sheet);
+			selectVisitReturns(visit, 1);
+			assertVisitAmount(visit, "returned", 50);
+			assertVisitAmount(visit, "balance", 0);
+			assertVisitAmount(visit, "collect", 0);
+			CustomerVisitDialog excessVisit = visit;
+			assertThat(edt(() -> field(excessVisit, "excess", javax.swing.JComboBox.class).getSelectedIndex()))
+					.isZero();
+			captureVisit("D · El retorn supera el deute",
+					"Article retornat de 50 €: es redueix el deute en 30 € i es retorna l'excés de 20 € amb un val, preseleccionat.",
+					visit);
+			confirmVisit(visit, 3, 2);
+			checkDebt(0);
+			assertThat(cash()).isEqualTo(70);
+			assertThat(number("SELECT SUM(BALANCE) FROM GIFTVOUCHERS")).isEqualTo(20);
+			assertThat(number("SELECT COUNT(*) FROM PAYMENTS WHERE PAYMENT = 'cashrefund'")).isZero();
+			assertThat(number("SELECT SUM(TOTAL) FROM PAYMENTS WHERE PAYMENT IN ('debt','debtpaid')")).isZero();
+			assertThat(number("SELECT COUNT(*) FROM TICKETS WHERE TICKETTYPE = 1 AND ORIGINALTICKET IS NOT NULL"))
+					.isEqualTo(3);
+			assertThat(latest(TicketInfo.RECEIPT_REFUND).getOriginalTicket()).isEqualTo(second.getId());
+			assertThat(number("SELECT SUM(UNITS) FROM STOCKCURRENT WHERE PRODUCT IN ('e2e-1','e2e-2','e2e-3')"))
+					.isEqualTo(30);
+			assertThat(number("SELECT UNITS FROM STOCKCURRENT WHERE PRODUCT = 'e2e-4'")).isEqualTo(9);
+			assertPending(0);
+			captureVisit("D · Compte final saldat",
+					"Deute zero i cap article pendent de liquidar. Les devolucions identifiquen la venda original.",
+					sheet);
+			captureVisit("D · Rebut real amb el val de 20 €",
+					"El tiquet inclou el codi del val i el saldo final zero. No surt efectiu de caixa.", printer());
+			checks.add(
+					"D · Retorn 50 € = reducció del deute 30 € + val 20 €. Deute final 0 €; cap cashrefund; totes tres devolucions vinculades a la seva venda.");
+			closeSheet(sheet);
+			JPanelCloseMoney closing = navigate(JPanelCloseMoney.class);
+			assertClosingCash(closing, 70);
+			captureVisit("Caixa final",
+					"Efectiu real de 70 €: 50 € del primer cobrament i 20 € del parcial. Cap sortida d'efectiu per les devolucions a compte.",
+					frame);
+			checks.add(
+					"Final · Caixa 70 €, val 20 €, deute 0 €. Estoc: articles 1–3 amb 10 unitats cadascun; article 4 amb 9 (una unitat conservada i pagada a la primera visita).");
+			writeVisitReport("PASS");
+		} catch (Throwable error) {
+			if (frame != null)
+				capture("ERROR — estat de l'aplicació", frame);
+			for (Window window : Window.getWindows())
+				if (window instanceof JDialog && window.isShowing())
+					capture("ERROR — diàleg obert", window);
+			checks.add(error.toString());
+			writeVisitReport("FAIL");
+			throw error;
+		} finally {
+			edt(() -> {
+				for (Window window : Window.getWindows())
+					window.dispose();
+				if (app != null && app.getSession() != null)
+					app.getSession().close();
+				UIManager.setLookAndFeel(lookAndFeel);
+				return null;
+			});
+			AppLocal.setLocale(before);
+			Formats.setCurrencyPattern(null);
+		}
+	}
+	private void startApplication(String reportDirectory) throws Exception {
+		output = Path.of(System.getProperty("pos.test.outputDir", "build"), "reports", reportDirectory);
+		Files.createDirectories(output);
+		String url = "jdbc:derby:memory:creditE2E" + UUID.randomUUID().toString().replace("-", "") + ";create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		AppConfig config = new AppConfig();
+		config.load(null);
+		config.setProperty("db.URL", url);
+		config.setProperty("db.user", "");
+		config.setProperty("db.password", "");
+		config.setProperty("terminal.id", UUID.randomUUID().toString());
+		config.setProperty("machine.hostname", "E2E — compte client");
+		config.setProperty("whatsnew.lastSeenVersion", AppLocal.APP_VERSION);
+		Session seed = new Session(url, null, null);
+		try {
+			TerminalConfiguration.load(config, seed);
+			try (var sql = seed.getConnection().createStatement()) {
+				sql.executeUpdate(
+						"INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, MAXDEBT, CURDEBT, VISIBLE) VALUES ('e2e-customer', 'E2E', 'Client de prova E2E', 1000, 0, 1)");
+				sql.executeUpdate("INSERT INTO CATEGORIES (ID, NAME) VALUES ('e2e-category', 'Articles de prova E2E')");
+				for (int i = 1; i <= 4; i++) {
+					sql.executeUpdate(
+							"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT) VALUES ('e2e-"
+									+ i + "', 'E2E-" + i + "', '88000000000" + i + "', 'Article de prova " + i
+									+ "', 25, 50, 'e2e-category', '000')");
+					sql.executeUpdate(
+							"INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, UNITS) VALUES ('0', 'e2e-" + i + "', 10)");
+				}
+			}
+		} finally {
+			seed.close();
+		}
+		config.setProperty("backup.daily", "false");
+		config.setProperty("machine.printer", "screen");
+		config.setProperty("machine.display", "screen");
+		config.setProperty("machine.ticketsbag", "standard");
+		config.setProperty("catalog.import.directory", "");
+		config.setProperty("adhoc.sql.directory", "");
+		AppLocal.setLocale(Locale.forLanguageTag("ca-ES"));
+		Formats.setCurrencyPattern("#,##0.00 ¤");
+		robot = new Robot();
+		robot.setAutoDelay(40);
+		edt(() -> {
+			RetailPOSTheme.registerDefaultsSource();
+			UIManager.setLookAndFeel(new FlatLightLaf());
+			RetailPOSTheme.applyFonts();
+			app = new JRootApp();
+			assertThat(app.initApp(config)).isTrue();
+			frame = new JFrame("Retail POS — E2E aïllat");
+			frame.setContentPane(app);
+			frame.setSize(1280, 900);
+			frame.setLocationRelativeTo(null);
+			frame.setVisible(true);
+			requestForeground();
+			frame.toFront();
+			frame.requestFocus();
+			return null;
+		});
+	}
+	private TicketInfo sellVisitItems(JPanelTicketSales sale, String scenario) throws Exception {
+		int before = receiptCount(TicketInfo.RECEIPT_NORMAL);
+		ensureCustomer(sale);
+		for (int i = 1; i <= 4; i++)
+			scan(sale, "88000000000" + i);
+		assertThat(edt(sale::getActiveTicket).getTotal()).isEqualTo(200);
+		captureVisit(scenario + " · Venda de quatre articles",
+				"Quatre articles de 50 €, total 200 €, associats al client de prova.", frame);
+		checkout(sale);
+		JPaymentSelect payment = awaitWindow(JPaymentSelect.class);
+		selectTab(payment, AppLocal.getIntString("tab.debt"));
+		captureVisit(scenario + " · Venda a compte",
+				"Es registra la venda de 200 € a compte; no s'introdueix efectiu a caixa.", payment);
+		click(edt(() -> payment.getRootPane().getDefaultButton()));
+		await(() -> receiptCount(TicketInfo.RECEIPT_NORMAL) == before + 1, "credit sale persisted");
+		captureVisit(scenario + " · Rebut real de la venda",
+				"Sortida de la impressora de l'aplicació: la venda de 200 € queda pendent al compte.", printer());
+		return latest(TicketInfo.RECEIPT_NORMAL);
+	}
+	private CustomerSheet visitSheet(JPanelTicketSales sale) throws Exception {
+		ensureCustomer(sale);
+		openCustomerSheet(sale);
+		CustomerSheet sheet = awaitWindow(CustomerSheet.class);
+		edt(() -> {
+			find(sheet, JTabbedPane.class).setSelectedIndex(1);
+			return null;
+		});
+		return sheet;
+	}
+	private CustomerVisitDialog openVisit(CustomerSheet sheet) throws Exception {
+		click(awaitButton(sheet, AppLocal.getIntString("customer.visit.title")));
+		CustomerVisitDialog dialog = awaitWindow(CustomerVisitDialog.class);
+		edt(() -> {
+			javax.swing.JTable table = field(dialog, "table", javax.swing.JTable.class);
+			for (int row = 0; row < table.getRowCount(); row++)
+				assertThat(table.getValueAt(row, 3)).isEqualTo(false);
+			assertThat(dialog.getRootPane().getDefaultButton()).isNull();
+			return null;
+		});
+		return dialog;
+	}
+	private void selectVisitReturns(CustomerVisitDialog dialog, int count) throws Exception {
+		edt(() -> {
+			javax.swing.JTable table = field(dialog, "table", javax.swing.JTable.class);
+			assertThat(table.getRowCount()).isGreaterThanOrEqualTo(count);
+			for (int row = 0; row < count; row++) {
+				assertThat(table.editCellAt(row, 3)).isTrue();
+				((javax.swing.JCheckBox) table.getEditorComponent()).doClick();
+				if (table.isEditing())
+					table.getCellEditor().stopCellEditing();
+			}
+			return null;
+		});
+	}
+	private void confirmVisit(CustomerVisitDialog dialog, int refunds, int collections) throws Exception {
+		click(awaitButton(dialog, AppLocal.getIntString("customer.visit.confirm")));
+		authorize();
+		// A second approval prompt would keep the visit open and fail this wait.
+		await(() -> !dialog.isShowing(), "settlement saved after one approval");
+		assertThat(receiptCount(TicketInfo.RECEIPT_REFUND)).isEqualTo(refunds);
+		assertThat(receiptCount(TicketInfo.RECEIPT_PAYMENT)).isEqualTo(collections);
+		assertThat(edt(dialog::getResult)).isNotNull();
+	}
+	private void assertVisitAmount(CustomerVisitDialog dialog, String fieldName, double expected) throws Exception {
+		assertThat(edt(() -> field(dialog, fieldName, javax.swing.JLabel.class).getText())).isEqualTo(
+				AppLocal.getIntString("customer.visit." + fieldName) + ": " + Formats.CURRENCY.formatValue(expected));
+	}
+	private void assertPending(int expected) throws Exception {
+		assertThat(edt(() -> new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class)).load("e2e-customer")
+				.items())).hasSize(expected);
+	}
+	private void assertClosingCash(JPanelCloseMoney closing, double expected) throws Exception {
+		edt(() -> {
+			javax.swing.JLabel heading = findLabel(closing, AppLocal.getIntString("closecash.cash"));
+			assertThat(heading).isNotNull();
+			assertThat(((javax.swing.JLabel) heading.getParent().getComponent(1)).getText())
+					.isEqualTo(Formats.CURRENCY.formatValue(expected));
+			return null;
+		});
+	}
+	private static javax.swing.JLabel findLabel(Container parent, String text) {
+		for (Component child : parent.getComponents()) {
+			if (child instanceof javax.swing.JLabel label && text.equals(label.getText()))
+				return label;
+			if (child instanceof Container container) {
+				javax.swing.JLabel found = findLabel(container, text);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
+	}
+	private void assertReturnMovement(CustomerSheet sheet, int originalNumber) throws Exception {
+		edt(() -> {
+			javax.swing.JTable table = find(sheet, javax.swing.JTable.class);
+			String label = java.text.MessageFormat.format(AppLocal.getIntString("customer.account.returnof"),
+					Integer.toString(originalNumber));
+			boolean found = false;
+			for (int row = 0; row < table.getRowCount(); row++)
+				found |= label.equals(table.getValueAt(row, 1));
+			assertThat(found).isTrue();
+			return null;
+		});
+	}
+	private Component previousPrinterReceipt() throws Exception {
+		Component last = printer();
+		return edt(() -> {
+			Container container = last.getParent();
+			return container.getComponent(container.getComponentCount() - 2);
+		});
+	}
+	private void captureVisit(String title, String expected, Component component) throws Exception {
+		assertThat(edt(UIManager::getLookAndFeel)).isInstanceOf(FlatLightLaf.class);
+		capture(title, component);
+		int last = steps.size() - 1;
+		steps.set(last, steps.get(last).replace("</h2>",
+				"</h2><p class='expectation'><strong>Resultat esperat:</strong> " + html(expected) + "</p>"));
+	}
+	private void writeVisitReport(String status) throws Exception {
+		StringBuilder navigation = new StringBuilder();
+		StringBuilder gallery = new StringBuilder();
+		for (int i = 0; i < steps.size(); i++) {
+			String number = String.format(Locale.ROOT, "%02d", i + 1);
+			String file = number + ".png";
+			String image = "data:image/png;base64,"
+					+ java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(output.resolve(file)));
+			navigation.append("<li><a href='#pas-").append(number).append("'>").append(number).append(" · ")
+					.append(html(titles.get(i))).append("</a></li>");
+			gallery.append(steps.get(i).replace("<section>", "<section id='pas-" + number + "'>")
+					.replace("<a href='" + file + "'>", "<div class='capture'>").replace("</a>", "</div>")
+					.replace("src='" + file + "'",
+							"src='" + image + "' loading='lazy' alt='" + html(titles.get(i)) + "'"));
+		}
+		String verified = checks.stream().map(CreditReturnEndToEndTest::html).map(check -> "<li>" + check + "</li>")
+				.collect(java.util.stream.Collectors.joining());
+		Files.writeString(output.resolve("index.html"),
+				"""
+						<!doctype html>
+						<html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+						<title>Liquidar visita · E2E en tema clar</title>
+						<style>
+						:root{color-scheme:light}*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:24px}
+						body{margin:0;background:#f5f1ea;color:#241c14;font:16px/1.6 system-ui,sans-serif}
+						main{max-width:1280px;margin:auto;padding:32px 24px}header,.summary,details,section{background:#fffdf9;border:1px solid #96896f;border-radius:16px;padding:24px;margin:0 0 24px}
+						h1{font-size:clamp(28px,4vw,44px);line-height:1.2;margin:8px 0 16px}h2{font-size:22px;line-height:1.4;margin-top:0}
+						.badge{display:inline-block;background:#1f6b5c;color:white;border-radius:8px;padding:4px 12px;font-weight:700}.fail{background:#8a2a22}
+						.meta{color:#6b6154}a{color:#8f3216}li{margin:8px 0}.expectation{border-left:4px solid #b8481f;padding:8px 16px;background:#f5f1ea}
+						.capture{text-align:center;overflow:auto}img{max-width:100%%;height:auto;border:1px solid #96896f;border-radius:8px}
+						code{overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;font-weight:700}footer{text-align:center;padding:24px}
+						@media print{body{background:white}details{display:none}section{break-inside:avoid}img{max-height:80vh;object-fit:contain}}
+						</style></head><body><main><header><span class="badge %s">%s</span>
+						<h1>Liquidar visita · tema clar</h1>
+						<p>Prova E2E de l'aplicació real <strong>Retail POS / JRootApp</strong>, en català i amb el tema clar durant tot el recorregut.</p>
+						<p class="meta">%s · %d captures numerades · sessió de venedor amb autorització de supervisor.</p>
+						<p>Només s'han preparat dades mestres fictícies en una base Derby nova en memòria. Les vendes, devolucions i cobraments s'han creat des dels controls de l'aplicació. Les captures corresponen a components Swing realment mostrats i als rebuts reals del visor d'impressió. L'HTML incorpora les imatges i es pot revisar sense servidor.</p>
+						</header><div class="summary"><h2>Resultats comprovats</h2><ul>%s</ul></div>
+						<details><summary>Índex dels passos</summary><ol>%s</ol></details>%s
+						<footer><p>Reproducció:</p><code>./gradlew visualE2eTest --tests 'com.openbravo.pos.forms.CreditReturnEndToEndTest.cashierSettlesVisitInLightThemeWithScreenshots'</code>
+						<p>Comprovació automatitzada de controls, teclat Swing, persistència, estoc i caixa. Les captures es deixen per a revisió visual.</p></footer>
+						</main></body></html>
+						"""
+						.formatted("PASS".equals(status) ? "" : "fail", status, java.time.OffsetDateTime.now(),
+								steps.size(), verified, navigation, gallery));
+	}
+	private static String html(String value) {
+		return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("'", "&#39;").replace("\"",
+				"&quot;");
+	}
 	private void selectCustomer(JPanelTicketSales sale) throws Exception {
 		click(field(sale, "btnCustomer", AbstractButton.class));
 		JCustomerFinder finder = awaitWindow(JCustomerFinder.class);
@@ -460,12 +808,27 @@ public class CreditReturnEndToEndTest {
 			field.selectAll();
 			return null;
 		});
+		// macOS can keep a freshly shown Java process inactive despite a Swing
+		// focus request. Activate the real field with a native pointer click first.
+		java.awt.Point location = edt(() -> {
+			java.awt.Point point = field.getLocationOnScreen();
+			point.translate(Math.min(20, field.getWidth() / 2), field.getHeight() / 2);
+			return point;
+		});
+		robot.mouseMove(location.x, location.y);
+		robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+		robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+		robot.waitForIdle();
 		await(() -> {
 			if (KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == field)
 				return true;
 			field.requestFocus();
 			return false;
 		}, "text field focus");
+		edt(() -> {
+			field.selectAll();
+			return null;
+		});
 		keyboardTarget = field;
 		press(KeyEvent.VK_BACK_SPACE, '\b');
 		for (char c : value.toCharArray()) {
@@ -521,7 +884,8 @@ public class CreditReturnEndToEndTest {
 			target.printAll(graphics);
 			graphics.dispose();
 			ImageIO.write(image, "png", output.resolve(file).toFile());
-			if (Boolean.getBoolean("pos.e2e.exportDocsImages") && DOC_IMAGES.containsKey(file)) {
+			if (Boolean.getBoolean("pos.e2e.exportDocsImages")
+					&& "credit-return-e2e".equals(output.getFileName().toString()) && DOC_IMAGES.containsKey(file)) {
 				Path images = Path.of(System.getProperty("pos.projectDir", "."), "docs", "user", "assets",
 						"credit-account");
 				Files.createDirectories(images);
@@ -536,6 +900,7 @@ public class CreditReturnEndToEndTest {
 		});
 		steps.add("<section><h2>" + file.replace(".png", "") + " · " + title + "</h2><a href='" + file + "'><img src='"
 				+ file + "'></a></section>");
+		titles.add(title);
 		System.out.println("E2E_CAPTURE " + file + " " + title);
 	}
 
