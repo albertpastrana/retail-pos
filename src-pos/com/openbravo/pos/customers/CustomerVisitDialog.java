@@ -259,6 +259,8 @@ public final class CustomerVisitDialog extends JDialog {
 				result.cash().applyTo(app);
 			dispose();
 		} catch (BasicException | RuntimeException exception) {
+			if (result == null)
+				com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(app.getSession());
 			java.util.logging.Logger.getLogger(CustomerVisitDialog.class.getName()).log(java.util.logging.Level.WARNING,
 					"event=customer_visit_save_failed persisted=" + (result != null), exception);
 			if (result != null)

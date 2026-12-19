@@ -1,6 +1,7 @@
 package com.openbravo.pos.payment;
 
 import com.openbravo.data.gui.JConfirmationDialog;
+import com.openbravo.data.loader.Session;
 import com.openbravo.format.Formats;
 import com.openbravo.pos.forms.AppLocal;
 import java.awt.Component;
@@ -14,6 +15,33 @@ import javax.swing.JOptionPane;
  */
 public final class CardPaymentRecovery {
 	private CardPaymentRecovery() {
+	}
+	/**
+	 * Defensive JDBC error boundary: a failed commit may leave auto-commit off
+	 * after Session cleared its flag. Do not retain pending writes before manual
+	 * reconciliation or subsequent use. This does not resolve commit ambiguity.
+	 */
+	public static void cleanFailedSession(Session session) {
+		java.sql.Connection connection = null;
+		try {
+			connection = session.getConnection();
+			if (session.isTransaction())
+				session.rollback();
+			else if (!connection.getAutoCommit()) {
+				connection.rollback();
+				connection.setAutoCommit(true);
+			}
+		} catch (java.sql.SQLException failure) {
+			if (connection != null)
+				try {
+					connection.abort(Runnable::run);
+				} catch (java.sql.SQLException abort) {
+					failure.addSuppressed(abort);
+				}
+			session.close();
+			java.util.logging.Logger.getLogger(CardPaymentRecovery.class.getName()).log(java.util.logging.Level.WARNING,
+					"event=failed_payment_session_discarded", failure);
+		}
 	}
 
 	public record Completed(BigDecimal collected, BigDecimal refunded) {

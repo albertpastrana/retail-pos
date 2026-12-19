@@ -444,9 +444,15 @@ class CustomerVisitUiTest {
 	private static void assertExplicitDeletion(AppView app, DataLogicSales sales, Session session) throws Exception {
 		String customer = CustomerVisitIT.customer(session);
 		var original = CustomerVisitIT.sale(sales, customer, 1, 50);
+		AtomicReference<List<com.openbravo.pos.ticket.TicketLineInfo>> offered = new AtomicReference<>();
 		var editor = new com.openbravo.pos.sales.JPanelTicketEdits() {
 			@Override
 			public void setActiveTicket(com.openbravo.pos.ticket.TicketInfo ticket, Object extension) {
+				m_oTicket = ticket;
+			}
+			@Override
+			public void showRefundLines(List lines) {
+				offered.set(lines);
 			}
 		};
 		var bag = new com.openbravo.pos.sales.JTicketsBagTicket(app, editor);
@@ -485,6 +491,17 @@ class CustomerVisitUiTest {
 			dismiss.stop();
 		}
 		assertThat(shown.get()).isEqualTo(1);
+		var selected = com.openbravo.pos.sales.JTicketsBagTicket.class.getDeclaredField("m_ticket");
+		selected.setAccessible(true);
+		selected.set(bag, protectedSale);
+		var refund = com.openbravo.pos.sales.JTicketsBagTicket.class.getDeclaredMethod("m_jRefundActionPerformed",
+				java.awt.event.ActionEvent.class);
+		refund.setAccessible(true);
+		refund.invoke(bag, new Object[]{null});
+		assertThat(offered.get()).singleElement().satisfies(line -> {
+			assertThat(line.getMultiply()).isEqualTo(0.5);
+			assertThat(line.getProperty("refund.originalLine")).isEqualTo("0");
+		});
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

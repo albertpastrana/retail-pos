@@ -1044,39 +1044,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
-				if (ticket.getOriginalTicket() != null) {
-					Object[] original = (Object[]) new PreparedSentence(s,
-							"SELECT TICKETTYPE, CUSTOMER FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE,
-							new SerializerReadBasic(new Datas[]{Datas.INT, Datas.STRING}))
-							.find(ticket.getOriginalTicket());
-					boolean returnOrExchange = ticket.getTicketType() == TicketInfo.RECEIPT_REFUND
-							|| (ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
-									&& ticket.getLines().stream().anyMatch(line -> line.getMultiply() < 0));
-					if (!returnOrExchange || original == null
-							|| !Integer.valueOf(TicketInfo.RECEIPT_NORMAL).equals(original[0])
-							|| !java.util.Objects.equals(original[1], ticket.getCustomerId()))
-						throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
-					Integer number = (Integer) new PreparedSentence(s, "SELECT TICKETID FROM TICKETS WHERE ID = ?",
-							SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE)
-							.find(ticket.getOriginalTicket());
-					TicketInfo source = loadTicket(TicketInfo.RECEIPT_NORMAL, number);
-					double[] remaining = new com.openbravo.pos.customers.CustomerVisit(s, DataLogicSales.this)
-							.remaining(source);
-					for (TicketLineInfo line : ticket.getLines()) {
-						String index = line.getProperty("refund.originalLine");
-						if (index != null && line.getMultiply() < 0) {
-							try {
-								int i = Integer.parseInt(index);
-								if (i < 0 || i >= remaining.length || !Double.isFinite(line.getMultiply())
-										|| -line.getMultiply() > remaining[i] + 0.000001)
-									throw new NumberFormatException();
-								remaining[i] += line.getMultiply();
-							} catch (NumberFormatException exception) {
-								throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
-							}
-						}
-					}
-				}
+				validateLinkedReturn(ticket, null);
 				boolean accountReduction = reduceCustomerAccount(ticket);
 
 				// Set Receipt Id
@@ -1279,6 +1247,40 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	private void lockTicket(String id) throws BasicException {
 		new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?", SerializerWriteString.INSTANCE)
 				.exec(id);
+	}
+
+	/** Read-only preflight; saveTicket repeats this under its original-row lock. */
+	public final void validateLinkedReturn(TicketInfo ticket, String excludedRefund) throws BasicException {
+		if (ticket == null || ticket.getOriginalTicket() == null)
+			return;
+		Object[] original = (Object[]) new PreparedSentence(s,
+				"SELECT TICKETTYPE, CUSTOMER, TICKETID FROM TICKETS WHERE ID = ?", SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.INT, Datas.STRING, Datas.INT}))
+				.find(ticket.getOriginalTicket());
+		boolean returnOrExchange = ticket.getTicketType() == TicketInfo.RECEIPT_REFUND
+				|| (ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
+						&& ticket.getLines().stream().anyMatch(line -> line.getMultiply() < 0));
+		if (!returnOrExchange || original == null || !Integer.valueOf(TicketInfo.RECEIPT_NORMAL).equals(original[0])
+				|| !java.util.Objects.equals(original[1], ticket.getCustomerId()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		TicketInfo source = loadTicket(TicketInfo.RECEIPT_NORMAL, (Integer) original[2]);
+		if (source == null || !source.getId().equals(ticket.getOriginalTicket()))
+			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		double[] remaining = new com.openbravo.pos.customers.CustomerVisit(s, this).remaining(source, excludedRefund);
+		for (TicketLineInfo line : ticket.getLines()) {
+			String index = line.getProperty("refund.originalLine");
+			if (index != null && line.getMultiply() < 0) {
+				try {
+					int i = Integer.parseInt(index);
+					if (i < 0 || i >= remaining.length || !Double.isFinite(line.getMultiply())
+							|| -line.getMultiply() > remaining[i] + 0.000001)
+						throw new NumberFormatException();
+					remaining[i] += line.getMultiply();
+				} catch (NumberFormatException exception) {
+					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				}
+			}
+		}
 	}
 	public final boolean hasLinkedReturns(String id) throws BasicException {
 		return ((Integer) new PreparedSentence(s, "SELECT COUNT(*) FROM TICKETS WHERE ORIGINALTICKET = ?",
