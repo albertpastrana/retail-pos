@@ -456,6 +456,10 @@ class CustomerVisitUiTest {
 			}
 		};
 		var bag = new com.openbravo.pos.sales.JTicketsBagTicket(app, editor);
+		var visibleLines = new com.openbravo.pos.sales.JTicketLines();
+		var linesField = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("m_ticketlines");
+		linesField.setAccessible(true);
+		linesField.set(editor, visibleLines);
 		var copy = com.openbravo.pos.sales.JTicketsBagTicket.class.getDeclaredField("m_ticketCopy");
 		copy.setAccessible(true);
 		copy.set(bag, original);
@@ -528,19 +532,75 @@ class CustomerVisitUiTest {
 		var refund = com.openbravo.pos.sales.JTicketsBagTicket.class.getDeclaredMethod("m_jRefundActionPerformed",
 				java.awt.event.ActionEvent.class);
 		refund.setAccessible(true);
-		refund.invoke(bag, new Object[]{null});
-		assertThat(offered.get()).singleElement().satisfies(line -> {
-			assertThat(line.getMultiply()).isEqualTo(0.5);
-			assertThat(line.getPrice()).isEqualTo(90);
-			assertThat(line.getProperty("refund.originalLine")).isEqualTo("0");
+		var unexpectedDialogs = new java.util.concurrent.atomic.AtomicInteger();
+		Timer watchdog = new Timer(100, event -> {
+			for (Window window : Window.getWindows())
+				if (window instanceof JDialog message && message.isShowing()) {
+					unexpectedDialogs.incrementAndGet();
+					message.dispose();
+				}
 		});
-		var selectedLine = offered.get().get(0).copyTicketLine();
-		selectedLine.setMultiply(-0.5);
-		// Even an edited old price is normalized before the real tender opens.
-		selectedLine.setPrice(100);
-		editor.getActiveTicket().addLine(selectedLine);
-		assertThat(bag.preparePayment()).isTrue();
-		assertThat(editor.getActiveTicket().getTotal()).isEqualTo(-45);
+		watchdog.start();
+		try {
+			refund.invoke(bag, new Object[]{null});
+			assertThat(offered.get()).singleElement().satisfies(line -> {
+				assertThat(line.getMultiply()).isEqualTo(0.5);
+				assertThat(line.getPrice()).isEqualTo(90);
+				assertThat(line.getProperty("refund.originalLine")).isEqualTo("0");
+			});
+			var selectedLine = offered.get().get(0).copyTicketLine();
+			selectedLine.setMultiply(-0.5);
+			// Even an edited old price is normalized before the real tender opens.
+			selectedLine.setPrice(100);
+			editor.getActiveTicket().addLine(selectedLine);
+			visibleLines.addTicketLine(selectedLine);
+			assertThat(bag.preparePayment()).isTrue();
+			assertThat(editor.getActiveTicket().getTotal()).isEqualTo(-45);
+			JTable rendered = components(visibleLines, JTable.class).get(0);
+			assertThat(rendered.getValueAt(0, 4)).isEqualTo(editor.getActiveTicket().getLine(0).printValue());
+			var total = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("m_jTotalEuros");
+			total.setAccessible(true);
+			assertThat(((JLabel) total.get(editor)).getText()).isEqualTo(editor.getActiveTicket().printTotal());
+			assertThat(unexpectedDialogs.get()).isZero();
+			// A failed quantity validation must not apply new prices behind old rows.
+			var invalid = editor.getActiveTicket().getLine(0);
+			invalid.setMultiply(-1);
+			invalid.setPrice(100);
+			assertThat(bag.preparePayment()).isFalse();
+			assertThat(unexpectedDialogs.get()).isEqualTo(1);
+			assertThat(editor.getActiveTicket().getLine(0)).isSameAs(invalid);
+			assertThat(invalid.getPrice()).isEqualTo(100);
+			assertThat(rendered.getValueAt(0, 4)).isEqualTo(invalid.printValue());
+		} finally {
+			watchdog.stop();
+		}
+		assertFractionalRefundOne(offered.get());
+	}
+	private static void assertFractionalRefundOne(List<com.openbravo.pos.ticket.TicketLineInfo> offered)
+			throws Exception {
+		var added = new ArrayList<com.openbravo.pos.ticket.TicketLineInfo>();
+		var editor = new com.openbravo.pos.sales.JPanelTicketEdits() {
+			@Override
+			protected void addTicketLine(com.openbravo.pos.ticket.TicketLineInfo line) {
+				added.add(line);
+			}
+		};
+		var picker = new com.openbravo.pos.sales.JRefundLines(null, editor);
+		picker.setLines(offered);
+		JTable table = components(picker, JTable.class).get(0);
+		table.setRowSelectionInterval(0, 0);
+		JButton one = components(picker, JButton.class).stream()
+				.filter(button -> AppLocal.getIntString("button.refundone").equals(button.getText())).findFirst()
+				.orElseThrow();
+		assertThat(one.isEnabled()).isFalse();
+		one.doClick();
+		assertThat(added).isEmpty();
+		JButton line = components(picker, JButton.class).stream()
+				.filter(button -> AppLocal.getIntString("button.refundline").equals(button.getText())).findFirst()
+				.orElseThrow();
+		assertThat(line.isEnabled()).isTrue();
+		line.doClick();
+		assertThat(added).singleElement().satisfies(value -> assertThat(value.getMultiply()).isEqualTo(-0.5));
 	}
 	private static <T extends Component> List<T> components(Container root, Class<T> type) {
 		List<T> result = new ArrayList<>();

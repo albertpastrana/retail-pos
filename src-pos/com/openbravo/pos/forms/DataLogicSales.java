@@ -1261,6 +1261,13 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
 		if (current == null || !current.getId().equals(previous.getId()))
 			throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+		validateExternalCorrection(current);
+	}
+	private void validateExternalCorrection(TicketInfo ticket) throws BasicException {
+		if (ticket.getOriginalTicket() != null && ticket.getPayments().stream()
+				.anyMatch(payment -> ("magcardrefund".equals(payment.getName()) || "magcard".equals(payment.getName()))
+						&& payment.getTotal() != 0))
+			throw new BasicException(AppLocal.getIntString("customer.visit.cardcorrection"));
 	}
 
 	/** Read-only preflight; saveTicket repeats this under its original-row lock. */
@@ -1325,6 +1332,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
 				if (current == null || !current.getId().equals(previous.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				validateExternalCorrection(current);
 				List linked = new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
 				if (!linked.isEmpty())
@@ -1414,14 +1422,21 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				TicketInfo ticket = loadTicket(previous.getTicketType(), previous.getTicketId());
 				if (ticket == null || !ticket.getId().equals(previous.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
+				validateExternalCorrection(ticket);
 				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 
-				Integer usedIssuedVouchers = (Integer) new PreparedSentence(s,
-						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ? AND BALANCE <> INITIALVALUE",
-						SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(ticket.getId());
-				if (usedIssuedVouchers != null && usedIssuedVouchers.intValue() > 0) {
+				Integer issuedVouchers = (Integer) new PreparedSentence(s,
+						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?", SerializerWriteString.INSTANCE,
+						SerializerReadInteger.INSTANCE).find(ticket.getId());
+				// A conditional write is a current read on MySQL too, and retains the
+				// unused rows' locks until cancellation commits. Redemption then either
+				// wins first (veto correction) or finds no voucher after cancellation.
+				int unusedVouchers = new PreparedSentence(s,
+						"UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE ISSUEDRECEIPT = ? AND BALANCE = INITIALVALUE",
+						SerializerWriteString.INSTANCE).exec(ticket.getId());
+				if (issuedVouchers == null || unusedVouchers != issuedVouchers.intValue()) {
 					throw new BasicException(AppLocal.getIntString("message.voucherissuedused"));
 				}
 
