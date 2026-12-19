@@ -22,11 +22,11 @@ package com.openbravo.pos.ticket;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.DefaultComboBoxModel;
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.loader.QBFCompareEnum;
 import com.openbravo.data.user.EditorCreator;
 import com.openbravo.pos.forms.AppLocal;
+import com.openbravo.pos.inventory.CategoryPicker;
 
 public class ProductFilterSales extends javax.swing.JPanel implements EditorCreator {
 	private List<CategoryInfo> categories;
@@ -38,7 +38,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 
 	public void activate() {
 		m_jtxtSearch.setText(null);
-		m_jCategory.setSelectedIndex(0);
+		categoryPicker.setSelectedKey(null);
 
 		java.awt.EventQueue.invokeLater(new Runnable() {
 			public void run() {
@@ -55,17 +55,12 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		final javax.swing.Timer timer = new javax.swing.Timer(300, listener);
 		timer.setRepeats(false);
 		addDebouncedSearchListener(m_jtxtSearch, timer);
-		m_jCategory.addActionListener(event -> timer.restart());
+		categoryPicker.addActionListener(event -> timer.restart());
 	}
 
 	public void setCategories(List<CategoryInfo> categories) {
 		this.categories = new ArrayList<CategoryInfo>(categories);
-		DefaultComboBoxModel<Object> model = new DefaultComboBoxModel<>();
-		model.addElement(AppLocal.getIntString("product.search.allCategories"));
-		for (CategoryInfo category : categories) {
-			model.addElement(category);
-		}
-		m_jCategory.setModel(model);
+		categoryPicker.setCategories(this.categories);
 	}
 
 	private void addDebouncedSearchListener(javax.swing.JTextField field, javax.swing.Timer timer) {
@@ -95,10 +90,10 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		afilter[1] = null;
 		afilter[4] = QBFCompareEnum.COMP_NONE;
 		afilter[5] = null;
-		Object category = m_jCategory.getSelectedItem();
-		if (category instanceof CategoryInfo) {
+		CategoryInfo category = categoryPicker.getSelectedItem();
+		if (category != null) {
 			afilter[2] = QBFCompareEnum.COMP_IN;
-			afilter[3] = ProductFilter.categoryIdsIncludingDescendants(categories, ((CategoryInfo) category).getID());
+			afilter[3] = ProductFilter.categoryIdsIncludingDescendants(categories, category.getID());
 		} else {
 			afilter[2] = QBFCompareEnum.COMP_NONE;
 			afilter[3] = null;
@@ -126,7 +121,9 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		jLabel5 = new javax.swing.JLabel();
 		m_jtxtSearch = new javax.swing.JTextField();
 		jLabel2 = new javax.swing.JLabel();
-		m_jCategory = new javax.swing.JComboBox<>();
+		categoryPicker = new CategoryPicker();
+		categoryPicker.setEmptyLabel(AppLocal.getIntString("product.search.allCategories"));
+		categoryPicker.setClearSelectionLabel(AppLocal.getIntString("product.search.allCategories"));
 		setPlaceholder(m_jtxtSearch, "product.search.anyHint");
 
 		setLayout(new java.awt.GridBagLayout());
@@ -146,7 +143,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		fieldConstraints.insets = new java.awt.Insets(5, 0, 5, 20);
 
 		addFilterRow(jLabel5, m_jtxtSearch, 0, labelConstraints, fieldConstraints);
-		addFilterRow(jLabel2, m_jCategory, 1, labelConstraints, fieldConstraints);
+		addFilterRow(jLabel2, categoryPicker, 1, labelConstraints, fieldConstraints);
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void addFilterRow(javax.swing.JLabel label, javax.swing.JComponent field, int row,
@@ -170,7 +167,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 	private javax.swing.JLabel jLabel2;
 	private javax.swing.JLabel jLabel5;
 	private javax.swing.JTextField m_jtxtSearch;
-	private javax.swing.JComboBox<Object> m_jCategory;
+	private CategoryPicker categoryPicker;
 	// End of variables declaration//GEN-END:variables
 
 }

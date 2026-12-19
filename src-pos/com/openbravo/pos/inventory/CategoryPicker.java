@@ -13,13 +13,15 @@ import java.util.Objects;
 import javax.swing.*;
 
 /**
- * Shared category assignment field. Dimensions below are logical touch-target
+ * Shared category selection field. Dimensions below are logical touch-target
  * sizes.
  */
 public final class CategoryPicker extends JPanel {
 	private static final List<String> RECENT = new ArrayList<>();
 	private CategoryPickerModel model = new CategoryPickerModel(List.of());
 	private String selected;
+	private String emptyLabel = AppLocal.getIntString("label.nullcategory");
+	private String clearSelectionLabel;
 	private String level;
 	private final JButton field = button("");
 	private final JPanel warning = new JPanel();
@@ -55,6 +57,13 @@ public final class CategoryPicker extends JPanel {
 		model = new CategoryPickerModel(categories);
 		setSelectedKey(selected);
 		refreshField();
+	}
+	public void setEmptyLabel(String emptyLabel) {
+		this.emptyLabel = emptyLabel == null ? AppLocal.getIntString("label.nullcategory") : emptyLabel;
+		refreshField();
+	}
+	public void setClearSelectionLabel(String clearSelectionLabel) {
+		this.clearSelectionLabel = clearSelectionLabel;
 	}
 	public String getSelectedKey() {
 		return selected;
@@ -97,9 +106,7 @@ public final class CategoryPicker extends JPanel {
 
 	private void refreshField() {
 		CategoryInfo category = model.get(selected);
-		String text = category == null
-				? AppLocal.getIntString("label.nullcategory")
-				: CategoryPickerModel.path(category);
+		String text = category == null ? emptyLabel : CategoryPickerModel.path(category);
 		boolean incomplete = category != null && !model.isLeaf(selected);
 		field.setText(text + (incomplete ? " › " + tr("choose") : ""));
 		field.setToolTipText(text);
@@ -354,6 +361,15 @@ public final class CategoryPicker extends JPanel {
 			crumb(CategoryPickerModel.title(ancestor), ancestor.getID());
 		}
 		bottom.removeAll();
+		if (selected != null && clearSelectionLabel != null) {
+			JButton clear = button(clearSelectionLabel);
+			clear.addActionListener(e -> {
+				setSelectedKey(null);
+				popup.setVisible(false);
+				field.requestFocusInWindow();
+			});
+			bottom.add(clear);
+		}
 		if (level != null && !model.isLeaf(level) && search.getText().isBlank()) {
 			JButton parent = button("<html><u>"
 					+ escape(MessageFormat.format(tr("parent"), CategoryPickerModel.title(model.get(level))))
