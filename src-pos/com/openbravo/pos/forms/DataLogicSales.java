@@ -1280,6 +1280,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		new PreparedSentence(s, "UPDATE TICKETS SET TICKETID = TICKETID WHERE ID = ?", SerializerWriteString.INSTANCE)
 				.exec(id);
 	}
+	public final boolean hasLinkedReturns(String id) throws BasicException {
+		return ((Integer) new PreparedSentence(s, "SELECT COUNT(*) FROM TICKETS WHERE ORIGINALTICKET = ?",
+				SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(id)) > 0;
+	}
 
 	private void lockCustomer(String id) throws BasicException {
 		if (id != null)

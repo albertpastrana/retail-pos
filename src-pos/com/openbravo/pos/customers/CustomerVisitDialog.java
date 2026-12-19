@@ -39,6 +39,7 @@ public final class CustomerVisitDialog extends JDialog {
 	private java.util.List<CustomerVisit.Return> quotedSelections;
 	private BigDecimal quotedValue;
 	private CustomerVisit.Result result;
+	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
 	public CustomerVisitDialog(Window parent, AppView app, CustomerInfoExt customer) throws BasicException {
 		super(parent, text("title"), ModalityType.APPLICATION_MODAL);
 		this.app = app;
@@ -237,22 +238,35 @@ public final class CustomerVisitDialog extends JDialog {
 			if (com.openbravo.data.gui.JConfirmationDialog.show(this, handoff, text("cardconfirmation"),
 					AppLocal.getIntString("confirm.cancel"), text("carddone"), false) != JOptionPane.YES_OPTION)
 				return;
+			completedCard = new com.openbravo.pos.payment.CardPaymentRecovery.Completed(cardCollection, cardRefund);
 		}
-		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
-			return;
-		UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
-		if (user == null)
-			user = app.getAppUserView().getUser().getSelectedTicketUser();
 		try {
-			result = visit.settle(customer.getId(), snapshot, selections(), collectAmount,
+			if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn())) {
+				if (completedCard != null) {
+					completedCard.reconcile(this);
+					dispose();
+				}
+				return;
+			}
+			UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
+			if (user == null)
+				user = app.getAppUserView().getUser().getSelectedTicketUser();
+			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectAmount,
 					tender.getSelectedIndex() == 0 ? "cash" : "magcard",
 					new String[]{"paperout", "cashrefund", "magcardrefund"}[excess.getSelectedIndex()], user,
 					app.getActiveCashIndex(), app.getInventoryLocation(), app.getProperties().getHost());
 			if (result.cash() != null)
 				result.cash().applyTo(app);
 			dispose();
-		} catch (BasicException exception) {
-			JOptionPane.showMessageDialog(this, text("changed"), text("title"), JOptionPane.WARNING_MESSAGE);
+		} catch (BasicException | RuntimeException exception) {
+			java.util.logging.Logger.getLogger(CustomerVisitDialog.class.getName()).log(java.util.logging.Level.WARNING,
+					"event=customer_visit_save_failed persisted=" + (result != null), exception);
+			if (result != null)
+				JOptionPane.showMessageDialog(this, text("savederror"));
+			else if (completedCard != null)
+				completedCard.reconcile(this);
+			else
+				JOptionPane.showMessageDialog(this, text("changed"), text("title"), JOptionPane.WARNING_MESSAGE);
 			// Reopen from the customer sheet to review a fresh snapshot.
 			dispose();
 		}
