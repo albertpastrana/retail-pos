@@ -72,7 +72,9 @@ Build one reusable component, for example `CategoryPicker` in
 **Popup.** An undecorated popup or `JDialog` anchored under the field, from top
 to bottom:
 
-1. A search field: "Cerca a totes les categories".
+1. A search field: "Cerca en aquest nivell". Search only the direct children
+   shown at the current level, matching their own names (not their ancestor
+   paths). Keep the existing category order; do not rank leaves ahead of parents.
 2. A path bar: a 44 px "up one level" button, then crumbs ("Totes › Samarretes
    › Dona"). Every crumb except the current level can be clicked.
 3. One `JList` with only the children of the current level, in 52 px rows.
@@ -93,11 +95,13 @@ category's parent level, not at the root.
 clears the search and then closes the popup. Typing anywhere moves focus to the
 search field.
 
-**Search.** Match on the full path, ignoring case and accents ("maniga" finds
-"Màniga"). List leaf results first, with the parent path as secondary text.
-After them, list matching categories that have children. Pressing one of those
-opens its level instead of selecting it. Reuse the paths `CategoryPathList`
-already builds; do not write new SQL.
+**Search.** Filter only the direct children of the current level by their own
+category name, ignoring case and accents ("maniga" finds "Màniga curta" while
+inside "Dona"). At the root, search only top-level categories. Do not match on
+ancestor paths, include descendants, or search other branches. Keep the current
+level's existing order. Navigating to another level clears the search and shows
+all of that level's direct children. Reuse the category paths
+`CategoryPathList` already builds; do not write new SQL.
 
 ### Decisions
 
@@ -121,7 +125,7 @@ Add these to `locales/pos_messages.properties`, `_es` and `_ca`:
 
 | English | Spanish | Catalan |
 | --- | --- | --- |
-| Search all categories | Buscar en todas las categorías | Cerca a totes les categories |
+| Search this level | Buscar en este nivel | Cerca en aquest nivell |
 | All | Todas | Totes |
 | Up one level | Subir de nivel | Nivell amunt |
 | Recent | Recientes | Recents |
@@ -143,7 +147,10 @@ Add these to `locales/pos_messages.properties`, `_es` and `_ca`:
   keyboard alone.
 - Choosing a parent that has children shows the warning and the child
   buttons, and saving still works.
-- Search finds a category by any part of its path, with or without accents.
+- Search finds only direct children of the current level by their own names,
+  ignoring case and accents; it does not match ancestor names, descendants or
+  other branches, and it preserves the level's existing order.
+- Navigating to another level clears the search and shows all direct children.
 - Fallback import still applies the chosen category to every marked variant,
   and still requires a category.
 - Tests cover:
@@ -253,3 +260,11 @@ After these corrections, `spotlessApply`, `verifyTestLaneCoverage` and the focus
 requests application foreground focus on supported platforms before sending keys,
 and waits for focus transfers. The full hands-on acceptance listed above remains
 outstanding; the ticket stays in `todo/` rather than claiming completion.
+
+## Search behaviour follow-up
+
+Following the cashier workflow discussion, picker search is contextual to the
+current level. The root search shows matching top-level categories; after
+opening one, search filters only its direct children by their own names. It does
+not include descendants or categories from other branches. Navigation clears the
+query. The search prompt is localized as “Search this level”.
