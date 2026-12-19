@@ -51,12 +51,9 @@ final class CategoryPickerModel {
 	boolean isLeaf(String id) {
 		return get(id) != null && children(id).isEmpty();
 	}
-	List<CategoryInfo> search(String text) {
+	List<CategoryInfo> search(String level, String text) {
 		String query = normalize(text);
-		return categories
-				.values().stream().filter(c -> normalize(c.getName()).contains(query)).sorted(Comparator
-						.comparing((CategoryInfo c) -> !isLeaf(c.getID())).thenComparing(c -> normalize(c.getName())))
-				.toList();
+		return children(level).stream().filter(c -> normalize(title(c)).contains(query)).toList();
 	}
 	List<CategoryInfo> ancestors(String id) {
 		LinkedList<CategoryInfo> result = new LinkedList<>();
@@ -73,10 +70,6 @@ final class CategoryPickerModel {
 	}
 	static String path(CategoryInfo c) {
 		return c.getName().replace(CategoryPath.SEPARATOR, " › ");
-	}
-	static String parentPath(CategoryInfo c) {
-		int separator = c.getName().lastIndexOf(CategoryPath.SEPARATOR);
-		return separator < 0 ? "" : c.getName().substring(0, separator).replace(CategoryPath.SEPARATOR, " › ");
 	}
 	private static String normalize(String value) {
 		return Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
