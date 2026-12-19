@@ -333,6 +333,8 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		} finally {
 			updatingControls = false;
 		}
+		resetProposal();
+		updatePreview();
 	}
 	private Object[] row(int i) {
 		return (Object[]) data.getListModel().getElementAt(i);

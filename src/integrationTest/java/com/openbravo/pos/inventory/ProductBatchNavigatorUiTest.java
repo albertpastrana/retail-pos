@@ -201,7 +201,8 @@ class ProductBatchNavigatorUiTest {
 			assertEquals(13.31 / 1.21, net(session, "p2"), 0.0001);
 			SwingUtilities.invokeAndWait(() -> {
 				JTable table = (JTable) ((JScrollPane) ui.getComponent(0)).getViewport().getView();
-				component(ui.getBatchEditor(), CategoryPicker.class, 0).setSelectedKey("c2");
+				CategoryPicker category = component(ui.getBatchEditor(), CategoryPicker.class, 0);
+				category.setSelectedKey("c2");
 				assertFalse(ui.hasPending());
 				assertTrue(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3)).getText()
 						.contains("<strike>Shirts</strike>"));
@@ -209,6 +210,19 @@ class ProductBatchNavigatorUiTest {
 				assertFalse(ui.hasPending());
 				assertFalse(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(0, 3), 0, 3)).getText()
 						.contains("<strike>"));
+				category.setSelectedKey("c2");
+				try {
+					ui.reloadChoices();
+				} catch (Exception exception) {
+					throw new RuntimeException(exception);
+				}
+				assertEquals(null, category.getSelectedKey());
+				JTextField amount = component(ui.getBatchEditor(), JTextField.class, 0);
+				assertTrue(amount.getText().isEmpty());
+				amount.setText("11");
+				String proposal = component(ui.getBatchEditor(), JTextArea.class, 1).getText();
+				assertTrue(proposal.contains(AppLocal.getIntString("batch.previewPrice")));
+				assertFalse(proposal.contains(AppLocal.getIntString("batch.previewCategory")));
 			});
 			assertEquals(13.95 / 1.21, net(session, "p0"), 0.0001);
 			assertEquals("c1", category(session, "p0"));

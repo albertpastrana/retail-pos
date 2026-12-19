@@ -124,6 +124,7 @@ public class ProductFilterSales extends javax.swing.JPanel implements EditorCrea
 		categoryPicker = new CategoryPicker();
 		categoryPicker.setEmptyLabel(AppLocal.getIntString("product.search.allCategories"));
 		categoryPicker.setClearSelectionLabel(AppLocal.getIntString("product.search.allCategories"));
+		categoryPicker.setRecentEnabled(false);
 		setPlaceholder(m_jtxtSearch, "product.search.anyHint");
 
 		setLayout(new java.awt.GridBagLayout());
