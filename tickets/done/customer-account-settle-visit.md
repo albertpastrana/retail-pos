@@ -261,3 +261,9 @@ Reproduce the light-theme gallery:
 - Targeted Derby/credit/exchange checks, all 24 modal scenarios plus restricted-role
   and cancellation coverage, both external databases, formatting and lane assignment
   pass. The existing native-display retry limitation above remains unchanged.
+- The entitlement check also preserves the existing per-method permissions:
+  positive cash/card collection requires `payment.cash`/`payment.magcard`, and
+  excess refunds require the matching `refund.paper`/`refund.cash`/`refund.magcard`.
+  Defaults prefer an allowed method. Restricted-role UI coverage verifies that
+  withheld card collection or all excess-refund methods cannot be used even when
+  checkout/refund actions themselves are granted; the account remains unchanged.

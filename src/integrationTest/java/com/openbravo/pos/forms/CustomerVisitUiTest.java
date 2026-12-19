@@ -280,33 +280,60 @@ class CustomerVisitUiTest {
 		String customer = CustomerVisitIT.customer(session);
 		CustomerVisitIT.sale(sales, customer, 1, 50);
 		try {
-			for (String permission : List.of("sales.Total", "sales.RefundTicket", "")) {
+			for (String permission : List.of("sales.Total", "sales.RefundTicket", "", "return-no-excess")) {
+				boolean noExcess = "return-no-excess".equals(permission);
+				String target = customer;
+				if (noExcess) {
+					target = CustomerVisitIT.customer(session);
+					CustomerVisitIT.sale(sales, target, 1, 50);
+					var visit = new CustomerVisit(session, sales);
+					CustomerVisitIT.settle(visit, target, visit.load(target), List.of(), 20);
+				}
 				String role = UUID.randomUUID().toString();
 				try (var insert = session.getConnection()
 						.prepareStatement("INSERT INTO ROLES (ID, NAME, PERMISSIONS) VALUES (?, ?, ?)")) {
 					insert.setString(1, role);
 					insert.setString(2, "Restricted settlement test " + role);
-					insert.setBytes(3, ("<permissions><class name=\"" + permission + "\"/></permissions>")
+					String permissions = "<class name=\"" + (noExcess ? "sales.Total" : permission) + "\"/>"
+							+ (noExcess || "sales.Total".equals(permission) ? "<class name=\"payment.cash\"/>" : "")
+							+ (noExcess ? "<class name=\"sales.RefundTicket\"/>" : "");
+					insert.setBytes(3, ("<permissions>" + permissions + "</permissions>")
 							.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 					insert.executeUpdate();
 				}
 				AppUser restricted = new AppUser("0", "Restricted", "", null, role, null);
 				restricted.fillPermissions(system);
 				activeUser.set(restricted);
-				CustomerVisitDialog dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(customer));
+				CustomerVisitDialog dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(target));
 				try {
 					JTable table = components(dialog, JTable.class).get(0);
-					assertThat(table.isCellEditable(0, 3)).isFalse();
+					assertThat(table.isCellEditable(0, 3)).isEqualTo(noExcess);
 					JButton confirm = components(dialog, JButton.class).stream()
 							.filter(button -> text("confirm").equals(button.getText())).findFirst().orElseThrow();
-					assertThat(confirm.isEnabled()).isEqualTo("sales.Total".equals(permission));
+					assertThat(confirm.isEnabled()).isEqualTo(noExcess || "sales.Total".equals(permission));
+					if ("sales.Total".equals(permission)) {
+						var method = components(dialog, JComboBox.class).stream()
+								.filter(c -> text("cash").equals(c.getItemAt(0))).findFirst().orElseThrow();
+						method.setSelectedIndex(1);
+						assertThat(confirm.isEnabled()).isFalse();
+						method.setSelectedIndex(0);
+					}
 					table.getModel().setValueAt(true, 0, 3);
+					assertThat(confirm.isEnabled()).isFalse();
+					if (noExcess) {
+						var method = components(dialog, JComboBox.class).stream()
+								.filter(c -> text("voucher").equals(c.getItemAt(0))).findFirst().orElseThrow();
+						for (int i = 0; i < 3; i++) {
+							method.setSelectedIndex(i);
+							assertThat(confirm.isEnabled()).isFalse();
+						}
+					}
 					var save = CustomerVisitDialog.class.getDeclaredMethod("save");
 					save.setAccessible(true);
 					save.invoke(dialog);
 					assertThat(dialog.getResult()).isNull();
-					assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt()))
-							.isEqualByComparingTo("50");
+					assertThat(CustomerAccount.money(sales.loadCustomerExt(target).getCurdebt()))
+							.isEqualByComparingTo(noExcess ? "30" : "50");
 				} finally {
 					dialog.dispose();
 				}
