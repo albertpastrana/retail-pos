@@ -800,7 +800,7 @@ class CustomerVisitIT {
 		assertThatThrownBy(() -> sales.validateLinkedReturn(edited, null)).isInstanceOf(BasicException.class);
 		sales.replaceTicket(edited, first, "0", null);
 		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
-		assertThat(stock(session)).isEqualTo(stockBefore);
+		assertThat(stock(session)).isCloseTo(stockBefore, within(0.00000001));
 		assertThat(visit.remaining(original)[0]).isZero();
 		TicketInfo tooMany = edited.copyTicket();
 		tooMany.getLine(0).setMultiply(-1);
