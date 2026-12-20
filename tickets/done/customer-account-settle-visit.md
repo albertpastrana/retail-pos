@@ -465,3 +465,30 @@ Reproduce the light-theme gallery:
   and reconciled; do not reopen old clients on an incomplete snapshot. This is an
   operator recovery procedure, not a claim that deployment, restore or terminal
   reconciliation has been performed by this PR.
+
+## Ninth review corrections — 2026-12-20
+
+- `saveTicket` now locks the customer immediately after the source-ticket and
+  target-terminal locks and before any validator or account read can establish a
+  MySQL RR snapshot. The ordinary `debt`/`debtpaid` branch reloads the customer
+  balance under that lock before applying its delta. A regression captures a stale
+  customer selection, commits a 20.00 collection from another session, then saves
+  a 10.00 on-account sale; expected debt is 40.00 (50−20+10), not an overwrite to
+  60.00. The fixture runs on Derby, MySQL and PostgreSQL.
+- Linked refunds already paid as `cashrefund` or `magcardrefund` are retained just
+  like recorded card operations. Sales History preflight and locked replacement or
+  deletion reject edits while the cash session is open as well as closed. Tests
+  assert cash/card payout receipts, stock, debt and consumed units remain intact.
+  Unpaid-to-customer account-credit returns remain correctable as before.
+- A positive tax-group total-discount adjustment created to offset loyalty on a
+  negative subtotal is valid when a loyalty redemption exists. Its per-tax-group
+  merchandise factor can exceed one; the shared, tax-aware sale-level loyalty
+  allocator applies the combined full-receipt cap afterwards. A 5.00 exempt item,
+  100.00 taxed item, 10.00 exempt loyalty redemption and +0.50/−10.00 total
+  discount now quotes and returns exactly the saved receipt total without excess.
+- Targeted `CustomerVisitIT.derby`/UI tests, fresh/upgraded MySQL and PostgreSQL
+  `CustomerVisitIT`, formatting, and the 359-method lane-coverage check pass. Full
+  `ciCheck --continue` passes fast, external database, formatting, migration
+  checksums and lane assignment; Derby is 123/124 with the same known
+  `ReleaseNotesUiTest` initial-focus timeout reproduced and documented earlier.
+  Disposable database containers were removed after the full run.
