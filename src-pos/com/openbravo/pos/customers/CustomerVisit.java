@@ -447,7 +447,8 @@ public final class CustomerVisit {
 		if (discount == 0)
 			return merchandise.getPrice();
 		double factor = 1 + discount / base;
-		if (!Double.isFinite(factor) || factor < 0 || factor > 1)
+		boolean loyaltyOffsetsPositiveTaxGroup = original.getLines().stream().anyMatch(LoyaltyStamps::isRedemption);
+		if (!Double.isFinite(factor) || factor < 0 || (factor > 1 && !loyaltyOffsetsPositiveTaxGroup))
 			throw changed();
 		return merchandise.getPrice() * factor;
 	}

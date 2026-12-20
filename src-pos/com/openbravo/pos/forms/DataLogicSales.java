@@ -1041,6 +1041,13 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			public CashSession transact() throws BasicException {
 				if (ticket.getOriginalTicket() != null)
 					lockTicket(ticket.getOriginalTicket());
+				if (terminal != null)
+					CashSession.lockTerminal(s, terminal);
+				// Serialize every account writer before validateLinkedReturn or
+				// CashSession.require, validateLinkedReturn, or reduceCustomerAccount
+				// can establish an RR consistent-read snapshot. Keep terminal first to
+				// match the till-close and correction lock order.
+				lockCustomer(ticket.getCustomerId());
 				CashSession cash = terminal == null ? null : CashSession.require(s, terminal);
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
@@ -1182,7 +1189,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					});
 
 					if (!accountReduction && ("debt".equals(p.getName()) || "debtpaid".equals(p.getName()))) {
-
+						// Ordinary debt tickets may have been selected before another till
+						// collected payment. Apply against the balance under our lock.
+						CustomerInfoExt current = loadCustomerExt(ticket.getCustomerId());
+						if (current == null)
+							throw new BasicException(AppLocal.getIntString("message.reduceaccount.changed"));
+						ticket.setCustomer(current);
 						// udate customer fields...
 						ticket.getCustomer().updateCurDebt(p.getTotal(), receiptDate);
 
@@ -1277,9 +1289,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			throw new BasicException(AppLocal.getIntString("customer.visit.closedcorrection"));
 	}
 	private void validateExternalCorrection(TicketInfo ticket) throws BasicException {
-		if (ticket.getOriginalTicket() != null && ticket.getPayments().stream()
-				.anyMatch(payment -> ("magcardrefund".equals(payment.getName()) || "magcard".equals(payment.getName()))
-						&& payment.getTotal() != 0))
+		if (ticket.getOriginalTicket() != null
+				&& ticket.getPayments().stream()
+						.anyMatch(payment -> ("cashrefund".equals(payment.getName())
+								|| "magcardrefund".equals(payment.getName()) || "magcard".equals(payment.getName()))
+								&& payment.getTotal() != 0))
 			throw new BasicException(AppLocal.getIntString("customer.visit.cardcorrection"));
 	}
 

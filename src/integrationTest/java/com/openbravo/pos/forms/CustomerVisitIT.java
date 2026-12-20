@@ -89,6 +89,7 @@ class CustomerVisitIT {
 				discountedReturns(session, sales, visit);
 				loyaltyReturns(session, sales, visit);
 				cardRefundCorrection(session, sales, visit);
+				ordinaryDebtSaleAfterCollection(fixture, sales);
 				voucherCorrectionRace(fixture, sales, visit);
 				closedSessionCorrections(fixture, sales);
 				vanishingRefundQuote(fixture, sales, visit);
@@ -394,6 +395,46 @@ class CustomerVisitIT {
 		assertThat(CustomerVisit.returnUnits(1.0000005, 1)).isEqualTo(1);
 		assertThatThrownBy(() -> CustomerVisit.returnUnits(1.00001, 1)).isInstanceOf(IllegalArgumentException.class);
 		mixedTaxLoyaltyReturns(session, sales, visit);
+		loyaltyPositiveTaxGroup(session, sales, visit);
+	}
+	private void loyaltyPositiveTaxGroup(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TaxInfo exempt = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+		String taxedId = UUID.randomUUID().toString();
+		try (var sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, RATE) VALUES ('" + taxedId
+					+ "', 'Positive discount test', '000', 0.21)");
+		}
+		TaxInfo taxed = new TaxInfo(taxedId, "Positive discount test", "000", new java.util.Date(0), null, null, 0.21,
+				false, null);
+		TicketInfo original = new TicketInfo();
+		original.setCustomer(sales.loadCustomerExt(customer));
+		original.setUser(new UserInfo("0", "Administrator"));
+		original.setActiveCash("visit-cash");
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Exempt merchandise", "000", 1, 5, exempt));
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Taxed merchandise", "000", 1, 100, taxed));
+		TicketLineInfo redemption = new TicketLineInfo("Loyalty", "000", 1, -10, exempt);
+		LoyaltyStamps.markRedemption(redemption);
+		original.addLine(redemption);
+		TicketLineInfo exemptAdjustment = new TicketLineInfo("Total discount", "000", 1, 0.5, exempt);
+		exemptAdjustment.setProperty("discount.scope", "total");
+		original.addLine(exemptAdjustment);
+		TicketLineInfo taxedAdjustment = new TicketLineInfo("Total discount", "000", 1, -10, taxed);
+		taxedAdjustment.setProperty("discount.scope", "total");
+		original.addLine(taxedAdjustment);
+		var taxes = new com.openbravo.pos.sales.TaxesLogic(sales.getTaxList().list());
+		taxes.calculateTaxes(original);
+		BigDecimal paid = CustomerAccount.money(original.getTotal());
+		original.getPayments().add(new PaymentInfoTicket(paid.doubleValue(), "debt"));
+		sales.saveTicket(original, "0");
+		var snapshot = visit.load(customer);
+		var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1),
+				new CustomerVisit.Return(original.getTicketId(), 1, 1));
+		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo(paid);
+		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
+		assertThat(CustomerAccount.money(-refund.getTotal())).isEqualByComparingTo(paid);
+		assertThat(refund.getPayments()).noneMatch(payment -> "paperout".equals(payment.getName()));
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 	}
 	private void mixedTaxLoyaltyReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		List<TaxInfo> merchandiseTaxes = new ArrayList<>();
@@ -467,6 +508,8 @@ class CustomerVisitIT {
 				String customer = customer(fixture.session);
 				TicketInfo original = sale(sales, customer, 1, 50);
 				TicketInfo draft = cashRefund(sales, original, 0.5);
+				draft.getPayments().clear();
+				draft.getPayments().add(new PaymentInfoTicket(-25, "debt"));
 				sales.saveTicket(draft, "0", terminal);
 				TicketInfo refund = sales.loadTicket(TicketInfo.RECEIPT_REFUND, draft.getTicketId());
 				TicketInfo successor = refund.copyTicket();
@@ -588,24 +631,56 @@ class CustomerVisitIT {
 		}
 	}
 	private void cardRefundCorrection(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
-		String customer = customer(session);
-		TicketInfo original = sale(sales, customer, 1, 50);
-		settle(visit, customer, visit.load(customer), List.of(), 40);
-		var snapshot = visit.load(customer);
-		var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
-		TicketInfo refund = visit.settle(customer, snapshot, selected, visit.quoteReturns(snapshot, selected),
-				BigDecimal.ZERO, "cash", "magcardrefund", new UserInfo("0", "Administrator"), "visit-cash", "0", null)
-				.refunds().get(0);
-		long receipts = count(session, "RECEIPTS");
-		double stockBefore = stock(session);
-		assertThatThrownBy(() -> sales.validateCurrentTicket(refund)).isInstanceOf(BasicException.class);
-		assertThatThrownBy(() -> sales.deleteTicket(refund, "0")).isInstanceOf(BasicException.class);
-		assertThatThrownBy(() -> sales.replaceTicket(refund.copyTicket(), refund, "0", null))
-				.isInstanceOf(BasicException.class);
-		assertThat(visit.remaining(original)[0]).isZero();
-		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
-		assertThat(stock(session)).isEqualTo(stockBefore);
-		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		for (String payout : List.of("cashrefund", "magcardrefund")) {
+			String customer = customer(session);
+			TicketInfo original = sale(sales, customer, 1, 50);
+			settle(visit, customer, visit.load(customer), List.of(), 40);
+			var snapshot = visit.load(customer);
+			var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1));
+			TicketInfo refund = visit
+					.settle(customer, snapshot, selected, visit.quoteReturns(snapshot, selected), BigDecimal.ZERO,
+							"cash", payout, new UserInfo("0", "Administrator"), "visit-cash", "0", null)
+					.refunds().get(0);
+			long receipts = count(session, "RECEIPTS");
+			double stockBefore = stock(session);
+			assertThatThrownBy(() -> sales.validateCurrentTicket(refund)).isInstanceOf(BasicException.class);
+			assertThatThrownBy(() -> sales.deleteTicket(refund, "0")).isInstanceOf(BasicException.class);
+			assertThatThrownBy(() -> sales.replaceTicket(refund.copyTicket(), refund, "0", null))
+					.isInstanceOf(BasicException.class);
+			assertThat(visit.remaining(original)[0]).isZero();
+			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+			assertThat(stock(session)).isEqualTo(stockBefore);
+			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+		}
+	}
+	private void ordinaryDebtSaleAfterCollection(Fixture fixture, DataLogicSales sales) throws Exception {
+		String customer = customer(fixture.session);
+		sale(sales, customer, 1, 50);
+		CustomerInfoExt selectedCustomer = sales.loadCustomerExt(customer);
+		Session collector = new Session(fixture.url, fixture.user, fixture.password);
+		try {
+			DataLogicSales other = new DataLogicSales();
+			other.init(collector);
+			TicketInfo payment = new TicketInfo();
+			payment.setTicketType(TicketInfo.RECEIPT_PAYMENT);
+			payment.setCustomer(other.loadCustomerExt(customer));
+			payment.setUser(new UserInfo("0", "Administrator"));
+			payment.setActiveCash("visit-cash");
+			payment.getPayments().add(new com.openbravo.pos.payment.PaymentInfoCash(20, 20));
+			payment.getPayments().add(new PaymentInfoTicket(-20, "debtpaid"));
+			other.saveTicket(payment, "0");
+		} finally {
+			collector.close();
+		}
+		TicketInfo later = new TicketInfo();
+		later.setCustomer(selectedCustomer);
+		later.setUser(new UserInfo("0", "Administrator"));
+		later.setActiveCash("visit-cash");
+		TaxInfo tax = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+		later.addLine(new TicketLineInfo("gift-voucher-10", "Later debt sale", "000", 1, 10, tax));
+		later.getPayments().add(new PaymentInfoTicket(10, "debt"));
+		sales.saveTicket(later, "0");
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("40");
 	}
 	private void voucherCorrectionRace(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		for (boolean redemptionFirst : new boolean[]{true, false}) {
@@ -670,8 +745,12 @@ class CustomerVisitIT {
 		String customer = customer(session);
 		TicketInfo original = sale(sales, customer, 1, 50);
 		TicketInfo first = cashRefund(sales, original, 0.5);
+		first.getPayments().clear();
+		first.getPayments().add(new PaymentInfoTicket(-25, "debt"));
 		sales.saveTicket(first, "0");
 		TicketInfo second = cashRefund(sales, original, 0.5);
+		second.getPayments().clear();
+		second.getPayments().add(new PaymentInfoTicket(-25, "debt"));
 		sales.saveTicket(second, "0");
 		double stockBefore = stock(session);
 		long receipts = count(session, "RECEIPTS");
