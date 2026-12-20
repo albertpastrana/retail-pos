@@ -72,7 +72,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 	private final JTable table;
 	private final Model model = new Model();
 	private final Set<String> selected = new HashSet<>();
-	private final Map<String, Boolean> locked = new HashMap<>();
 	private final Map<String, Change> pending = new LinkedHashMap<>();
 	private final ArrayDeque<Map<String, Change>> history = new ArrayDeque<>();
 	private Map<String, Change> lastSaved = new LinkedHashMap<>();
@@ -371,9 +370,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		// A filter/reload replaces the list: never carry edits onto a different result
 		// set.
 		selected.removeIf(id -> index(id) < 0);
-		locked.clear();
-		for (String id : selected)
-			loadLock(id);
 		model.fireTableDataChanged();
 		refresh();
 	}
@@ -385,7 +381,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 				return;
 			for (int i = 0; i < model.getRowCount(); i++) {
 				selected.add(id(i));
-				loadLock(id(i));
 			}
 		}
 		refresh();
@@ -435,13 +430,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			return false;
 		}
 	}
-	private void loadLock(String id) {
-		try {
-			locked.put(id, rules.isRulePricedProduct(id));
-		} catch (SQLException ex) {
-			error(ex);
-		}
-	}
 	private void recordHistory() {
 		Map<String, Change> snapshot = new LinkedHashMap<>();
 		pending.forEach((id, change) -> snapshot.put(id, change.copy()));
@@ -453,7 +441,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			return;
 		recordHistory();
 		selected.add(draft.id);
-		loadLock(draft.id);
 		Change change = pending.containsKey(draft.id)
 				? pending.get(draft.id).copy()
 				: new Change(net(i), (String) row(i)[7]);
@@ -504,7 +491,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 		if (!priceActive && !categoryActive || categoryActive && categoryId == null)
 			return;
 		Map<String, Change> staged = new LinkedHashMap<>();
-		int locked = 0;
 		for (String id : selected) {
 			int i = index(id);
 			if (i < 0)
@@ -514,18 +500,13 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 				change.category = categoryId;
 			if (priceActive) {
 				try {
-					if (rules.isRulePricedProduct(id)) {
-						this.locked.put(id, true);
-						locked++;
-					} else {
-						Double result = proposedGross(id, i, change.net, input);
-						if (result == null) {
-							setStatus(text("batch.invalidPrice"));
-							return;
-						}
-						double proposedNet = ProductPriceMath.netFromGross(result, rate(row(i)));
-						change.net = sameDisplayedPrice(i, proposedNet, change.oldNet) ? change.oldNet : proposedNet;
+					Double result = proposedGross(id, i, change.net, input);
+					if (result == null) {
+						setStatus(text("batch.invalidPrice"));
+						return;
 					}
+					double proposedNet = ProductPriceMath.netFromGross(result, rate(row(i)));
+					change.net = sameDisplayedPrice(i, proposedNet, change.oldNet) ? change.oldNet : proposedNet;
 				} catch (SQLException ex) {
 					error(ex);
 					return;
@@ -547,9 +528,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			savePending();
 		else
 			refresh();
-		if (locked > 0)
-			setStatus((status.getText().isEmpty() ? "" : status.getText() + " · ") + text("batch.skipped") + " "
-					+ locked + " · " + text("batch.locked"));
 	}
 	private Double proposedGross(String id, int i, double currentNet, double input) throws SQLException {
 		double oldGross = gross(i, currentNet);
@@ -580,10 +558,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			String id = entry.getKey();
 			Change change = entry.getValue();
 			try {
-				if (Double.compare(change.net, change.oldNet) != 0 && rules.isRulePricedProduct(id)) {
-					change.error = text("batch.locked");
-					continue;
-				}
 				if (!updates.save(id, change.oldNet, change.oldCategory, change.net, change.category)) {
 					change.error = text("batch.conflict");
 					continue;
@@ -689,7 +663,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 			Change change = current == null ? new Change(net(i), (String) row(i)[7]) : current.copy();
 			if (categoryActive)
 				change.category = categoryId;
-			if (priceActive && !Boolean.TRUE.equals(locked.get(id))) {
+			if (priceActive) {
 				try {
 					Double proposed = proposedGross(id, i, change.net, input);
 					if (proposed == null) {
@@ -864,8 +838,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 				case CATEGORY :
 					return change == null ? label((String) row[7]) : label(change.category);
 				default :
-					return ProductPriceMath.formatCurrency(gross(i, change == null ? net(i) : change.net))
-							+ (Boolean.TRUE.equals(locked.get(id(i))) ? " · " + text("batch.lockedShort") : "");
+					return ProductPriceMath.formatCurrency(gross(i, change == null ? net(i) : change.net));
 			}
 		}
 		@Override
@@ -879,7 +852,6 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 					if (selected.size() == 1 && !selected.contains(id(i)) && !ready())
 						return;
 					selected.add(id(i));
-					loadLock(id(i));
 				} else
 					selected.remove(id(i));
 				refresh();
@@ -911,9 +883,7 @@ final class ProductTableNavigator extends JPanel implements BrowseListener, List
 						+ (change.error == null ? "" : " · " + text("batch.error")) + "</html>");
 				setToolTipText(change.error);
 			} else
-				setToolTipText(change != null
-						? change.error
-						: Boolean.TRUE.equals(locked.get(id(i))) && column == PRICE ? text("batch.locked") : null);
+				setToolTipText(change == null ? null : change.error);
 			if (!changed && change != null && change.error != null)
 				setText(getText() + " · " + text("batch.error"));
 			return this;

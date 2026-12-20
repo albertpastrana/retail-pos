@@ -49,9 +49,13 @@ class ProductBatchNavigatorUiTest {
 		try {
 			try (Statement sql = session.getConnection().createStatement()) {
 				sql.executeUpdate("CREATE TABLE PRICE_RULES (ID VARCHAR(30), BRAND VARCHAR(30), "
-						+ "MARKUP_PERCENT DOUBLE, ROUNDING VARCHAR(30))");
-				sql.executeUpdate("INSERT INTO PRICE_RULES VALUES ('default', NULL, 47.5, 'CHARM')");
-				sql.executeUpdate("INSERT INTO PRICE_RULES VALUES ('plain', 'PLAIN', 47.5, 'NONE')");
+						+ "MARKUP_PERCENT DOUBLE, ROUNDING VARCHAR(30), TAX_REGIME VARCHAR(40))");
+				sql.executeUpdate("INSERT INTO PRICE_RULES VALUES ('default', NULL, 47.5, 'CHARM', 'NORMAL')");
+				sql.executeUpdate("INSERT INTO PRICE_RULES VALUES ('plain', 'PLAIN', 47.5, 'NONE', NULL)");
+				sql.executeUpdate("INSERT INTO PRICE_RULES VALUES ('rule', 'RULE', 0, 'NONE', NULL)");
+				sql.executeUpdate("CREATE TABLE TAXES (CATEGORY VARCHAR(30), RATE DOUBLE, "
+						+ "CUSTCATEGORY VARCHAR(30), VALIDFROM TIMESTAMP)");
+				sql.executeUpdate("INSERT INTO TAXES VALUES ('vat', 0.21, NULL, CURRENT_TIMESTAMP)");
 				sql.executeUpdate(
 						"CREATE TABLE CATEGORIES (ID VARCHAR(30), NAME VARCHAR(30), PARENTID VARCHAR(30), IMAGE BLOB)");
 				sql.executeUpdate("INSERT INTO CATEGORIES (ID, NAME) VALUES ('c1', 'Shirts'), ('c2', 'Coats')");
@@ -64,7 +68,10 @@ class ProductBatchNavigatorUiTest {
 							+ "(ID, REFERENCE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT) VALUES " + "('p" + i
 							+ "', 'FAMILY-" + i + "', 'Shirt', 0, 10, 'c1', 'vat')");
 				sql.executeUpdate("UPDATE PRODUCTS SET BRAND = 'PLAIN' WHERE ID = 'p2'");
+				sql.executeUpdate("UPDATE PRODUCTS SET BRAND = 'RULE', PRICEBUY = 10 WHERE ID = 'p3'");
 			}
+			PriceRuleService rules = new PriceRuleService(session);
+			assertTrue(rules.isRulePricedProduct("p3"), "Fixture must exercise an initially rule-priced product");
 			DataLogicSales sales = new DataLogicSales();
 			sales.init(session);
 			BrowsableData list = new BrowsableData(null);
@@ -166,6 +173,8 @@ class ProductBatchNavigatorUiTest {
 			assertTrue(ui.hasPending());
 			assertEquals(12.5 / 1.21, net(session, "p0"), 0.0001);
 			assertEquals("c2", category(session, "p0"));
+			assertEquals(12.5 / 1.21, net(session, "p3"), 0.0001);
+			assertEquals("c2", category(session, "p3"));
 			assertEquals(15.0, net(session, "p1"), 0.0001);
 			SwingUtilities.invokeAndWait(() -> button(ui.getBatchEditor(), "batch.retry").doClick());
 			assertFalse(ui.hasPending());
@@ -175,6 +184,9 @@ class ProductBatchNavigatorUiTest {
 			assertEquals(10.0, net(session, "p0"), 0.0001);
 			assertEquals("c1", category(session, "p0"));
 			assertEquals(15.0, net(session, "p1"), 0.0001);
+			assertEquals(10.0, net(session, "p3"), 0.0001);
+			assertEquals("c1", category(session, "p3"));
+			assertTrue(rules.isRulePricedProduct("p3"));
 			SwingUtilities.invokeAndWait(() -> {
 				ui.stageEditorDraft(ProductBatchDraft.classify("p0", 10.0, "c1", 12.5 / 1.21, "c1", 12.5, false));
 				assertTrue(ui.hasPending());
@@ -189,18 +201,23 @@ class ProductBatchNavigatorUiTest {
 				JTable table = (JTable) ((JScrollPane) ui.getComponent(0)).getViewport().getView();
 				table.getModel().setValueAt(true, 0, 0);
 				table.getModel().setValueAt(true, 2, 0);
+				table.getModel().setValueAt(true, 3, 0);
 				component(ui.getBatchEditor(), JToggleButton.class, 1).doClick();
 				JTextField amount = component(ui.getBatchEditor(), JTextField.class, 0);
 				amount.setText("10");
 				assertTrue(table.getValueAt(0, 4).toString().contains("13"));
 				assertTrue(table.getValueAt(2, 4).toString().contains("13"));
 				assertFalse(table.getValueAt(0, 4).equals(table.getValueAt(2, 4)));
+				assertEquals(ProductPriceMath.formatCurrency(13.31), table.getValueAt(3, 4));
+				assertTrue(((javax.swing.JLabel) table.prepareRenderer(table.getCellRenderer(3, 4), 3, 4)).getText()
+						.contains("<strike>"));
 				assertFalse(ui.hasPending());
 				button(ui.getBatchEditor(), "batch.apply").doClick();
 				assertFalse(ui.hasPending());
 			});
 			assertEquals(13.95 / 1.21, net(session, "p0"), 0.0001);
 			assertEquals(13.31 / 1.21, net(session, "p2"), 0.0001);
+			assertEquals(13.31 / 1.21, net(session, "p3"), 0.0001);
 			SwingUtilities.invokeAndWait(() -> {
 				JTable table = (JTable) ((JScrollPane) ui.getComponent(0)).getViewport().getView();
 				CategoryPicker category = component(ui.getBatchEditor(), CategoryPicker.class, 0);
@@ -228,6 +245,22 @@ class ProductBatchNavigatorUiTest {
 			});
 			assertEquals(13.95 / 1.21, net(session, "p0"), 0.0001);
 			assertEquals("c1", category(session, "p0"));
+			SwingUtilities.invokeAndWait(() -> {
+				button(ui.getBatchEditor(), "batch.discard").doClick();
+				button(ui, "batch.undoSaved").doClick();
+			});
+			assertEquals(10.0, net(session, "p3"), 0.0001);
+			assertTrue(rules.isRulePricedProduct("p3"));
+			SwingUtilities.invokeAndWait(() -> {
+				component(ui.getBatchEditor(), JToggleButton.class, 2).doClick();
+				component(ui.getBatchEditor(), JTextField.class, 0).setText("0,45");
+				JTable table = (JTable) ((JScrollPane) ui.getComponent(0)).getViewport().getView();
+				assertEquals(ProductPriceMath.formatCurrency(12.55), table.getValueAt(3, 4));
+				button(ui.getBatchEditor(), "batch.apply").doClick();
+			});
+			assertEquals(12.55 / 1.21, net(session, "p3"), 0.0001);
+			SwingUtilities.invokeAndWait(() -> button(ui, "batch.undoSaved").doClick());
+			assertEquals(10.0, net(session, "p3"), 0.0001);
 			assertThreeLocaleLayout(session);
 		} finally {
 			session.close();
