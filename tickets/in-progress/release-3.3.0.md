@@ -18,7 +18,11 @@ four portable archives and native macOS DMGs for Apple Silicon and Intel.
   settlement, cash closing, category selection/search, manual batch price overrides
   and discounted returns/report corrections. Keep published historical notes intact.
 - V64 links new refunds to their original sale. Existing refunds stay unlinked.
-  Document database backup and coordinated rollback; do not modify migrations.
+  Follow the settlement ticket's non-rolling cutover: stop all writers, verify
+  backup, replace/disable all old clients, migrate once, restart updated tills
+  only. Snapshot rollback is allowed only before live V64 writes; afterwards
+  recover forward on V64 and reconcile POS/voucher/external-terminal outcomes.
+  Do not modify migrations.
 - macOS DMGs include Java 21 but are unsigned and not notarized. Document
   Gatekeeper limitations, whole-app replacement updates and external logs/config.
   Keep the existing portable packages available for all four targets.
@@ -72,3 +76,10 @@ four portable archives and native macOS DMGs for Apple Silicon and Intel.
 - Local Intel/Windows/Linux execution, downloaded-app Gatekeeper acceptance,
   signing/notarization, physical peripherals and updater replacement/rollback
   are not claimed. PR CI and release publication remain pending.
+- PR #216 review identified missing detail from the settlement ticket's deployment
+  and recovery contract. All three notes now explicitly prohibit mixed writers,
+  describe the coordinated cutover, limit snapshot rollback to pre-live failures
+  and require forward V64 recovery/reconciliation after any live transaction.
+- Initial PR application, website and both macOS package checks passed. The push
+  workflow's Spotless job failed downloading dependencies with Maven Central HTTP
+  429 (not formatting); rerun requested. Final-head checks remain required.
