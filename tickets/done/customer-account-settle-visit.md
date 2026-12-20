@@ -509,7 +509,7 @@ Reproduce the light-theme gallery:
 - The tax-group merchandise base also excludes source lines with non-positive
   quantity. An exchange carrying 200 replacement units, a -100 original return,
   and a -10 total discount now allocates the discount over the 200 sold units and
-  quotes/refunds 190, not 180. The regression checks the actual excess tender.
+  quotes/refunds 190, not 180: 90 reduces account debt and 100 is excess voucher.
 - Targeted `CustomerVisitIT.derby`/UI tests, fresh/upgraded MySQL and PostgreSQL
   `CustomerVisitIT`, formatting, and the 359-method lane-coverage check pass. Full
   `ciCheck --continue` passes fast, external database, formatting, migration

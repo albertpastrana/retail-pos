@@ -463,6 +463,10 @@ class CustomerVisitIT {
 		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
 		assertThat(refund.getTotal()).isEqualTo(-190);
 		assertThat(refund.getPayments()).anySatisfy(payment -> {
+			assertThat(payment.getName()).isEqualTo("debt");
+			assertThat(payment.getTotal()).isEqualTo(-90);
+		});
+		assertThat(refund.getPayments()).anySatisfy(payment -> {
 			assertThat(payment.getName()).isEqualTo("paperout");
 			assertThat(payment.getTotal()).isEqualTo(-100);
 		});
