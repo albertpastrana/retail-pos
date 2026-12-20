@@ -687,6 +687,7 @@ class CustomerVisitIT {
 		String selected = customer(fixture.session);
 		String reassigned = customer(fixture.session);
 		TicketInfo original = sale(sales, selected, 1, 50);
+		assertThat(new CustomerVisit(fixture.session, sales).load(selected, false).items()).isEmpty();
 		TicketInfo successor = original.copyTicket();
 		successor.setCustomer(sales.loadCustomerExt(reassigned));
 		Session contender = new Session(fixture.url, fixture.user, fixture.password);
