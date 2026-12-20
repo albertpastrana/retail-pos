@@ -81,6 +81,11 @@ jobs:
         shell: bash
         run: bash scripts/package-portable.sh "${{ matrix.platform }}" "$GITHUB_REF_NAME" "${{ matrix.architecture }}"
 
+      - name: Create and verify native macOS app and DMG
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: bash scripts/package-macos.sh "$GITHUB_REF_NAME" "${{ matrix.architecture }}"
+
       - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.platform }}-${{ matrix.architecture }}

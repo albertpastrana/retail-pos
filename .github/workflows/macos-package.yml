@@ -1,0 +1,45 @@
+name: macOS application package
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/macos-package.yml"
+      - ".github/workflows/release.yml"
+      - "scripts/package-macos.sh"
+      - "scripts/verify-macos-app.sh"
+      - "scripts/macos/**"
+      - "build.gradle.kts"
+      - "src-pos/com/openbravo/pos/forms/FileLogging.java"
+      - "src-pos/com/openbravo/pos/forms/UpdateChecker.java"
+      - "src-pos/com/openbravo/pos/admin/DemoModeAction.java"
+      - "design-system/assets/Logo/retail-pos-app-icon.svg"
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            architecture: arm64
+          - runner: macos-15-intel
+            architecture: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew check
+      # This is a packaging check, not a published application release.
+      - run: bash scripts/package-macos.sh 0.0.0 "${{ matrix.architecture }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-app-check-${{ matrix.architecture }}
+          path: dist/*
+          if-no-files-found: error

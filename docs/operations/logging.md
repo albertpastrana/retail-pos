@@ -1,7 +1,8 @@
 # Application Logging
 
-Retail POS writes rotating application logs under `<install>/logs/`. Update
-diagnostics are written to `<install>.update.log`. The normal application log
+Retail POS writes rotating application logs under `<install>/logs/` for portable
+installations, or `~/Library/Logs/Retail POS/` for native macOS app bundles. Portable
+update diagnostics are written to `<install>.update.log`. The normal application log
 uses `java.util.logging` and one record per line, so records can be collected
 by Grafana Alloy or inspected with standard text tools.
 

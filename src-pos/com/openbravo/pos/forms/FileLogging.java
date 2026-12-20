@@ -27,7 +27,7 @@ import java.util.logging.Logger;
 
 /**
  * File logs at {@code <install>/logs/pos-%g.log} ({@code dirname.path}, else
- * cwd).
+ * cwd). Native macOS bundles use {@code ~/Library/Logs/Retail POS}.
  */
 public final class FileLogging {
 
@@ -49,7 +49,9 @@ public final class FileLogging {
 		if (base == null || base.isEmpty()) {
 			base = System.getProperty("user.dir");
 		}
-		File dir = new File(base, "logs");
+		File dir = Boolean.getBoolean("retailpos.macosApp")
+				? new File(System.getProperty("user.home"), "Library/Logs/Retail POS")
+				: new File(base, "logs");
 		if (!dir.isDirectory() && !dir.mkdirs()) {
 			System.err.println("Cannot create log directory: " + dir.getAbsolutePath());
 			return;
