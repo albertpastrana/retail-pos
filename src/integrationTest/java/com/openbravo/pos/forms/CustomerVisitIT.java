@@ -88,6 +88,7 @@ class CustomerVisitIT {
 				fractionalReturnsAndOrdinaryExchange(session, sales, visit);
 				discountedReturns(session, sales, visit);
 				loyaltyReturns(session, sales, visit);
+				totalDiscountBaseExcludesNegativeExchangeLines(session, sales, visit);
 				cardRefundCorrection(session, sales, visit);
 				ordinaryDebtSaleAfterCollection(fixture, sales);
 				reassignedMovementDoesNotLeak(fixture, sales);
@@ -435,6 +436,36 @@ class CustomerVisitIT {
 		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
 		assertThat(CustomerAccount.money(-refund.getTotal())).isEqualByComparingTo(paid);
 		assertThat(refund.getPayments()).noneMatch(payment -> "paperout".equals(payment.getName()));
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+	}
+	private void totalDiscountBaseExcludesNegativeExchangeLines(Session session, DataLogicSales sales,
+			CustomerVisit visit) throws Exception {
+		String customer = customer(session);
+		TicketInfo exchange = new TicketInfo();
+		exchange.setCustomer(sales.loadCustomerExt(customer));
+		exchange.setUser(new UserInfo("0", "Administrator"));
+		exchange.setActiveCash("visit-cash");
+		TaxInfo tax = new TaxInfo("000", "Exempt", "000", new java.util.Date(0), null, null, 0, false, null);
+		exchange.addLine(new TicketLineInfo("gift-voucher-10", "Replacement merchandise", "000", 200, 1, tax));
+		exchange.addLine(new TicketLineInfo("gift-voucher-10", "Returned merchandise", "000", -100, 1, tax));
+		TicketLineInfo discount = new TicketLineInfo("Total discount", "000", 1, -10, tax);
+		discount.setProperty("discount.scope", "total");
+		exchange.addLine(discount);
+		exchange.getPayments().add(new PaymentInfoTicket(90, "debt"));
+		sales.saveTicket(exchange, "0");
+		var snapshot = visit.load(customer);
+		assertThat(snapshot.items()).singleElement().satisfies(item -> {
+			assertThat(item.units()).isEqualTo(200);
+			assertThat(item.unitPrice()).isEqualTo(0.95);
+		});
+		var selected = List.of(new CustomerVisit.Return(exchange.getTicketId(), 0, 200));
+		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("190.00");
+		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
+		assertThat(refund.getTotal()).isEqualTo(-190);
+		assertThat(refund.getPayments()).anySatisfy(payment -> {
+			assertThat(payment.getName()).isEqualTo("paperout");
+			assertThat(payment.getTotal()).isEqualTo(-100);
+		});
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 	}
 	private void mixedTaxLoyaltyReturns(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
