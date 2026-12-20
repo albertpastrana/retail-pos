@@ -485,6 +485,10 @@ Reproduce the light-theme gallery:
   names or quantities. A coordinated two-session regression reassigns the same
   receipt number to a different customer after the selected account's movement
   query; the preview rejects the successor rather than displaying its contents.
+- Stock assertions for replacement/correction now use 1e-8 tolerance where the
+  database driver sums fractional REAL values differently (`-15.75` versus
+  `-15.750000000000002`); receipt count, returned quantity and stock-effect
+  assertions remain intact.
 - A positive tax-group total-discount adjustment created to offset loyalty on a
   negative subtotal is valid when a loyalty redemption exists. Its per-tax-group
   merchandise factor can exceed one; the shared, tax-aware sale-level loyalty
