@@ -1,0 +1,74 @@
+# Publish Retail POS 3.3.0
+
+Captured: 2026-12-20
+
+Related: `tickets/done/release-3.2.0.md`, `tickets/done/macos-app-bundle.md`, `tickets/done/customer-account-settle-visit.md`
+
+## Goal
+
+Publish stable 3.3.0 with equivalent English, Catalan and Spanish release notes,
+four portable archives and native macOS DMGs for Apple Silicon and Intel.
+
+## Decisions
+
+- The user requested a new release including the newly merged macOS app work.
+  Start from fetched `origin/main` at `89981d91` on `release/3.3.0` in an isolated
+  worktree; include only merged changes since v3.2.0.
+- Cover account returns, the account ledger and partial collection, atomic visit
+  settlement, cash closing, category selection/search, manual batch price overrides
+  and discounted returns/report corrections. Keep published historical notes intact.
+- V64 links new refunds to their original sale. Existing refunds stay unlinked.
+  Document database backup and coordinated rollback; do not modify migrations.
+- macOS DMGs include Java 21 but are unsigned and not notarized. Document
+  Gatekeeper limitations, whole-app replacement updates and external logs/config.
+  Keep the existing portable packages available for all four targets.
+- Update the bundled version and existing release-note coverage for the four-version
+  history, all three translations and a 3.2.0-to-3.3.0 login.
+- Use PR review, green automated checks, user review approval and rebase merge
+  before pushing the annotated release tag. Manual peripheral testing is not a gate.
+- Preserve unrelated original-worktree keys, properties, helper scripts and ticket.
+
+## Done when
+
+- All three release notes describe the same verified scope and upgrade caveats;
+  bundled summary/history select 3.3.0 in each language without fallback.
+- Local checks, full disposable-database verification and release PR CI pass.
+- Native Apple Silicon packaging/probe passes; CI verifies both Mac architectures.
+- The approved PR is rebase-merged and v3.3.0 points to the approved main commit.
+- Release integration/packaging succeeds; published artifacts and checksums are
+  verified, with native/platform/manual limitations recorded honestly.
+
+## Verification
+
+- Initial review: macOS PR #215 final-head application checks and both native
+  architecture packaging checks passed. Initial zero-major packaging failure was
+  fixed in `89981d91` before integration. No release implementation changes needed.
+- `./gradlew spotlessApply` and focused `ReleaseNotesTest` / `ReleaseNotesUiTest`
+  passed. The history includes 3.3.0, 3.2.0, 3.1.0 and 3.0.0, with translated
+  3.3.0 resources and first-login/restart coverage from last-seen 3.2.0.
+- Fresh services: `docker compose -p release330 up -d --wait --wait-timeout 120`,
+  then `./gradlew ciCheck visualE2eTest` passed (4m58s), including migration
+  checksums, 359-method lane coverage, fast/Derby/MySQL/PostgreSQL and visual E2E.
+  `docker compose -p release330 down -v` removed the disposable services.
+  No shop database or original-checkout configuration was used.
+- The first broad invocation timed out at the shell's 120s limit, with a Robot
+  focus failure while the native Finder probe ran concurrently. Repeating the
+  complete invocation with a longer limit and no competing launcher passed;
+  no application/test workaround was added. macOS AWT accessibility diagnostics
+  appeared during the passing run and did not fail checks.
+- Inspected actual 3.3.0 rendered notes: Catalan narrow summary, Spanish narrow
+  history and English dark summary. Automated coverage exercises all three
+  languages, light/dark, resize/scrolling, translated actions and native Robot
+  keyboard/focus. Real-app credit/settlement E2E galleries passed, including
+  33 settlement captures, seller approval, returns/stock, partial collection,
+  voucher excess and drawer cash.
+- With Temurin 21.0.9, `MACOS_VERIFY_FINDER=1 bash scripts/package-macos.sh 3.3.0
+  arm64` produced `dist/RetailPOS-3.3.0-macos-arm64.dmg` and its SHA256 sidecar.
+  The checksum and image integrity passed. Mounted it read-only and reran
+  `scripts/verify-macos-app.sh` against the contained app, including the native
+  executable and Finder/LaunchServices from a copied path with spaces. Verified
+  Java 21, metadata, dependencies, locale resources, external logs and portable
+  updater exclusion. Detached the image afterwards.
+- Local Intel/Windows/Linux execution, downloaded-app Gatekeeper acceptance,
+  signing/notarization, physical peripherals and updater replacement/rollback
+  are not claimed. PR CI and release publication remain pending.

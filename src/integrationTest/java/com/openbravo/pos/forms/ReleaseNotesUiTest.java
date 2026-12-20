@@ -49,7 +49,7 @@ class ReleaseNotesUiTest {
 				config.setProperty("machine.printer", "screen");
 				config.setProperty("update.check", "false");
 				if (run == 0) {
-					config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.1.0");
+					config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.2.0");
 				}
 				var session = AppViewConnection.createSession(config);
 				try {
@@ -335,7 +335,7 @@ class ReleaseNotesUiTest {
 				owner.setVisible(true);
 				AppConfig config = ConfigurationStore.load();
 				config.setProperty("update.check", "false");
-				config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.1.0");
+				config.setProperty(ReleaseNotes.LAST_SEEN_KEY, "3.2.0");
 				Timer closer = new Timer(250, null);
 				int[] stage = {0};
 				closer.addActionListener(event -> {
