@@ -490,7 +490,12 @@ Reproduce the light-theme gallery:
   without Sales History access still get the debt balance and collection controls,
   without sale line names/quantities. Return editing requires the same history
   permission. The role-XML UI test checks both the balance-only and full-history
-  views.
+  views, including a cashier allowed to collect cash but not view item history.
+- Dialog entry first reads the account balance without hydrating sale lines. If an
+  authorized item-history read fails because a linked receipt changed concurrently,
+  the cashier can still collect the displayed debt; the dialog explicitly says to
+  reopen the account to retry item returns. A separate account snapshot regression
+  verifies balance-only loading omits line items.
 - Stock assertions for replacement/correction now use 1e-8 tolerance where the
   database driver sums fractional REAL values differently (`-15.75` versus
   `-15.750000000000002`); receipt count, returned quantity and stock-effect
@@ -507,3 +512,8 @@ Reproduce the light-theme gallery:
   checksums and lane assignment; Derby is 123/124 with the same known
   `ReleaseNotesUiTest` initial-focus timeout reproduced and documented earlier.
   Disposable database containers were removed after the full run.
+- After the balance-only/lazy return-history fallback, targeted Derby/UI and
+  MySQL/PostgreSQL settlement tests pass again. The latest full local CI run has
+  only the same `ReleaseNotesUiTest` focus timeout; external, fast, Spotless,
+  checksum and lane coverage pass. Current-head CI/review for this final fallback
+  is pending; disposable database containers were removed.

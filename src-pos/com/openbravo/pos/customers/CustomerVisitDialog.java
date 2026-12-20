@@ -39,6 +39,7 @@ public final class CustomerVisitDialog extends JDialog {
 	private java.util.List<CustomerVisit.Return> quotedSelections;
 	private BigDecimal quotedValue;
 	private CustomerVisit.Result result;
+	private boolean returnHistoryUnavailable;
 	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
 	public CustomerVisitDialog(Window parent, AppView app, CustomerInfoExt customer) throws BasicException {
 		super(parent, text("title"), ModalityType.APPLICATION_MODAL);
@@ -54,7 +55,17 @@ public final class CustomerVisitDialog extends JDialog {
 				excess.setSelectedIndex(2);
 		}
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
-		snapshot = visit.load(customer.getId(), user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits"));
+		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), false);
+		if (user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")) {
+			try {
+				loaded = visit.load(customer.getId(), true);
+			} catch (BasicException exception) {
+				// A changed return-history snapshot must not block a balance-only
+				// collection. Reopen the sheet to retry item-level returns.
+				returnHistoryUnavailable = true;
+			}
+		}
+		snapshot = loaded;
 		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 		JPanel content = new JPanel(new BorderLayout(12, 12));
 		content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
@@ -62,7 +73,9 @@ public final class CustomerVisitDialog extends JDialog {
 		JPanel heading = new JPanel(new GridLayout(0, 1, 8, 8));
 		heading.add(new JLabel(customer.getName()));
 		heading.add(new JLabel(text("debt") + ": " + CustomerAccountPrint.amount(snapshot.debt())));
-		heading.add(new JLabel(text(!canReturn() ? "collectonly" : snapshot.items().isEmpty() ? "empty" : "hint")));
+		heading.add(new JLabel(returnHistoryUnavailable
+				? text("returnlistchanged")
+				: !canReturn() ? text("collectonly") : snapshot.items().isEmpty() ? text("empty") : text("hint")));
 		content.add(heading, BorderLayout.NORTH);
 		lines = new DefaultTableModel(
 				new Object[]{text("sale"), text("item"), text("units"), text("returns"), text("quantity")}, 0) {
