@@ -75,6 +75,8 @@ public class DemoModeAction implements BeanFactoryApp, ProcessAction {
 		command.add(java);
 		addSystemProperty(command, "dirname.path");
 		addSystemProperty(command, "java.util.logging.config.file");
+		addSystemProperty(command, "retailpos.macosApp");
+		addSystemProperty(command, "apple.awt.application.name");
 		command.add("-cp");
 		command.add(System.getProperty("java.class.path"));
 		command.add("com.openbravo.pos.forms.ApplicationRestart");

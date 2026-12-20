@@ -200,12 +200,50 @@ For that secondary GitHub Pages build, the existing defaults are `SITE_URL=https
 
 Pushing a tag such as `v3.0.0-RC3` starts [the release workflow](../.github/workflows/release.yml). Before packaging, it starts clean MySQL/PostgreSQL services and runs `ciCheck` under Xvfb. Packaging depends on that integration job; publication depends on the platform packages succeeding.
 
-The workflow builds portable x86_64 packages for Linux, Windows and macOS, plus an arm64 package for Apple Silicon macOS. Every package includes Java 21. The packages and SHA256 checksums are published to the GitHub Release. Native installers remain follow-up work.
+The workflow builds portable x86_64 packages for Linux, Windows and macOS, plus an arm64 package for Apple Silicon macOS. It also builds native macOS DMGs for both Mac architectures. Every package includes Java 21. The packages and SHA256 checksums are published to the GitHub Release.
+
+### Native macOS application
+
+On a Mac with JDK 21 selected in `JAVA_HOME`, build the application and package
+it for that Mac's architecture:
+
+```sh
+./gradlew check
+bash scripts/package-macos.sh 3.2.0
+```
+
+The script creates `build/macos-app-<architecture>/images/Retail POS.app` and
+`dist/RetailPOS-3.2.0-macos-<architecture>.dmg`, plus a SHA256 checksum. The
+native launcher, application icon, jars, translations, licenses and Java runtime
+are inside the app. No external Java installation or terminal launcher is needed
+to run it. Release-candidate suffixes remain in the artifact filename and Java
+application version; macOS bundle metadata uses the numeric version prefix.
+
+`scripts/verify-macos-app.sh` runs automatically before creating the DMG. It
+checks metadata and executable permissions, then exercises a copy of the native
+launcher from a path with spaces using an isolated home and a probe main class.
+It verifies Java 21, the bundled runtime, classpath, English/Spanish/Catalan
+resources and external log output without starting the POS or opening a database.
+It also verifies that app bundles ignore portable updates while portable installs
+still recognize them. On a logged-in Mac, set `MACOS_VERIFY_FINDER=1` to exercise
+the isolated probe through Finder's LaunchServices (`open`) as well. This verifies
+packaging, not cashier flows or physical devices. The macOS package workflow
+checks both architectures on relevant pull requests and can also be run manually.
+
+These are unsigned development bundles, not Developer ID-signed or notarized
+releases. macOS may block a downloaded copy under Gatekeeper. Trusted public
+distribution still needs Apple Developer ID signing and notarization credentials
+and verification on the downloaded artifact.
+
+Native app bundles use remote update notifications and browser downloads. Quit
+Retail POS and replace the whole app with the one from the new DMG; the portable
+archive replacement updater is not used for this layout. Configuration and
+databases stay external, and logs use `~/Library/Logs/Retail POS/`.
 
 The application checks remote release metadata and can open the download page. Locally supplied packages can be installed with checksum verification and rollback if replacement fails; this is distinct from an automatic internet download-and-install service. See [application configuration](operations/installation-and-maintenance.md#configuration) for update settings.
 
 ## Diagnostics and project workflow
 
-Application logs rotate under `<install>/logs/`; updater diagnostics are written beside the application directory as `<install>.update.log`. [Application logging](operations/logging.md) describes event fields, levels, sensitive-data handling and temporary diagnostics. Optional Linux host/PostgreSQL/log collection is documented under [Grafana Alloy](../observability/alloy/).
+Application logs rotate under `<install>/logs/` for portable installations and `~/Library/Logs/Retail POS/` for native macOS apps; portable updater diagnostics are written beside the application directory as `<install>.update.log`. [Application logging](operations/logging.md) describes event fields, levels, sensitive-data handling and temporary diagnostics. Optional Linux host/PostgreSQL/log collection is documented under [Grafana Alloy](../observability/alloy/).
 
 Work items and design decisions live in [tickets](../tickets/README.md). Follow [AGENTS.md](../AGENTS.md) for contribution, verification and pull-request conventions. Runtime dependencies include database resources, XML templates, optional devices and packaging scripts as well as ordinary Java references.

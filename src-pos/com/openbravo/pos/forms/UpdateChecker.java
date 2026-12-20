@@ -72,6 +72,12 @@ public final class UpdateChecker {
 	}
 
 	private static Release findLocal(String directory) {
+		// Portable archives cannot replace a native .app layout. Keep the remote
+		// release-page flow so users can install the next complete application.
+		if (Boolean.getBoolean("retailpos.macosApp")) {
+			logger.info("event=update_local_scan_skipped reason=macos_app_bundle");
+			return null;
+		}
 		if (directory == null || directory.trim().isEmpty()) {
 			logger.info("event=update_local_scan_skipped reason=directory_unset");
 			return null;

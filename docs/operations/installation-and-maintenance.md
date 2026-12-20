@@ -4,6 +4,25 @@ Configuration, catalogue imports, database resources and operational tools for R
 
 Shell commands below run from the repository root unless stated otherwise. Catalogue/resource helper commands are source-checkout maintenance tools, not ordinary cashier actions.
 
+## macOS application
+
+For native macOS builds, open the DMG for your Mac (`arm64` for Apple Silicon,
+`x86_64` for Intel), drag **Retail POS.app** to **Applications**, eject the disk
+image, and open **Retail POS** from Applications. It can be kept in the Dock
+like other Mac apps. Java 21 is included inside the app.
+
+The initial native bundles are unsigned and not notarized. macOS may block a
+downloaded copy; these builds do not yet have Developer ID/Gatekeeper approval.
+
+The app uses the same `~/.retail-pos.properties` configuration as the portable
+version. Logs are under `~/Library/Logs/Retail POS/`. Configuration and databases
+are not stored inside the app. Quit the old application before installing or
+opening the new one.
+
+When a new version is available, the app can open its release page. Download the
+new DMG, quit Retail POS, and replace the app in Applications. Native bundles do
+not use the portable archive installer, even when `update.dir` is configured.
+
 ## Configuration
 
 Locale, tax rates, receipt layout and shop details are configured per installation rather than baked into the build.
@@ -28,7 +47,7 @@ Open the configuration UI with `./configure.sh` or `configure.bat` from the appl
 
 The local file supplies the database connection and bootstrap settings. Operational preferences such as printer, display, locale and update-check preferences are stored by terminal identity in the shared database after registration.
 
-Update checks run in the background and never prevent startup. When a newer stable release is found, the POS offers to install a verified local package and restart, or open the remote release page in the system browser. Local updates replace only the application directory; configuration and databases remain external. Update diagnostics are written to `<install>.update.log`, while ordinary application logs live in `<install>/logs/`.
+Update checks run in the background and never prevent startup. When a newer stable release is found, the POS offers to install a verified local portable package and restart, or open the remote release page in the system browser. Native macOS bundles always use the release-page flow described above. Local portable updates replace only the application directory; configuration and databases remain external. Portable update diagnostics are written to `<install>.update.log`, while ordinary portable application logs live in `<install>/logs/`.
 
 ### Embedded-amount barcode devices
 
