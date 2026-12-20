@@ -485,6 +485,12 @@ Reproduce the light-theme gallery:
   names or quantities. A coordinated two-session regression reassigns the same
   receipt number to a different customer after the selected account's movement
   query; the preview rejects the successor rather than displaying its contents.
+- Item-level visit history is loaded only for operators with the existing
+  `com.openbravo.pos.sales.JPanelTicketEdits` permission. Users with checkout but
+  without Sales History access still get the debt balance and collection controls,
+  without sale line names/quantities. Return editing requires the same history
+  permission. The role-XML UI test checks both the balance-only and full-history
+  views.
 - Stock assertions for replacement/correction now use 1e-8 tolerance where the
   database driver sums fractional REAL values differently (`-15.75` versus
   `-15.750000000000002`); receipt count, returned quantity and stock-effect

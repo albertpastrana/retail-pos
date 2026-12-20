@@ -281,8 +281,10 @@ class CustomerVisitUiTest {
 		String customer = CustomerVisitIT.customer(session);
 		CustomerVisitIT.sale(sales, customer, 1, 50);
 		try {
-			for (String permission : List.of("sales.Total", "sales.RefundTicket", "", "return-no-excess")) {
+			for (String permission : List.of("sales.Total", "sales.RefundTicket", "", "return-no-excess",
+					"history-no-items")) {
 				boolean noExcess = "return-no-excess".equals(permission);
+				boolean noItemHistory = "history-no-items".equals(permission);
 				String target = customer;
 				if (noExcess) {
 					target = CustomerVisitIT.customer(session);
@@ -295,9 +297,13 @@ class CustomerVisitUiTest {
 						.prepareStatement("INSERT INTO ROLES (ID, NAME, PERMISSIONS) VALUES (?, ?, ?)")) {
 					insert.setString(1, role);
 					insert.setString(2, "Restricted settlement test " + role);
-					String permissions = "<class name=\"" + (noExcess ? "sales.Total" : permission) + "\"/>"
-							+ (noExcess || "sales.Total".equals(permission) ? "<class name=\"payment.cash\"/>" : "")
-							+ (noExcess ? "<class name=\"sales.RefundTicket\"/>" : "");
+					String permissions = "<class name=\"" + (noExcess || noItemHistory ? "sales.Total" : permission)
+							+ "\"/>"
+							+ (noExcess || noItemHistory || "sales.Total".equals(permission)
+									? "<class name=\"payment.cash\"/>"
+									: "")
+							+ (noExcess ? "<class name=\"sales.RefundTicket\"/>" : "")
+							+ (noItemHistory ? "" : "<class name=\"com.openbravo.pos.sales.JPanelTicketEdits\"/>");
 					insert.setBytes(3, ("<permissions>" + permissions + "</permissions>")
 							.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 					insert.executeUpdate();
@@ -308,6 +314,15 @@ class CustomerVisitUiTest {
 				CustomerVisitDialog dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(target));
 				try {
 					JTable table = components(dialog, JTable.class).get(0);
+					if (noItemHistory) {
+						assertThat(table.getRowCount()).isZero();
+						assertThat(components(dialog, JLabel.class).stream().map(JLabel::getText))
+								.noneMatch(label -> label.contains("Visit article"));
+						JButton collectOnly = components(dialog, JButton.class).stream()
+								.filter(button -> text("confirm").equals(button.getText())).findFirst().orElseThrow();
+						assertThat(collectOnly.isEnabled()).isTrue();
+						continue;
+					}
 					assertThat(table.isCellEditable(0, 3)).isEqualTo(noExcess);
 					JButton confirm = components(dialog, JButton.class).stream()
 							.filter(button -> text("confirm").equals(button.getText())).findFirst().orElseThrow();
