@@ -285,6 +285,7 @@ class CustomerVisitUiTest {
 					"history-no-items")) {
 				boolean noExcess = "return-no-excess".equals(permission);
 				boolean noItemHistory = "history-no-items".equals(permission);
+				boolean balanceOnly = noItemHistory || "sales.Total".equals(permission) || permission.isEmpty();
 				String target = customer;
 				if (noExcess) {
 					target = CustomerVisitIT.customer(session);
@@ -314,13 +315,14 @@ class CustomerVisitUiTest {
 				CustomerVisitDialog dialog = new CustomerVisitDialog(null, app, sales.loadCustomerExt(target));
 				try {
 					JTable table = components(dialog, JTable.class).get(0);
-					if (noItemHistory) {
+					if (balanceOnly) {
 						assertThat(table.getRowCount()).isZero();
 						assertThat(components(dialog, JLabel.class).stream().map(JLabel::getText))
 								.noneMatch(label -> label.contains("Visit article"));
 						JButton collectOnly = components(dialog, JButton.class).stream()
 								.filter(button -> text("confirm").equals(button.getText())).findFirst().orElseThrow();
-						assertThat(collectOnly.isEnabled()).isTrue();
+						assertThat(collectOnly.isEnabled())
+								.isEqualTo(noItemHistory || "sales.Total".equals(permission));
 						continue;
 					}
 					assertThat(table.isCellEditable(0, 3)).isEqualTo(noExcess);

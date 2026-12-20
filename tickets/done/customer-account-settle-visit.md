@@ -485,12 +485,12 @@ Reproduce the light-theme gallery:
   names or quantities. A coordinated two-session regression reassigns the same
   receipt number to a different customer after the selected account's movement
   query; the preview rejects the successor rather than displaying its contents.
-- Item-level visit history is loaded only for operators with the existing
-  `com.openbravo.pos.sales.JPanelTicketEdits` permission. Users with checkout but
-  without Sales History access still get the debt balance and collection controls,
-  without sale line names/quantities. Return editing requires the same history
-  permission. The role-XML UI test checks both the balance-only and full-history
-  views, including a cashier allowed to collect cash but not view item history.
+- Item-level visit history is loaded only for operators with both the existing
+  `com.openbravo.pos.sales.JPanelTicketEdits` and `sales.RefundTicket` permissions.
+  Users who can collect debt but cannot return items receive a balance-only view,
+  without sale line names/quantities, even if they can open Sales History. Return
+  editing also requires both permissions. Role-XML UI coverage checks balance-only
+  checkout, history-only, and full-history views.
 - Dialog entry first reads the account balance without hydrating sale lines. If an
   authorized item-history read fails because a linked receipt changed concurrently,
   the cashier can still collect the displayed debt; the dialog explicitly says to

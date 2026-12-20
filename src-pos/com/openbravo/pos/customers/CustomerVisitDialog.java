@@ -56,7 +56,8 @@ public final class CustomerVisitDialog extends JDialog {
 		}
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
 		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), false);
-		if (user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")) {
+		if (user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")
+				&& user.hasPermission("sales.RefundTicket")) {
 			try {
 				loaded = visit.load(customer.getId(), true);
 			} catch (BasicException exception) {
