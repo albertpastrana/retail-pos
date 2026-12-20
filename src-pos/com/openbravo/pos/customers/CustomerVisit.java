@@ -33,17 +33,20 @@ public final class CustomerVisit {
 		this.sales = sales;
 	}
 	public Snapshot load(String customerId) throws BasicException {
+		return load(customerId, true);
+	}
+	public Snapshot load(String customerId, boolean includeSaleLines) throws BasicException {
 		CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 		if (customer == null)
 			throw changed();
 		CustomerAccount account = CustomerAccount.load(session, customer);
 		List<Item> items = new ArrayList<>();
-		if (account.storedBalance().signum() > 0) {
+		if (includeSaleLines && account.storedBalance().signum() > 0) {
 			for (var movement : account.movements()) {
 				if (movement.type() != TicketInfo.RECEIPT_NORMAL || movement.pending() == null
 						|| movement.pending().signum() <= 0)
 					continue;
-				TicketInfo sale = sales.loadTicket(TicketInfo.RECEIPT_NORMAL, movement.number());
+				TicketInfo sale = loadExpectedTicket(TicketInfo.RECEIPT_NORMAL, movement.number(), movement.ticketId());
 				if (sale == null || !Objects.equals(sale.getId(), movement.ticketId())
 						|| !Objects.equals(customerId, sale.getCustomerId()))
 					throw changed();

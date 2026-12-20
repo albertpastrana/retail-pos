@@ -54,7 +54,7 @@ public final class CustomerVisitDialog extends JDialog {
 				excess.setSelectedIndex(2);
 		}
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
-		snapshot = visit.load(customer.getId());
+		snapshot = visit.load(customer.getId(), user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits"));
 		setDefaultCloseOperation(DISPOSE_ON_CLOSE);
 		JPanel content = new JPanel(new BorderLayout(12, 12));
 		content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
@@ -286,7 +286,9 @@ public final class CustomerVisitDialog extends JDialog {
 						new String[]{"refund.paper", "refund.cash", "refund.magcard"}[excess.getSelectedIndex()]));
 	}
 	private boolean canReturn() {
-		return canCollect() && app.getAppUserView().getUser().hasPermission("sales.RefundTicket");
+		var user = app.getAppUserView().getUser();
+		return canCollect() && user.hasPermission("sales.RefundTicket")
+				&& user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits");
 	}
 	private static String text(String key) {
 		return AppLocal.getIntString("customer.visit." + key);
