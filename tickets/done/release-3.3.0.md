@@ -78,13 +78,52 @@ four portable archives and native macOS DMGs for Apple Silicon and Intel.
   updater exclusion. Detached the image afterwards.
 - Local Intel/Windows/Linux execution, downloaded-app Gatekeeper acceptance,
   signing/notarization, physical peripherals and updater replacement/rollback
-  are not claimed. PR CI and release publication remain pending.
+  are not claimed. Final CI and published-asset results are recorded below.
 - PR #216 review identified missing detail from the settlement ticket's deployment
   and recovery contract. All three notes now explicitly prohibit mixed writers,
   describe the coordinated cutover, limit snapshot rollback to pre-live failures
   and require forward V64 recovery/reconciliation after any live transaction.
 - Initial PR application, website and both macOS package checks passed. The push
   workflow's Spotless job failed downloading dependencies with Maven Central HTTP
-  429 (not formatting); rerun requested. Final-head checks remain required.
+  429 (not formatting). All final-head workflows passed without dependency changes.
 - Both review threads were answered and resolved in `2d978a4c`; focused bundled
   release-note data and three-language UI checks passed after the text corrections.
+
+## Shipped
+
+- PR https://github.com/albertpastrana/retail-pos/pull/216 was rebase-merged after
+  explicit user approval, green final-head checks and resolution of both review
+  findings. Final head `b6c5063a` passed the push and PR application workflows,
+  website validation and both macOS architecture packaging checks:
+  https://github.com/albertpastrana/retail-pos/actions/runs/50647997669,
+  https://github.com/albertpastrana/retail-pos/actions/runs/50648004280,
+  https://github.com/albertpastrana/retail-pos/actions/runs/50648004162 and
+  https://github.com/albertpastrana/retail-pos/actions/runs/50648004112.
+- Annotated tag v3.3.0 points to approved main commit
+  `eefd7a89f0eaae25597bd84b40f642ab8b8358e2`.
+- Release integration, all four platform jobs and publication passed:
+  https://github.com/albertpastrana/retail-pos/actions/runs/50648533334.
+  A Windows Java-cache upload warning did not affect packaging/publication.
+- Stable/latest release:
+  https://github.com/albertpastrana/retail-pos/releases/tag/v3.3.0.
+- Downloaded all twelve published assets: four portable archives, two DMGs and
+  six SHA256 files. Every package matches its sidecar and GitHub asset digest.
+  Verified archive/ZIP integrity, 3.3.0 manifest/version metadata, Java 21
+  bytecode, bundled Java 21.0.13.1 and executable CPU architecture, locale jars,
+  database/Flyway/FlatLaf dependencies, V64 resource, licensing, launchers and
+  Unix helper permissions. Each application JAR has the complete four-version
+  index and exact approved 3.3.0 EN/CA/ES notes (allowing Windows CRLF).
+  GitHub's release body matches the approved English source.
+- Mounted both published DMGs read-only and inspected their app/version,
+  architecture and three final note resources. The published Apple Silicon app
+  passed the native executable and Finder/LaunchServices isolated probe with
+  its bundled Java 21.0.13.1, external logging, dependencies/translations and
+  portable-update exclusion. Both disk images were detached afterwards.
+- Windows, Linux and Intel macOS passed native CI builds and artifact inspection;
+  no local interactive launch on those targets is claimed. Gatekeeper acceptance,
+  signing/notarization, physical peripherals and updater replacement/rollback
+  remain unverified. Local automated rendered/real-app UI evidence is described
+  above; the packaged-app probe does not run cashier/database flows.
+- Key paths: `build.gradle.kts`, `docs/release-notes-3.3.0-{en,ca,es}.md` and the
+  two release-note test classes. Original-checkout private/configuration/helper
+  files and shop databases were not changed. Disposable services are removed.
