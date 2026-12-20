@@ -22,8 +22,8 @@ esac
 # CFBundleShortVersionString accepts numeric versions, not release-candidate suffixes.
 bundle_version="${version%%-*}"
 bundle_version="${bundle_version%%+*}"
-if [[ ! "$bundle_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
-  echo "Expected a numeric major[.minor[.patch]] version: $version" >&2
+if [[ ! "$bundle_version" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
+  echo "Expected a numeric major[.minor[.patch]] version with a positive major: $version" >&2
   exit 2
 fi
 

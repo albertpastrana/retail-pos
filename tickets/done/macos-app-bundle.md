@@ -67,9 +67,14 @@ On an Apple Silicon Mac, with Temurin 21.0.9:
 - `bash -n scripts/package-macos.sh scripts/verify-macos-app.sh` and
   `git diff --check` — passed.
 
-Intel execution and GitHub CI have not run in this local session. Full cashier
+PR #215 initially exposed a `jpackage` constraint in CI: the synthetic test
+version cannot start with zero. Packaging CI now uses `1.0.0`, and the packaging
+script rejects a zero major version before preparing files. The PR's checks
+must pass before the authorized rebase integration.
+
+Intel execution and GitHub CI verification are pending on the PR. Full cashier
 screens, database startup, demo-mode restart, physical devices, keyboard/focus,
 resize and translated-label rendering were not exercised; locale-resource
 availability was checked for English, Spanish and Catalan. Developer ID signing,
 notarization and Gatekeeper acceptance of a downloaded app remain unverified
-and require Apple distribution credentials. Changes are local to the task branch.
+and require Apple distribution credentials.

@@ -37,7 +37,7 @@ jobs:
           cache: gradle
       - run: ./gradlew check
       # This is a packaging check, not a published application release.
-      - run: bash scripts/package-macos.sh 0.0.0 "${{ matrix.architecture }}"
+      - run: bash scripts/package-macos.sh 1.0.0 "${{ matrix.architecture }}"
       - uses: actions/upload-artifact@v7
         with:
           name: macos-app-check-${{ matrix.architecture }}
