@@ -445,7 +445,8 @@ public final class CustomerVisit {
 				continue;
 			if ("total".equals(line.getProperty("discount.scope")))
 				discount += line.getSubValue();
-			else if (!line.isProductCom() && !LoyaltyStamps.isRedemption(line))
+			else if (line.getMultiply() > 0 && line.getPrice() >= 0 && !line.isProductCom()
+					&& !LoyaltyStamps.isRedemption(line))
 				base += line.getSubValue();
 		}
 		if (discount == 0)
