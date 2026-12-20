@@ -30,6 +30,9 @@ four portable archives and native macOS DMGs for Apple Silicon and Intel.
   history, all three translations and a 3.2.0-to-3.3.0 login.
 - Use PR review, green automated checks, user review approval and rebase merge
   before pushing the annotated release tag. Manual peripheral testing is not a gate.
+- The user reviewed the PR/release summary and explicitly approved "Integra i
+  publica": rebase-merge PR #216 once all final checks are green, publish stable
+  v3.3.0 with four portable packages and two DMGs, and verify published assets.
 - Preserve unrelated original-worktree keys, properties, helper scripts and ticket.
 
 ## Done when
@@ -83,3 +86,5 @@ four portable archives and native macOS DMGs for Apple Silicon and Intel.
 - Initial PR application, website and both macOS package checks passed. The push
   workflow's Spotless job failed downloading dependencies with Maven Central HTTP
   429 (not formatting); rerun requested. Final-head checks remain required.
+- Both review threads were answered and resolved in `2d978a4c`; focused bundled
+  release-note data and three-language UI checks passed after the text corrections.
