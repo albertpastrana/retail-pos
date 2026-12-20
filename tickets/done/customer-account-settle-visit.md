@@ -480,6 +480,11 @@ Reproduce the light-theme gallery:
   deletion reject edits while the cash session is open as well as closed. Tests
   assert cash/card payout receipts, stock, debt and consumed units remain intact.
   Unpaid-to-customer account-credit returns remain correctable as before.
+- Account movements now carry their persisted receipt UUID into the visit preview.
+  The handoff checks both that UUID and the requested customer before adding item
+  names or quantities. A coordinated two-session regression reassigns the same
+  receipt number to a different customer after the selected account's movement
+  query; the preview rejects the successor rather than displaying its contents.
 - A positive tax-group total-discount adjustment created to offset loyalty on a
   negative subtotal is valid when a loyalty redemption exists. Its per-tax-group
   merchandise factor can exceed one; the shared, tax-aware sale-level loyalty

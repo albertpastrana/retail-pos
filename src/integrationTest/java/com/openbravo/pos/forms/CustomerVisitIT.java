@@ -90,6 +90,7 @@ class CustomerVisitIT {
 				loyaltyReturns(session, sales, visit);
 				cardRefundCorrection(session, sales, visit);
 				ordinaryDebtSaleAfterCollection(fixture, sales);
+				reassignedMovementDoesNotLeak(fixture, sales);
 				voucherCorrectionRace(fixture, sales, visit);
 				closedSessionCorrections(fixture, sales);
 				vanishingRefundQuote(fixture, sales, visit);
@@ -681,6 +682,46 @@ class CustomerVisitIT {
 		later.getPayments().add(new PaymentInfoTicket(10, "debt"));
 		sales.saveTicket(later, "0");
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("40");
+	}
+	private void reassignedMovementDoesNotLeak(Fixture fixture, DataLogicSales sales) throws Exception {
+		String selected = customer(fixture.session);
+		String reassigned = customer(fixture.session);
+		TicketInfo original = sale(sales, selected, 1, 50);
+		TicketInfo successor = original.copyTicket();
+		successor.setCustomer(sales.loadCustomerExt(reassigned));
+		Session contender = new Session(fixture.url, fixture.user, fixture.password);
+		DataLogicSales other = new DataLogicSales();
+		other.init(contender);
+		Connection physical = fixture.session.getConnection();
+		var replaced = new java.util.concurrent.atomic.AtomicBoolean();
+		Connection observed = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+					Object result = invokeJdbc(physical, method, args);
+					if (method.getName().equals("prepareStatement")
+							&& ((String) args[0]).startsWith("SELECT T.ID, T.TICKETTYPE, T.TICKETID")) {
+						PreparedStatement statement = (PreparedStatement) result;
+						return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+								new Class<?>[]{PreparedStatement.class}, (ignored, call, values) -> {
+									if (call.getName().startsWith("execute") && replaced.compareAndSet(false, true))
+										other.replaceTicket(successor, original, "0", null);
+									return invokeJdbc(statement, call, values);
+								});
+					}
+					return result;
+				});
+		var field = Session.class.getDeclaredField("m_c");
+		field.setAccessible(true);
+		field.set(fixture.session, observed);
+		try {
+			assertThatThrownBy(() -> new CustomerVisit(fixture.session, sales).load(selected))
+					.isInstanceOf(BasicException.class);
+			assertThat(replaced.get()).isTrue();
+			assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, original.getTicketId()).getCustomerId())
+					.isEqualTo(reassigned);
+		} finally {
+			field.set(fixture.session, physical);
+			contender.close();
+		}
 	}
 	private void voucherCorrectionRace(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		for (boolean redemptionFirst : new boolean[]{true, false}) {

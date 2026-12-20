@@ -19,7 +19,7 @@ import java.util.List;
 public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Double debtLimit, Date debtDate,
 		List<Movement> movements) {
 	public record Movement(Date date, int type, int number, String payment, BigDecimal amount, BigDecimal balance,
-			BigDecimal pending, Integer originalNumber) {
+			BigDecimal pending, Integer originalNumber, String ticketId) {
 	}
 
 	public boolean matches() {
@@ -33,9 +33,10 @@ public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Doub
 
 	public static CustomerAccount load(Session session, CustomerInfoExt customer) throws BasicException {
 		List<Object[]> rows = new PreparedSentence(session,
-				"SELECT R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, SUM(P.TOTAL), C.CURDEBT, C.MAXDEBT, C.CURDATE, O.TICKETID FROM CUSTOMERS C LEFT JOIN TICKETS T ON T.CUSTOMER = C.ID LEFT JOIN TICKETS O ON O.ID = T.ORIGINALTICKET LEFT JOIN RECEIPTS R ON R.ID = T.ID LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT IN ('debt', 'debtpaid') WHERE C.ID = ? GROUP BY C.CURDEBT, C.MAXDEBT, C.CURDATE, R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, R.ID, O.TICKETID ORDER BY R.DATENEW, T.TICKETTYPE, T.TICKETID, R.ID, P.PAYMENT",
-				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.TIMESTAMP, Datas.INT,
-						Datas.INT, Datas.STRING, Datas.DOUBLE, Datas.DOUBLE, Datas.DOUBLE, Datas.TIMESTAMP, Datas.INT}))
+				"SELECT R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, SUM(P.TOTAL), C.CURDEBT, C.MAXDEBT, C.CURDATE, O.TICKETID, R.ID FROM CUSTOMERS C LEFT JOIN TICKETS T ON T.CUSTOMER = C.ID LEFT JOIN TICKETS O ON O.ID = T.ORIGINALTICKET LEFT JOIN RECEIPTS R ON R.ID = T.ID LEFT JOIN PAYMENTS P ON P.RECEIPT = R.ID AND P.PAYMENT IN ('debt', 'debtpaid') WHERE C.ID = ? GROUP BY C.CURDEBT, C.MAXDEBT, C.CURDATE, R.DATENEW, T.TICKETTYPE, T.TICKETID, P.PAYMENT, R.ID, O.TICKETID ORDER BY R.DATENEW, T.TICKETTYPE, T.TICKETID, R.ID, P.PAYMENT",
+				SerializerWriteString.INSTANCE,
+				new SerializerReadBasic(new Datas[]{Datas.TIMESTAMP, Datas.INT, Datas.INT, Datas.STRING, Datas.DOUBLE,
+						Datas.DOUBLE, Datas.DOUBLE, Datas.TIMESTAMP, Datas.INT, Datas.STRING}))
 				.list(customer.getId());
 		if (rows.isEmpty())
 			throw new BasicException("Customer account not found");
@@ -80,7 +81,7 @@ public record CustomerAccount(BigDecimal balance, BigDecimal storedBalance, Doub
 				covered = covered.subtract(applied);
 			}
 			movements.add(new Movement((Date) row[0], (Integer) row[1], (Integer) row[2], (String) row[3], amount,
-					balance, pending, (Integer) row[8]));
+					balance, pending, (Integer) row[8], (String) row[9]));
 		}
 		java.util.Collections.reverse(movements);
 		return new CustomerAccount(balance, stored, debtLimit, debtDate, List.copyOf(movements));

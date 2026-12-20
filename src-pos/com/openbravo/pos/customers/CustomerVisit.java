@@ -44,7 +44,8 @@ public final class CustomerVisit {
 						|| movement.pending().signum() <= 0)
 					continue;
 				TicketInfo sale = sales.loadTicket(TicketInfo.RECEIPT_NORMAL, movement.number());
-				if (sale == null)
+				if (sale == null || !Objects.equals(sale.getId(), movement.ticketId())
+						|| !Objects.equals(customerId, sale.getCustomerId()))
 					throw changed();
 				double[] remaining = remaining(sale);
 				for (int i = 0; i < remaining.length; i++) {
