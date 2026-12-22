@@ -79,10 +79,30 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 		lpr = new ListProviderCreator(m_dlSales.getProductCatQBF(), jproductfilter);
 
 		spr = new SaveProvider(m_dlSales.getProductCatUpdate(), m_dlSales.getProductCatInsert(),
-				m_dlSales.getProductCatDelete());
+				m_dlSales.getProductCatDelete()) {
+			@Override
+			public int insertData(Object value) throws BasicException {
+				return new com.openbravo.data.loader.Transaction<Integer>(app.getSession()) {
+					@Override
+					protected Integer transact() throws BasicException {
+						int result = m_sentinsert.exec(value);
+						// Save before BrowsableEditableData reloads the newly inserted row.
+						jeditor.saveInsertedAttributes((String) ((Object[]) value)[0]);
+						return result;
+					}
+				}.execute();
+			}
+		};
 
 		// el panel del editor
 		jeditor = new ProductsEditor(app, m_dlSales, dirty);
+		jeditor.setDuplicateAction(e -> {
+			try {
+				duplicateProduct();
+			} catch (BasicException ex) {
+				new MessageInf(ex).show(ProductsPanel.this);
+			}
+		});
 		jeditor.setDeleteAction(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				confirmDelete();
@@ -92,6 +112,24 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 
 	public EditorRecord getEditor() {
 		return jeditor;
+	}
+
+	void duplicateProduct() throws BasicException {
+		if (batchNavigator != null && batchNavigator.hasPending()) {
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("batch.saveBeforeFilter"));
+			return;
+		}
+		if (bd == null || bd.getState() != BrowsableEditableData.ST_UPDATE || !bd.canInsertData()
+				|| !bd.actionClosingForm(this)) {
+			return;
+		}
+		Object source = bd.getListModel().getElementAt(bd.getIndex());
+		bd.actionInsert();
+		if (bd.getState() == BrowsableEditableData.ST_INSERT) {
+			jeditor.writeValueDuplicate(source);
+			if (batchNavigator != null)
+				batchNavigator.clearSelection();
+		}
 	}
 
 	@Override

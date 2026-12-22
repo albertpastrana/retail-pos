@@ -111,10 +111,12 @@ public class ProductAttributesPanel extends JPanel {
 			return;
 		}
 		List<String[]> values = values();
+		boolean ownsTransaction = !session.isTransaction();
 		LOGGER.info("event=product_attributes_save_start product_id=" + productId + " rows=" + values.size());
 		try {
 			Connection connection = session.getConnection();
-			session.begin();
+			if (ownsTransaction)
+				session.begin();
 			try (PreparedStatement delete = connection
 					.prepareStatement("DELETE FROM PRODUCT_ATTRIBUTES WHERE PRODUCT_ID = ?")) {
 				delete.setString(1, productId);
@@ -140,17 +142,21 @@ public class ProductAttributesPanel extends JPanel {
 				}
 				insert.executeBatch();
 			}
-			session.commit();
+			if (ownsTransaction)
+				session.commit();
 			LOGGER.info("event=product_attributes_save_success product_id=" + productId + " rows=" + values.size());
 		} catch (SQLException exception) {
 			LOGGER.log(Level.SEVERE,
 					"event=product_attributes_save_failed product_id=" + productId + " rows=" + values.size(),
 					exception);
-			try {
-				session.rollback();
-				LOGGER.info("event=product_attributes_rollback_success product_id=" + productId);
-			} catch (SQLException ignored) {
-				LOGGER.log(Level.SEVERE, "event=product_attributes_rollback_failed product_id=" + productId, ignored);
+			if (ownsTransaction) {
+				try {
+					session.rollback();
+					LOGGER.info("event=product_attributes_rollback_success product_id=" + productId);
+				} catch (SQLException ignored) {
+					LOGGER.log(Level.SEVERE, "event=product_attributes_rollback_failed product_id=" + productId,
+							ignored);
+				}
 			}
 			throw new BasicException(exception);
 		}
