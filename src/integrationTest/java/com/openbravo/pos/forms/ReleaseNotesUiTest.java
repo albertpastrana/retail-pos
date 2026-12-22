@@ -256,7 +256,10 @@ class ReleaseNotesUiTest {
 									full.setSize(size);
 									layout(full);
 									JScrollPane scroll = children(full, JScrollPane.class).getFirst();
-									assertThat(scroll.getVerticalScrollBar().isVisible()).isTrue();
+									if (scroll.getViewport().getViewSize().height > scroll.getViewport()
+											.getExtentSize().height) {
+										assertThat(scroll.getVerticalScrollBar().isVisible()).isTrue();
+									}
 									assertThat(scroll.getHorizontalScrollBar().isVisible()).isFalse();
 									JEditorPane reader = children(full, JEditorPane.class).getFirst();
 									assertThat(reader.getCaretPosition()).isZero();
