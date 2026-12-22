@@ -352,6 +352,7 @@ public class DatabaseMigratorIT {
 			assertTrue(roleContains(connection, "0", "button.print"));
 			assertTrue(roleContains(connection, "1", "button.print"));
 			assertTrue(roleContains(connection, "2", "button.print"));
+			assertTrue(roleContains(connection, "2", "com.openbravo.pos.customers.CustomersPanel"));
 			assertEquals(1, queryInt(connection, "SELECT COUNT(*) FROM ROLES WHERE ID = '2' AND NAME = 'Employee'"));
 			assertEquals(4, count(connection, "PRODUCTS"));
 			assertEquals(4, queryInt(connection,

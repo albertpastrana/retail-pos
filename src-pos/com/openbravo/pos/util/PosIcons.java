@@ -60,6 +60,10 @@ public final class PosIcons {
 		return icon("search.svg", 24);
 	}
 
+	public static FlatSVGIcon history() {
+		return icon("history.svg", 24);
+	}
+
 	public static FlatSVGIcon barcodeScan() {
 		return icon("barcode-scan.svg", 24);
 	}
