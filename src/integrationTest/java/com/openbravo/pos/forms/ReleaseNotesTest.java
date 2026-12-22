@@ -24,7 +24,7 @@ class ReleaseNotesTest {
 	@Test
 	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
 		ReleaseNotes notes = new ReleaseNotes();
-		assertThat(notes.versions()).containsExactly("3.3.0", "3.2.0", "3.1.0", "3.0.0");
+		assertThat(notes.versions()).containsExactly("3.4.0", "3.3.0", "3.2.0", "3.1.0", "3.0.0");
 		ReleaseNotes.Note english = notes.note("3.1.0", Locale.ENGLISH);
 		assertThat(english.markdown()).contains("Back up the shop database before upgrading.");
 		assertThat(english.summary())
@@ -33,15 +33,14 @@ class ReleaseNotesTest {
 				.doesNotContain("Managers can rename it", "Portable packages");
 		for (String language : new String[]{"ca", "es", "en"}) {
 			Locale locale = Locale.forLanguageTag(language);
-			ReleaseNotes.Note current = notes.note("3.3.0", locale);
+			ReleaseNotes.Note current = notes.note("3.4.0", locale);
 			assertThat(current.language()).isEqualTo(language);
 			String lead = switch (language) {
-				case "ca" -> "Retorna articles al compte del client.";
-				case "es" -> "Devuelve artículos a la cuenta del cliente.";
-				default -> "Return goods to the customer account.";
+				case "ca" -> "Obre la llista de clients directament des de la pantalla de venda.";
+				case "es" -> "Abre la lista de clientes directamente desde la pantalla de venta.";
+				default -> "Open the customer list directly from the sales screen.";
 			};
-			assertThat(current.markdown()).contains(lead, "V64", "Retail POS.app", "Gatekeeper",
-					"~/Library/Logs/Retail POS/");
+			assertThat(current.markdown()).contains(lead, "V65");
 			assertThat(current.summary()).contains(lead);
 			for (String version : notes.versions()) {
 				ReleaseNotes.Note note = notes.note(version, locale);
