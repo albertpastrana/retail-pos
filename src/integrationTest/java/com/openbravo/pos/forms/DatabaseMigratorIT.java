@@ -8,6 +8,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.nio.charset.StandardCharsets;
+import java.io.StringReader;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.xml.sax.InputSource;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +23,7 @@ import db.migration.V53__repair_postgres_replenishment_status;
 import java.util.UUID;
 import org.flywaydb.core.api.migration.Context;
 import db.migration.V62__external_voucher_custom_receipts;
+import db.migration.V65__employee_customer_list_permission;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,6 +84,46 @@ public class DatabaseMigratorIT {
 					}
 				}
 			}
+		}
+	}
+
+	@Test
+	public void addsCustomerListPermissionToExistingCustomizedEmployeeRoleOnlyOnce() throws Exception {
+		String url = "jdbc:derby:memory:employeeCustomerPermissionIT;create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		try (Connection connection = open(url, null, null)) {
+			try (PreparedStatement update = connection
+					.prepareStatement("UPDATE ROLES SET PERMISSIONS = ? WHERE ID = '2'")) {
+				update.setBytes(1, ("<permissions><!-- <class name=\"com.openbravo.pos.customers.CustomersPanel\"/> -->"
+						+ "<class name=\"custom.Unknown\"/></permissions>").getBytes(StandardCharsets.UTF_8));
+				update.executeUpdate();
+			}
+			Context context = new Context() {
+				@Override
+				public org.flywaydb.core.api.configuration.Configuration getConfiguration() {
+					return null;
+				}
+
+				@Override
+				public Connection getConnection() {
+					return connection;
+				}
+			};
+			V65__employee_customer_list_permission migration = new V65__employee_customer_list_permission();
+			migration.migrate(context);
+			migration.migrate(context);
+			assertTrue(roleContains(connection, "2", "custom.Unknown"));
+			assertTrue(roleContains(connection, "2", "com.openbravo.pos.customers.CustomersPanel"));
+			assertEquals(1,
+					activeRolePermissionOccurrences(connection, "2", "com.openbravo.pos.customers.CustomersPanel"));
+			try (PreparedStatement update = connection
+					.prepareStatement("UPDATE ROLES SET PERMISSIONS = ? WHERE ID = '2'")) {
+				update.setBytes(1, "<permissions/>".getBytes(StandardCharsets.UTF_8));
+				update.executeUpdate();
+			}
+			migration.migrate(context);
+			assertEquals(1,
+					activeRolePermissionOccurrences(connection, "2", "com.openbravo.pos.customers.CustomersPanel"));
 		}
 	}
 
@@ -557,6 +601,27 @@ public class DatabaseMigratorIT {
 			try (ResultSet results = statement.executeQuery()) {
 				results.next();
 				return new String(results.getBytes(1), StandardCharsets.UTF_8).contains(text);
+			}
+		}
+	}
+
+	private static int activeRolePermissionOccurrences(Connection connection, String id, String permission)
+			throws Exception {
+		try (PreparedStatement statement = connection.prepareStatement("SELECT PERMISSIONS FROM ROLES WHERE ID = ?")) {
+			statement.setString(1, id);
+			try (ResultSet results = statement.executeQuery()) {
+				results.next();
+				var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+						new InputSource(new StringReader(new String(results.getBytes(1), StandardCharsets.UTF_8))));
+				var classes = document.getDocumentElement().getElementsByTagName("class");
+				int count = 0;
+				for (int i = 0; i < classes.getLength(); i++) {
+					var name = classes.item(i).getAttributes().getNamedItem("name");
+					if (name != null && permission.equals(name.getNodeValue())) {
+						count++;
+					}
+				}
+				return count;
 			}
 		}
 	}
