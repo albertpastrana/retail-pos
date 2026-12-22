@@ -30,6 +30,18 @@ class RolePermissionsTest {
 	}
 
 	@Test
+	void salesRoleTemplatesCanOpenTheCustomerList() throws Exception {
+		String customersPanel = "com.openbravo.pos.customers.CustomersPanel";
+		for (String role : List.of("Seller", "Employee")) {
+			try (InputStream input = getClass()
+					.getResourceAsStream("/com/openbravo/pos/templates/Role." + role + ".xml")) {
+				String xml = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+				assertThat(RolePermissions.keys(xml)).as(role).contains(customersPanel);
+			}
+		}
+	}
+
+	@Test
 	void editingKnownKeysPreservesUnknownKeysAndOtherXmlNodes() throws Exception {
 		String xml = "<?xml version=\"1.0\"?><permissions><!-- retained -->"
 				+ "<class name=\"sales.Total\"/><class name=\"custom.Unknown\"/>"
