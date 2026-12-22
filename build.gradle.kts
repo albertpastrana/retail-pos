@@ -313,6 +313,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.forms.AdHocSqlMigrationImporterIT.rejectsUnsignedMigration",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.migratesEmptyDerby",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.addsExternalVoucherToCustomizedReceiptConditionsOnlyOnce",
+	"com.openbravo.pos.forms.DatabaseMigratorIT.addsCustomerListPermissionToExistingCustomizedEmployeeRoleOnlyOnce",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.readsFallbackCatalogPriceOverlay",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.readsFallbackCatalogFamilyByFamilyKey",
 	"com.openbravo.pos.forms.DatabaseMigratorIT.doesNotTreatBlankFallbackFamilyAsFamilyKey",
