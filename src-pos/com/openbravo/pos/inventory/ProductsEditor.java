@@ -128,6 +128,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		productAttributes.setSession(session, dirty);
 
 		m_jRef.getDocument().addDocumentListener(dirty);
+		m_jCode.getDocument().addDocumentListener(dirty);
 		brandEditor().getDocument().addDocumentListener(dirty);
 		DocumentListener familyPreview = new DocumentListener() {
 			public void insertUpdate(DocumentEvent e) {
@@ -215,8 +216,16 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jDelete.addActionListener(listener);
 	}
 
+	public void setDuplicateAction(ActionListener listener) {
+		m_jDuplicate.addActionListener(listener);
+	}
+
 	public String getProductName() {
 		return m_jName.getText();
+	}
+
+	void saveInsertedAttributes(String productId) throws BasicException {
+		productAttributes.save(productId);
 	}
 
 	private void saveProduct() {
@@ -229,7 +238,6 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 			if (m_bd.getState() == BrowsableEditableData.ST_INSERT) {
 				m_bd.saveData();
 				LOGGER.info("event=product_save_data_success product_id=" + m_id);
-				productAttributes.save((String) m_id);
 			} else {
 				productAttributes.save((String) m_id);
 				m_bd.saveData();
@@ -292,6 +300,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void writeValueEOF() {
+		m_jDuplicate.setEnabled(false);
 		storedModel = null;
 		batchOtherBaseline = null;
 
@@ -360,6 +369,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void writeValueInsert() {
+		m_jDuplicate.setEnabled(false);
 		storedModel = null;
 		batchOtherBaseline = null;
 
@@ -374,6 +384,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jName.setText(null);
 		m_jFamily.setText(null);
 		m_jBrand.setSelectedItem(null);
+		productAttributes.load(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
 		m_jCategory.setSelectedKey(null);
@@ -427,6 +438,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	public void writeValueDelete(Object value) {
+		m_jDuplicate.setEnabled(false);
 		batchOtherBaseline = null;
 
 		reportlock = true;
@@ -539,6 +551,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private String storedModel;
 
 	public void writeValueEdit(Object value) {
+		m_jDuplicate.setEnabled(true);
 
 		reportlock = true;
 		Object[] myprod = (Object[]) value;
@@ -607,6 +620,27 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		calculateMarginTax();
 		calculateMixCost();
 		batchOtherBaseline = batchOtherSnapshot();
+	}
+
+	/**
+	 * Populate a new draft without copying inventory or changing the source record.
+	 */
+	void writeValueDuplicate(Object value) {
+		writeValueEdit(value);
+		m_id = UUID.randomUUID().toString();
+		m_jTitle.setText(AppLocal.getIntString("label.recordnew"));
+		m_jStock.setText(null);
+		resetStockAdd();
+		m_purchaseCost = null;
+		m_jStockAdd.setEnabled(false);
+		m_jStockFactoryButton.setEnabled(false);
+		m_jStockWholesaleButton.setEnabled(false);
+		m_jDuplicate.setEnabled(false);
+		batchOtherBaseline = null;
+		calculateMixCost();
+		m_dirty.setDirty(true);
+		m_jRef.requestFocusInWindow();
+		m_jRef.selectAll();
 	}
 
 	public Object createValue() throws BasicException {
@@ -1104,20 +1138,14 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jDiscard = new javax.swing.JButton(AppLocal.getIntString("confirm.discard"));
 		m_jDelete = new javax.swing.JButton("Eliminar");
 		m_jDelete.setForeground(RetailPOSColors.danger());
-
-		m_jCode.addKeyListener(new KeyListener() {
-			public void keyPressed(KeyEvent ke) {
+		m_jDuplicate = new javax.swing.JButton(AppLocal.getIntString("button.duplicateProduct")) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				size.height = Math.max(48, size.height);
+				return size;
 			}
-
-			public void keyReleased(KeyEvent ke) {
-			}
-
-			public void keyTyped(KeyEvent ke) {
-				if (m_jCode.getText().length() == 13) {
-					m_jRef.setText(m_jCode.getText());
-				}
-			}
-		});
+		};
 
 		jTabbedPane1 = new javax.swing.JTabbedPane();
 		jTabbedPane1.addTab(AppLocal.getIntString("label.prodgeneral"),
@@ -1228,9 +1256,10 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	private JComponent buildActions() {
-		JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-		actions.add(m_jDiscard);
+		JPanel actions = new JPanel(new GridLayout(0, 2, 4, 4));
+		actions.add(m_jDuplicate);
 		actions.add(m_jDelete);
+		actions.add(m_jDiscard);
 		actions.add(m_jSave);
 		return actions;
 	}
@@ -1427,6 +1456,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private javax.swing.JButton m_jSave;
 	private javax.swing.JButton m_jDiscard;
 	private javax.swing.JButton m_jDelete;
+	private javax.swing.JButton m_jDuplicate;
 	private javax.swing.JCheckBox m_jVoucher;
 	private javax.swing.JTextField m_jStock;
 	private javax.swing.JTextField m_jStockAdd;
