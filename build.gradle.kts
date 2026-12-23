@@ -258,7 +258,10 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.config.TerminalConfigurationUiTest",
 	"com.openbravo.pos.customers.CustomersPanelLayoutTest",
 	"com.openbravo.pos.customers.CustomersPanelSelectionTest",
-	"com.openbravo.pos.customers.CustomerWhatsAppTest",
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.translatedIconButtonKeepsCompactSizeAndSpaceBindingAtSupportedScales",
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.normalizesOnlyPhoneNumbersWithoutAddingMessages",
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.clickUsesCurrentPhoneAndDisabledButtonDoesNothing",
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.customerDetailsFitTranslatedActionAndRefreshWhenPhoneChanges",
 	"com.openbravo.pos.forms.AdministrationWelcomeCatalogueEntryTest",
 	"com.openbravo.pos.forms.CatalogTsvParserTest",
 	"com.openbravo.pos.forms.ConfigurationStoreTest",
@@ -325,6 +328,7 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink",
 	"com.openbravo.pos.forms.CustomerVisitIT.derby",
 	"com.openbravo.pos.forms.CustomerVisitUiTest",
 	"com.openbravo.pos.forms.ReleaseNotesUiTest",
