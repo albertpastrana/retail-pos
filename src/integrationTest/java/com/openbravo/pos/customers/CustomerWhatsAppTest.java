@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 
 class CustomerWhatsAppTest {
 	@Test
-	void translatedButtonKeepsTouchTargetAndSpaceBindingAtSupportedScales() throws Exception {
+	void translatedIconButtonKeepsCompactSizeAndSpaceBindingAtSupportedScales() throws Exception {
 		String originalScale = System.getProperty("flatlaf.uiScale");
 		Locale originalLocale = Locale.getDefault();
 		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
@@ -55,11 +55,13 @@ class CustomerWhatsAppTest {
 								assertEquals(Float.parseFloat(scale),
 										com.formdev.flatlaf.util.UIScale.getUserScaleFactor());
 								assertTrue(
-										button.getPreferredSize().height >= com.formdev.flatlaf.util.UIScale.scale(48));
+										button.getPreferredSize().height >= com.formdev.flatlaf.util.UIScale.scale(32));
+								assertEquals(button.getPreferredSize().height, button.getPreferredSize().width);
+								assertNotNull(button.getIcon());
+								assertTrue(button.getText() == null || button.getText().isEmpty());
 								assertNotNull(button.getInputMap().get(javax.swing.KeyStroke.getKeyStroke("SPACE")));
-								assertTrue(button.getPreferredSize().width >= button.getFontMetrics(button.getFont())
-										.stringWidth(button.getText()) + button.getInsets().left
-										+ button.getInsets().right);
+								assertTrue(button.getPreferredSize().width >= button.getIcon().getIconWidth()
+										+ button.getInsets().left + button.getInsets().right);
 							}
 						}
 					}
@@ -90,7 +92,7 @@ class CustomerWhatsAppTest {
 			Timer closeFallback = new Timer(150, event -> {
 				for (java.awt.Window window : java.awt.Window.getWindows()) {
 					if (window instanceof JDialog dialog && dialog.isShowing()
-							&& button.getText().equals(dialog.getTitle())) {
+							&& button.getAccessibleContext().getAccessibleName().equals(dialog.getTitle())) {
 						try {
 							JTextField url = find(dialog, JTextField.class);
 							assertNotNull(url);
@@ -141,7 +143,7 @@ class CustomerWhatsAppTest {
 			button.setPhone("612 345 678");
 			assertTrue(button.isEnabled());
 			assertTrue(button.isFocusable());
-			assertTrue(button.getPreferredSize().height >= 48);
+			assertTrue(button.getPreferredSize().height >= 32);
 			button.doClick();
 			assertEquals(URI.create("https://wa.me/34612345678"), opened.getAndSet(null));
 			button.setPhone("+44 7700 900123");
@@ -175,15 +177,23 @@ class CustomerWhatsAppTest {
 							show.invoke(panel, customer);
 							field(panel, "tabs", JTabbedPane.class).setSelectedIndex(3);
 							CustomerWhatsApp button = field(panel, "whatsApp", CustomerWhatsApp.class);
-							assertEquals(AppLocal.getIntString("customer.whatsapp.open"), button.getText());
-							assertFalse(button.getText().startsWith("customer."));
+							assertEquals(AppLocal.getIntString("customer.whatsapp.open"),
+									button.getAccessibleContext().getAccessibleName());
+							assertEquals(AppLocal.getIntString("customer.whatsapp.open"), button.getToolTipText());
+							assertNotNull(button.getIcon());
+							assertTrue(button.getText() == null || button.getText().isEmpty());
 							for (int width : new int[]{900, 1200, 1600}) {
 								panel.setSize(width, 800);
 								layout(panel);
 								assertTrue(button.isEnabled());
 								assertTrue(button.getWidth() >= button.getPreferredSize().width,
 										language + " width=" + width + " button=" + button.getWidth());
-								assertTrue(button.getHeight() >= 48);
+								assertTrue(button.getHeight() >= 32);
+								JTextField phone = field(panel, "phone", JTextField.class);
+								assertEquals(phone.getParent(), button.getParent());
+								assertEquals(phone.getY(), button.getY());
+								assertTrue(button.getX() > phone.getX() + phone.getWidth());
+								assertEquals(button.getPreferredSize().width, button.getWidth());
 								Path directory = Path.of("build/reports/customer-whatsapp");
 								Files.createDirectories(directory);
 								BufferedImage image = new BufferedImage(width, 800, BufferedImage.TYPE_INT_RGB);

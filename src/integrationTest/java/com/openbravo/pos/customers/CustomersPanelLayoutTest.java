@@ -282,7 +282,7 @@ class CustomersPanelLayoutTest {
 						Rectangle maxDebtBounds = SwingUtilities.convertRectangle(maxDebt.getParent(),
 								maxDebt.getBounds(), panel);
 						assertEquals(phoneBounds.y, maxDebtBounds.y);
-						assertEquals(phoneBounds.width, maxDebtBounds.width);
+						assertEquals(phone.getParent().getWidth(), maxDebtBounds.width);
 						assertTrue(phoneBounds.x + phoneBounds.width < maxDebtBounds.x);
 						JButton save = field(panel, "save", JButton.class);
 						JButton cancel = field(panel, "cancel", JButton.class);

@@ -1,9 +1,11 @@
 package com.openbravo.pos.customers;
 
 import com.openbravo.pos.forms.AppLocal;
+import com.openbravo.pos.util.PosIcons;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.Dimension;
+import java.awt.Insets;
 import java.net.URI;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -29,9 +31,14 @@ final class CustomerWhatsApp extends JButton {
 	}
 
 	CustomerWhatsApp(String phone, LinkOpener opener) {
-		super(AppLocal.getIntString("customer.whatsapp.open"));
+		super(PosIcons.whatsApp());
+		getAccessibleContext().setAccessibleName(AppLocal.getIntString("customer.whatsapp.open"));
+		putClientProperty(com.formdev.flatlaf.FlatClientProperties.MINIMUM_WIDTH, 0);
+		setMargin(com.formdev.flatlaf.util.UIScale.scale(new Insets(4, 4, 4, 4)));
 		Dimension size = getPreferredSize();
-		setPreferredSize(new Dimension(size.width, Math.max(com.formdev.flatlaf.util.UIScale.scale(48), size.height)));
+		// Compact secondary contact action: align with the phone, not payment buttons.
+		int side = Math.max(com.formdev.flatlaf.util.UIScale.scale(32), Math.max(size.width, size.height));
+		setPreferredSize(new Dimension(side, side));
 		setPhone(phone);
 		addActionListener(event -> {
 			if (link == null)
@@ -46,7 +53,8 @@ final class CustomerWhatsApp extends JButton {
 				url.setEditable(false);
 				url.selectAll();
 				fallback.add(url, BorderLayout.CENTER);
-				JOptionPane.showMessageDialog(this, fallback, getText(), JOptionPane.INFORMATION_MESSAGE);
+				JOptionPane.showMessageDialog(this, fallback, getAccessibleContext().getAccessibleName(),
+						JOptionPane.INFORMATION_MESSAGE);
 			}
 		});
 	}
@@ -54,7 +62,8 @@ final class CustomerWhatsApp extends JButton {
 	void setPhone(String phone) {
 		link = linkFor(phone);
 		setEnabled(link != null);
-		setToolTipText(link == null ? AppLocal.getIntString("customer.whatsapp.invalidPhone") : link.toString());
+		setToolTipText(AppLocal.getIntString("customer.whatsapp.open")
+				+ (link == null ? ": " + AppLocal.getIntString("customer.whatsapp.invalidPhone") : ""));
 	}
 
 	static URI linkFor(String phone) {

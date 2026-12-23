@@ -10,6 +10,7 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 
 - Cover both customer details in Customers and the customer sheet opened from sales.
 - Use a shared secondary action, with no automatic message, database write, list action or debt reminder.
+- Review update: use a compact icon-only WhatsApp button immediately to the right of the phone in both surfaces, not a full-width text action below it. Keep the localized action name as tooltip/accessibility label. A 32-logical-pixel secondary button is intentional to align with the phone field; it is not a primary/touch-payment action.
 - Normalize formatting and international `+`/`00` prefixes. Spanish nine-digit mobile numbers starting with 6 or 7 use country code 34; other numbers require an international-format number (8–15 digits, no leading zero).
 - Disable missing or malformed numbers. Format validation cannot establish whether the number has a WhatsApp account.
 - If browser launch is unavailable or fails, show a localized explanation and a selectable link.
@@ -17,12 +18,12 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 
 ## Done when
 
-- Both customer detail surfaces show a keyboard-accessible, touch-sized Open WhatsApp action near the phone.
+- Both customer detail surfaces show a keyboard-accessible, compact icon-only WhatsApp action immediately to the right of the phone.
 - A click opens only the normalized HTTPS wa.me link; empty and malformed phones disable it.
 - English, Spanish and Catalan labels and fallback messages are provided.
 - Automated normalization, action and layout checks pass; untested live browser handoff is documented.
 
-## Shipped
+## Previous verification (before icon-only review update)
 
 - Shared `src-pos/com/openbravo/pos/customers/CustomerWhatsApp.java` button used in `CustomerSheet.java` and `CustomersPanel.java`.
 - In the Customers Data tab, the button sits directly below the phone to preserve the two-column form at compact widths. In the sales sheet, it sits beside the phone. Phone edits immediately refresh the destination without saving customer changes.
@@ -32,3 +33,13 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 - Customer Data-tab offscreen captures: `build/reports/customer-whatsapp/` at 900/1200/1600px, both themes, EN/ES/CA. Inspected CA light 900px and ES dark 1200px. Customer sheet tests cover valid/invalid/missing phones and existing payment/resize flow.
 - Manual live WhatsApp/browser handoff, physical keyboard/touch focus traversal and actual workstation display scaling were not exercised. Full database-service CI was not run locally; no migration or schema changes.
 - macOS AWT emitted native null-peer accessibility warnings during the UI run; assertions passed. Existing Gradle/Java deprecation warnings remain.
+
+## Shipped
+
+- Review update supersedes the original below-phone text-button layout above: both surfaces now use the same compact, square, icon-only button to the right of the phone. Phone field keeps the remaining width.
+- Added the theme-aware WhatsApp SVG mark from Simple Icons (CC0), loaded through `PosIcons.whatsApp()`. No screen-local brand colour or bitmap scaling.
+- Localized Open WhatsApp action retained as tooltip, accessible name and fallback-dialog title. Invalid phones keep the localized explanation. Browser handoff/normalization behaviour unchanged.
+- Intentional secondary-control geometry: minimum 32 logical px, square, sized to icon/content and scaled by FlatLaf, rather than the former full-width 48px text action.
+- Updated automated tests cover icon presence, no visible text, translated accessibility/tooltip, square compact size and Space binding at 100/125/150/200%, plus same-row right-of-phone geometry at 900/1200/1600px. Customer sheet tests locate the action by accessible name.
+- PASS after review update: `./gradlew spotlessApply`; customer fast tests; Derby `CreditReturnUiTest`; full `./gradlew fastTest check verifyTestLaneCoverage` (223 fast tests, zero failures). Offscreen captures regenerated and inspected CA light 900px and ES dark 1200px.
+- Live browser/WhatsApp handoff and physical keyboard/touch tests remain untested, as documented above.
