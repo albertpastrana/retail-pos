@@ -15,6 +15,7 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 - Disable missing or malformed numbers. Format validation cannot establish whether the number has a WhatsApp account.
 - If browser launch is unavailable or fails, show a localized explanation and a selectable link.
 - Existing unrelated in-progress tickets and local untracked files are not part of this task.
+- CI follow-up: the real browser-failure dialog test requires a display. Run it in the existing Xvfb-backed Derby lane, keeping the other four WhatsApp tests in headless fastTest. Do not skip the dialog test or weaken its assertions.
 
 ## Done when
 
@@ -43,3 +44,11 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 - Updated automated tests cover icon presence, no visible text, translated accessibility/tooltip, square compact size and Space binding at 100/125/150/200%, plus same-row right-of-phone geometry at 900/1200/1600px. Customer sheet tests locate the action by accessible name.
 - PASS after review update: `./gradlew spotlessApply`; customer fast tests; Derby `CreditReturnUiTest`; full `./gradlew fastTest check verifyTestLaneCoverage` (223 fast tests, zero failures). Offscreen captures regenerated and inspected CA light 900px and ES dark 1200px.
 - Live browser/WhatsApp handoff and physical keyboard/touch tests remain untested, as documented above.
+
+### CI display-lane correction
+
+- Reproduced CI failure locally with `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew fastTest --tests 'com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink'`: `HeadlessException`.
+- Corrected only the method-to-lane assignments in `build.gradle.kts`: four headless-compatible WhatsApp tests remain in `fastTest`; the real fallback-dialog test runs in `derbyTest`, already launched by CI with `xvfb-run`. No production changes, skipped dialog coverage, or reduced assertions.
+- PASS: `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest` (222 tests, zero failures, five existing skips).
+- PASS: `./gradlew derbyTest --tests 'com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink' check` (dialog test executes, no skip/failure).
+- Total test inventory remains 367, with each test assigned to exactly one lane. Remote CI must be green before the authorised rebase merge.
