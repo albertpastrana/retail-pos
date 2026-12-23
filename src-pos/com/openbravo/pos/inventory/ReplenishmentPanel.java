@@ -227,6 +227,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JTextArea detailNote;
 	private JLabel detailCustomer;
 	private JLabel detailCustomerPhone;
+	private CustomerWhatsApp detailCustomerWhatsApp;
 	private JButton detailCustomerButton;
 	private JButton detailSave, detailUndo, nextStep, detailDelete;
 	private JTextArea detailProduct;
@@ -2528,14 +2529,16 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailSupplierChange = new JButton(AppLocal.getIntString("Replenishment.AssignSupplier"));
 		detailSupplierChange.addActionListener(e -> showSupplierMenu(detailSupplierChange));
 		JPanel supplierLine = detailLine("Replenishment.Supplier", detailSupplierName, detailSupplierChange);
-		detailCustomer = new JLabel();
+		// Reserve the content-derived name line before the detail card is measured.
+		detailCustomer = new JLabel(" ");
 		detailCustomerPhone = customerPhoneLabel();
+		detailCustomerWhatsApp = new CustomerWhatsApp(null);
 		detailCustomer.setVerticalAlignment(JLabel.CENTER);
 		detailCustomer.setForeground(RetailPOSColors.ink());
 		detailCustomerButton = new JButton(AppLocal.getIntString("Replenishment.AssignCustomer"));
 		detailCustomerButton.addActionListener(e -> chooseDetailCustomer());
 		JPanel customerLine = detailLine("Replenishment.CustomerColumn",
-				customerValuePanel(detailCustomer, detailCustomerPhone), detailCustomerButton);
+				customerValuePanel(detailCustomer, detailCustomerPhone, detailCustomerWhatsApp), detailCustomerButton);
 		JPanel statusLine = new JPanel(new GridBagLayout());
 		GridBagConstraints statusCell = new GridBagConstraints();
 		statusCell.anchor = GridBagConstraints.LINE_START;
@@ -2644,13 +2647,26 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		return label;
 	}
 	private static JPanel customerValuePanel(JLabel name, JLabel phone) {
+		return customerValuePanel(name, phone, null);
+	}
+	private static JPanel customerValuePanel(JLabel name, JLabel phone, CustomerWhatsApp whatsApp) {
 		JPanel value = new JPanel();
 		value.setLayout(new BoxLayout(value, BoxLayout.Y_AXIS));
 		value.setOpaque(false);
 		name.setAlignmentX(Component.LEFT_ALIGNMENT);
 		phone.setAlignmentX(Component.LEFT_ALIGNMENT);
 		value.add(name);
-		value.add(phone);
+		if (whatsApp == null) {
+			value.add(phone);
+		} else {
+			name.setMaximumSize(new Dimension(Integer.MAX_VALUE, name.getFontMetrics(name.getFont()).getHeight()));
+			JPanel contact = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+			contact.setOpaque(false);
+			contact.setAlignmentX(Component.LEFT_ALIGNMENT);
+			contact.add(phone);
+			contact.add(whatsApp);
+			value.add(contact);
+		}
 		return value;
 	}
 	private static void showCustomerPhone(JLabel label, String phone) {
@@ -3035,6 +3051,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailCustomer.setText(name);
 		detailCustomer.setToolTipText(name);
 		showCustomerPhone(detailCustomerPhone, phone);
+		detailCustomerWhatsApp.setPhone(phone);
 	}
 	private void saveForm() {
 		if (editingEntry == null && formProduct == null && formCode.getText().trim().isEmpty()
@@ -3222,6 +3239,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		formDescription.setEditable(true);
 		formNoteArea.setText("");
 		formCustomer = null;
+		detailCustomerWhatsApp.setPhone(null);
 		formProduct = null;
 		formCode.setEditable(true);
 		formCode.setVisible(true);

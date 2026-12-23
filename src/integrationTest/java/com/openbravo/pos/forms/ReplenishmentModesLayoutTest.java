@@ -298,9 +298,11 @@ class ReplenishmentModesLayoutTest {
 		javax.swing.JLabel customerPhone = field(panel, "detailCustomerPhone", javax.swing.JLabel.class);
 		assertTrue(customerPhone.isVisible());
 		assertEquals("34600123456", customerPhone.getText());
+		assertCustomerContact(panel);
 		assertNextStepHeight(panel);
 		panel.getActionMap().get("closeDetail").actionPerformed(null);
 		assertEquals(0, table.getSelectedRowCount(), "Escape returns to the new-request form");
+		assertFalse(field(panel, "detailCustomerWhatsApp", javax.swing.JButton.class).isEnabled());
 		table.setRowSelectionInterval(customerRow, customerRow);
 		field(panel, "closeDetail", javax.swing.JButton.class).doClick();
 		assertEquals(0, table.getSelectedRowCount(), "Close returns to the new-request form");
@@ -333,6 +335,7 @@ class ReplenishmentModesLayoutTest {
 		javax.swing.JLabel customerPhone = field(panel, "detailCustomerPhone", javax.swing.JLabel.class);
 		assertTrue(customerPhone.isVisible());
 		assertEquals("34600123456", customerPhone.getText());
+		assertCustomerContact(panel);
 		javax.swing.JButton change = field(panel, "detailCustomerButton", javax.swing.JButton.class);
 		assertTrue(Math.abs(customer.getParent().getY() + customer.getParent().getHeight() / 2 - change.getY()
 				- change.getHeight() / 2) <= 2);
@@ -347,6 +350,24 @@ class ReplenishmentModesLayoutTest {
 		int minimum = com.formdev.flatlaf.util.UIScale.scale(48);
 		assertTrue(next.getHeight() >= minimum && next.getHeight() <= minimum + 4,
 				"Detail action: " + next.getHeight() + " preferred=" + next.getPreferredSize().height);
+	}
+	private static void assertCustomerContact(ReplenishmentPanel panel) throws Exception {
+		javax.swing.JLabel customer = field(panel, "detailCustomer", javax.swing.JLabel.class);
+		javax.swing.JLabel phone = field(panel, "detailCustomerPhone", javax.swing.JLabel.class);
+		javax.swing.JButton contact = field(panel, "detailCustomerWhatsApp", javax.swing.JButton.class);
+		assertTrue(customer.getHeight() >= customer.getFontMetrics(customer.getFont()).getHeight(),
+				"Customer name must not disappear above the phone action");
+		assertTrue(customer.getWidth() >= customer.getFontMetrics(customer.getFont()).stringWidth(customer.getText()),
+				"Customer name must remain readable above the phone action");
+		assertTrue(contact.isEnabled());
+		assertEquals(phone.getParent(), contact.getParent());
+		assertTrue(contact.getWidth() >= contact.getPreferredSize().width);
+		assertTrue(contact.getHeight() >= contact.getPreferredSize().height);
+		assertTrue(contact.getX() > phone.getX() + phone.getWidth());
+		java.awt.Rectangle bounds = javax.swing.SwingUtilities.convertRectangle(contact.getParent(),
+				contact.getBounds(), customer.getParent());
+		assertTrue(bounds.y >= customer.getY() + customer.getHeight());
+		assertTrue(bounds.y + bounds.height <= customer.getParent().getHeight());
 	}
 	private static int customerRow(JTable table) {
 		for (int row = 0; row < table.getRowCount(); row++)
