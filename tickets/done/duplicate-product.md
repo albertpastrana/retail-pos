@@ -21,7 +21,7 @@ The editor action area uses two rows of two content-sized/touch-height actions:
 adding a fourth action to the previous FlowLayout clipped wrapped buttons at the
 480px editor width. New-product attribute persistence must run before the browser
 reloads the inserted product, including saves through pending-change dialogs.
-Product insertion and its attributes share one transaction.
+Product inserts/updates and their attributes share one transaction.
 
 ## Done when
 
@@ -33,6 +33,27 @@ Product insertion and its attributes share one transaction.
 - Barcode typing, scanner-style entry and paste never change the reference.
 - Automated checks cover duplication, persistence, independent identifiers and
   action labels/layout in English, Spanish and Catalan.
+
+## PR review follow-up (2026-12-23)
+
+- Persist pending attribute edits atomically on updates as well as inserts,
+  including Duplicate → Save; preserve Discard/Cancel.
+- Read duplication details strictly before leaving the source record. A failed
+  image/wholesale/attribute read must leave the source editor available for retry,
+  while successfully empty values remain valid.
+- Additional barcode windows must keep the saved product identity they opened
+  for; refuse opening for unsaved drafts and surface save failures without
+  dismissing the window.
+- User authorised fixing CI/review findings and rebase-merging PR #221 only
+  after required checks are green.
+- All three findings are fixed. Regression coverage edits attributes through
+  Duplicate → Save/Discard/Cancel, rolls back invalid-attribute updates, injects
+  failures for all three detail reads, checks valid empty values and retry, and
+  drives a saved-product alias window across duplication with a failed save,
+  rollback, retained window and successful retry against the captured identity.
+- Review-fix verification:
+  `./gradlew spotlessApply check verifyTestLaneCoverage integrationTest --tests com.openbravo.pos.inventory.ProductDuplicationUiTest --tests com.openbravo.pos.inventory.BrandEditingUiTest --tests com.openbravo.pos.inventory.CategoryPickerTest --tests com.openbravo.pos.inventory.ProductBatchNavigatorUiTest --tests com.openbravo.data.user.PendingChangesDialogTest`
+  passed (16 passed, 1 optional physical-keyboard test skipped).
 
 ## Verification
 

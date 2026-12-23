@@ -79,28 +79,42 @@ public class ProductAttributesPanel extends JPanel {
 	}
 
 	public void load(String productId) {
+		try {
+			setAttributes(readAttributes(productId));
+			LOGGER.info("event=product_attributes_loaded product_id=" + productId + " rows=" + attributeRows.size());
+		} catch (BasicException exception) {
+			setAttributes(Collections.emptyList());
+			LOGGER.log(Level.WARNING, "event=product_attributes_load_failed product_id=" + productId, exception);
+		}
+	}
+
+	List<String[]> readAttributes(String productId) throws BasicException {
+		List<String[]> result = new ArrayList<>();
+		if (productId == null)
+			return result;
+		if (session == null)
+			throw new BasicException("Cannot load product attributes without a database session");
+		try (PreparedStatement statement = session.getConnection().prepareStatement(
+				"SELECT ATTRIBUTE_KEY, ATTRIBUTE_VALUE FROM PRODUCT_ATTRIBUTES WHERE PRODUCT_ID = ? ORDER BY ATTRIBUTE_KEY")) {
+			statement.setString(1, productId);
+			try (ResultSet rows = statement.executeQuery()) {
+				while (rows.next())
+					result.add(new String[]{rows.getString(1), rows.getString(2)});
+			}
+			return result;
+		} catch (SQLException exception) {
+			throw new BasicException(exception);
+		}
+	}
+
+	void setAttributes(List<String[]> values) {
 		loading = true;
-		int loadedRows = 0;
 		try {
 			attributeRows.clear();
 			rows.removeAll();
-			if (productId != null && session != null) {
-				try (PreparedStatement statement = session.getConnection().prepareStatement(
-						"SELECT ATTRIBUTE_KEY, ATTRIBUTE_VALUE FROM PRODUCT_ATTRIBUTES WHERE PRODUCT_ID = ? ORDER BY ATTRIBUTE_KEY")) {
-					statement.setString(1, productId);
-					try (ResultSet result = statement.executeQuery()) {
-						while (result.next()) {
-							addRow(result.getString(1), result.getString(2));
-							loadedRows++;
-						}
-					}
-				} catch (SQLException exception) {
-					LOGGER.log(Level.WARNING, "event=product_attributes_load_failed product_id=" + productId,
-							exception);
-				}
-			}
+			for (String[] value : values)
+				addRow(value[0], value[1]);
 			refreshRows();
-			LOGGER.info("event=product_attributes_loaded product_id=" + productId + " rows=" + loadedRows);
 		} finally {
 			loading = false;
 		}

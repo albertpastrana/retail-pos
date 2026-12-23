@@ -85,15 +85,23 @@ class ProductDuplicationUiTest {
 							}
 							assertEquals("source", ((Object[]) editor.createValue())[0]);
 							Object[] original = (Object[]) editor.createValue();
+							ProductAttributesPanel attributes = field(editor, "productAttributes",
+									ProductAttributesPanel.class);
+							if (language.equals("en") && !dark)
+								verifyFailedDetailReads(panel, editor, sales, session);
 							JButton duplicate = field(editor, "m_jDuplicate", JButton.class);
 							assertEquals(AppLocal.getIntString("button.duplicateProduct"), duplicate.getText());
 							assertTrue(duplicate.isEnabled());
 							JTextField pendingBarcode = field(editor, "m_jCode", JTextField.class);
 							pendingBarcode.setText("pending-source");
+							editAttribute(attributes, "value", "Red");
 							answerDialog(duplicate::doClick, "confirm.cancel");
 							assertEquals(BrowsableEditableData.ST_UPDATE, data.getState());
 							assertTrue(panel.dirty().isDirty());
 							assertEquals("pending-source", pendingBarcode.getText());
+							assertEquals(List.of("Colour", "Red"), attributes.batchSnapshot());
+							assertEquals("Blue", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES",
+									"PRODUCT_ID", "source", "ATTRIBUTE_VALUE"));
 							assertEquals("source", BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID",
 									"source", "CODE"));
 							answerDialog(duplicate::doClick, "confirm.discard");
@@ -114,8 +122,6 @@ class ProductDuplicationUiTest {
 							assertNull(copy[19]);
 							assertNull(copy[21]);
 							assertNull(copy[23]);
-							ProductAttributesPanel attributes = field(editor, "productAttributes",
-									ProductAttributesPanel.class);
 							assertEquals(List.of("Colour", "Blue"), attributes.batchSnapshot());
 							assertFalse(field(editor, "m_jStockAdd", JTextField.class).isEnabled());
 							JTextField reference = field(editor, "m_jRef", JTextField.class);
@@ -187,8 +193,18 @@ class ProductDuplicationUiTest {
 							barcode.setText("changed-" + id);
 							assertTrue(panel.dirty().isDirty());
 							assertEquals(savedReference, reference.getText());
+							editAttribute(attributes, "key", "");
+							assertThrows(com.openbravo.basic.BasicException.class, data::saveData);
+							assertEquals("barcode-" + id,
+									BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", id, "CODE"),
+									"Invalid attributes roll back product updates too");
+							editAttribute(attributes, "key", "Colour");
+							editAttribute(attributes, "value", "Red");
 							answerDialog(duplicate::doClick, "confirm.save");
 							assertEquals(BrowsableEditableData.ST_INSERT, data.getState());
+							assertEquals("Red", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES",
+									"PRODUCT_ID", id, "ATTRIBUTE_VALUE"));
+							assertEquals(List.of("Colour", "Red"), attributes.batchSnapshot());
 							String navigationId = (String) ((Object[]) editor.createValue())[0];
 							assertEquals("changed-" + id, barcode.getText());
 							reference.setText("navigation-" + navigationId);
@@ -201,7 +217,7 @@ class ProductDuplicationUiTest {
 									throw new RuntimeException(error);
 								}
 							}, "confirm.save");
-							assertEquals("Blue", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES",
+							assertEquals("Red", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES",
 									"PRODUCT_ID", navigationId, "ATTRIBUTE_VALUE"));
 							assertFalse(panel.dirty().isDirty());
 							ProductTableNavigator navigator = field(panel, "batchNavigator",
@@ -212,6 +228,8 @@ class ProductDuplicationUiTest {
 							assertEquals(BrowsableEditableData.ST_UPDATE, data.getState());
 							assertEquals(navigationId, ((Object[]) editor.createValue())[0]);
 							pending.clear();
+							if (language.equals("ca") && dark)
+								verifyAliasIdentityAndFailures(panel, editor, session, navigationId);
 							editor.writeValueInsert();
 							assertTrue(attributes.batchSnapshot().isEmpty());
 							assertFalse(duplicate.isEnabled());
@@ -237,6 +255,107 @@ class ProductDuplicationUiTest {
 		DirtyManager dirty() {
 			return dirty;
 		}
+	}
+
+	private static void editAttribute(ProductAttributesPanel attributes, String name, String value) throws Exception {
+		Object row = field(attributes, "attributeRows", List.class).get(0);
+		field(row, name, JComboBox.class).getEditor().setItem(value);
+	}
+
+	private static void verifyFailedDetailReads(TestPanel panel, ProductsEditor editor, DataLogicSales sales,
+			Session session) throws Exception {
+		Object[] before = (Object[]) editor.createValue();
+		Object imageLoader = field(editor, "loadimage", Object.class);
+		Field loader = ProductsEditor.class.getDeclaredField("loadimage");
+		loader.setAccessible(true);
+		try {
+			loader.set(editor, Proxy.newProxyInstance(getLoader(),
+					new Class[]{com.openbravo.data.loader.SentenceFind.class}, (proxy, method, args) -> {
+						throw new com.openbravo.basic.BasicException("Injected image read failure");
+					}));
+			assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
+		} finally {
+			loader.set(editor, imageLoader);
+		}
+		try (Statement sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("RENAME COLUMN PRODUCTS.PRICEBUY_WHOLESALE TO UNAVAILABLE_WHOLESALE");
+			try {
+				assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
+			} finally {
+				sql.executeUpdate("RENAME COLUMN PRODUCTS.UNAVAILABLE_WHOLESALE TO PRICEBUY_WHOLESALE");
+			}
+			sql.executeUpdate("RENAME TABLE PRODUCT_ATTRIBUTES TO UNAVAILABLE_ATTRIBUTES");
+			try {
+				assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
+			} finally {
+				sql.executeUpdate("RENAME TABLE UNAVAILABLE_ATTRIBUTES TO PRODUCT_ATTRIBUTES");
+			}
+		}
+		assertEquals(BrowsableEditableData.ST_UPDATE, panel.data().getState());
+		assertFalse(panel.dirty().isDirty());
+		assertTrue(field(editor, "m_jDuplicate", JButton.class).isEnabled());
+		assertArrayEquals(before, (Object[]) editor.createValue(), "Failed reads leave the source editor untouched");
+		assertEquals(List.of("Colour", "Blue"),
+				field(editor, "productAttributes", ProductAttributesPanel.class).batchSnapshot());
+		BrandServiceTest.product(session.getConnection(), "empty-details", "Example");
+		Object[] empty = before.clone();
+		empty[0] = "empty-details";
+		ProductsEditor.DuplicateDraft draft = editor.prepareDuplicate(empty);
+		assertNull(draft.image());
+		assertNull(draft.wholesale());
+		assertTrue(draft.attributes().isEmpty(), "Successfully empty details remain valid");
+		assertNotNull(editor.prepareDuplicate(before), "Retry succeeds after the read failures are removed");
+	}
+
+	private static void verifyAliasIdentityAndFailures(TestPanel panel, ProductsEditor editor, Session session,
+			String savedId) throws Exception {
+		try (var sql = session.getConnection()
+				.prepareStatement("INSERT INTO BARCODE_TABLE (PID, CODE) VALUES (?, ?)")) {
+			sql.setString(1, savedId);
+			sql.setString(2, "preserved-alias");
+			sql.executeUpdate();
+		}
+		JButton aliases = buttons(editor).stream()
+				.filter(button -> AppLocal.getIntString("button.productbarcodes").equals(button.getText())).findFirst()
+				.orElseThrow();
+		aliases.doClick();
+		JFrame window = java.util.Arrays.stream(Window.getWindows())
+				.filter(candidate -> candidate instanceof JFrame && candidate.isShowing())
+				.map(candidate -> (JFrame) candidate)
+				.filter(candidate -> buttons(candidate).stream().anyMatch(button -> "Afegeix".equals(button.getText())))
+				.findFirst().orElseThrow();
+		try {
+			List<JTextField> fields = new ArrayList<>();
+			for (Component child : window.getContentPane().getComponents())
+				if (child instanceof JTextField field)
+					fields.add(field);
+			assertEquals("preserved-alias", fields.get(0).getText());
+			JButton submit = buttons(window).stream().filter(button -> "Afegeix".equals(button.getText())).findFirst()
+					.orElseThrow();
+			field(editor, "m_jDuplicate", JButton.class).doClick();
+			assertEquals(BrowsableEditableData.ST_INSERT, panel.data().getState());
+			String draftId = (String) ((Object[]) editor.createValue())[0];
+			answerDialog(aliases::doClick, null);
+			fields.get(0).setText("X".repeat(300));
+			answerDialog(submit::doClick, null);
+			assertTrue(window.isShowing(), "A failed alias save leaves the window open for retry");
+			assertEquals("preserved-alias",
+					BrandServiceTest.value(session.getConnection(), "BARCODE_TABLE", "PID", savedId, "CODE"),
+					"Failed replacement rolls back the alias deletion");
+			fields.get(0).setText("updated-alias");
+			submit.doClick();
+			assertFalse(window.isShowing());
+			assertEquals("updated-alias",
+					BrandServiceTest.value(session.getConnection(), "BARCODE_TABLE", "PID", savedId, "CODE"));
+			assertNull(BrandServiceTest.value(session.getConnection(), "BARCODE_TABLE", "PID", draftId, "CODE"));
+			field(editor, "m_jDiscard", JButton.class).doClick();
+		} finally {
+			window.dispose();
+		}
+	}
+
+	private static ClassLoader getLoader() {
+		return com.openbravo.data.loader.SentenceFind.class.getClassLoader();
 	}
 
 	private static <T> T field(Object object, String name, Class<T> type) throws Exception {
@@ -269,7 +388,8 @@ class ProductDuplicationUiTest {
 						throw new AssertionError("Unexpected additional dialog: " + dialog.getTitle());
 					List<JButton> buttons = buttons(dialog);
 					if (key == null) {
-						buttons.get(0).doClick();
+						JButton defaultButton = dialog.getRootPane().getDefaultButton();
+						(defaultButton == null ? buttons.get(0) : defaultButton).doClick();
 					} else {
 						assertEquals(LocalRes.getIntString("confirm.cancel"),
 								dialog.getRootPane().getDefaultButton().getText());
