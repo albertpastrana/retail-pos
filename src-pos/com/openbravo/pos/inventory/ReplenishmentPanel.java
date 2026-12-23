@@ -18,6 +18,7 @@ import com.openbravo.pos.ticket.ProductInfoExt;
 import com.openbravo.pos.theme.RetailPOSColors;
 import com.openbravo.pos.theme.RetailPOSTheme;
 import com.openbravo.pos.util.PosIcons;
+import com.openbravo.pos.customers.CustomerWhatsApp;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.FlowLayout;
@@ -100,8 +101,32 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		}
 	};
 	private final JTable table = new JTable(model) {
+		private ReplenishmentEntry pressedCustomer;
+
 		@Override
 		protected void processMouseEvent(java.awt.event.MouseEvent event) {
+			ReplenishmentEntry contact = customerContactAt(event.getPoint());
+			boolean plainLeft = javax.swing.SwingUtilities.isLeftMouseButton(event) && !event.isShiftDown()
+					&& !event.isControlDown() && !event.isMetaDown() && !event.isAltDown();
+			if (event.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED) {
+				pressedCustomer = null;
+				if (plainLeft && contact != null) {
+					pressedCustomer = contact;
+					requestFocusInWindow();
+					return;
+				}
+			}
+			if (event.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED && pressedCustomer != null) {
+				ReplenishmentEntry pressed = pressedCustomer;
+				pressedCustomer = null;
+				if (plainLeft && contact == pressed && event.getClickCount() == 1)
+					openCustomerWhatsApp(contact.customerPhone);
+				return;
+			}
+			if (event.getID() == java.awt.event.MouseEvent.MOUSE_CLICKED && plainLeft && contact != null)
+				return;
+			if (event.getID() == java.awt.event.MouseEvent.MOUSE_EXITED)
+				setCursor(java.awt.Cursor.getDefaultCursor());
 			if (event.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED && isGroupRow(rowAtPoint(event.getPoint())))
 				return;
 			if (event.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED && isCheckboxColumn(event.getPoint())) {
@@ -118,6 +143,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			if (event.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED && isCheckboxColumn(event.getPoint()))
 				return;
 			super.processMouseEvent(event);
+		}
+
+		@Override
+		protected void processMouseMotionEvent(java.awt.event.MouseEvent event) {
+			if (event.getID() == java.awt.event.MouseEvent.MOUSE_MOVED)
+				setCursor(java.awt.Cursor.getPredefinedCursor(customerContactAt(event.getPoint()) == null
+						? java.awt.Cursor.DEFAULT_CURSOR
+						: java.awt.Cursor.HAND_CURSOR));
+			super.processMouseMotionEvent(event);
 		}
 		private boolean isCheckboxColumn(java.awt.Point point) {
 			int viewColumn = columnAtPoint(point);
@@ -138,6 +172,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				ReplenishmentEntry entry = visibleRows.get(convertRowIndexToModel(row));
 				if (modelColumn == 5)
 					return supplierName(entry.supplierId);
+				if (modelColumn == 2 && CustomerWhatsApp.linkFor(entry.customerPhone) != null)
+					return AppLocal.getIntString("customer.whatsapp.open") + " (Alt+W) — "
+							+ (valueOrEmpty(entry.customerName) + " " + valueOrEmpty(entry.customerPhone)).trim();
 				return modelColumn == 1
 						? entry.productId == null
 								? entry.displayName()
@@ -148,6 +185,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			return super.getToolTipText(event);
 		}
 	};
+
 	private JButton findProduct;
 	private JButton customerButton;
 	private JPanel productButtons;
@@ -350,6 +388,18 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	}
 	private boolean isGroupRow(int row) {
 		return row >= 0 && row < visibleRows.size() && visibleRows.get(table.convertRowIndexToModel(row)) == null;
+	}
+	private ReplenishmentEntry customerContactAt(java.awt.Point point) {
+		int column = table.columnAtPoint(point);
+		int row = table.rowAtPoint(point);
+		if (column < 0 || table.convertColumnIndexToModel(column) != 2 || row < 0 || isGroupRow(row))
+			return null;
+		ReplenishmentEntry entry = visibleRows.get(table.convertRowIndexToModel(row));
+		return entry != null && CustomerWhatsApp.linkFor(entry.customerPhone) != null ? entry : null;
+	}
+
+	protected void openCustomerWhatsApp(String phone) {
+		CustomerWhatsApp.open(this, phone);
 	}
 	private static javax.swing.Icon warningDot() {
 		return new javax.swing.Icon() {
@@ -1068,6 +1118,19 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			}
 		});
 		table.getInputMap().put(KeyStroke.getKeyStroke("ESCAPE"), "clearRequests");
+		table.getInputMap().put(KeyStroke.getKeyStroke("alt W"), "customerWhatsApp");
+		table.getActionMap().put("customerWhatsApp",
+				new AbstractAction(AppLocal.getIntString("customer.whatsapp.open")) {
+					@Override
+					public void actionPerformed(java.awt.event.ActionEvent event) {
+						int row = table.getSelectionModel().getLeadSelectionIndex();
+						if (row >= 0 && row < table.getRowCount() && table.isRowSelected(row) && !isGroupRow(row)) {
+							ReplenishmentEntry entry = visibleRows.get(table.convertRowIndexToModel(row));
+							if (CustomerWhatsApp.linkFor(entry.customerPhone) != null)
+								openCustomerWhatsApp(entry.customerPhone);
+						}
+					}
+				});
 		table.getActionMap().put("clearRequests", new AbstractAction() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent event) {
@@ -3466,6 +3529,11 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			ReplenishmentEntry entry = visibleRows.get(grid.convertRowIndexToModel(row));
 			setBackground(entry == null || selected ? RetailPOSColors.surface200() : RetailPOSColors.surface100());
 			customerName.setForeground(RetailPOSColors.ink());
+			boolean linked = entry != null && CustomerWhatsApp.linkFor(entry.customerPhone) != null;
+			customerName.setFont(linked
+					? RetailPOSTheme.MANROPE_MEDIUM.deriveFont(
+							Map.of(java.awt.font.TextAttribute.UNDERLINE, java.awt.font.TextAttribute.UNDERLINE_ON))
+					: RetailPOSTheme.MANROPE_MEDIUM);
 			customerName.setText(entry == null ? "" : valueOrEmpty(entry.customerName));
 			phone.setText(entry == null ? "" : valueOrEmpty(entry.customerPhone).trim());
 			phone.setVisible(!phone.getText().isEmpty());

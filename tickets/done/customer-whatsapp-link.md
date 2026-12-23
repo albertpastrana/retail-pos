@@ -4,18 +4,19 @@ Captured: 2026-12-23
 
 ## Goal
 
-Open a customer's WhatsApp conversation from their phone in customer details.
+Open a customer's WhatsApp conversation from customer details or their cell in the request list.
 
 ## Context
 
 - Cover both customer details in Customers and the customer sheet opened from sales.
-- Use a shared secondary action, with no automatic message, database write, list action or debt reminder.
+- Use a shared secondary action, with no automatic message, database write or debt reminder.
 - Review update: use a compact icon-only WhatsApp button immediately to the right of the phone in both surfaces, not a full-width text action below it. Keep the localized action name as tooltip/accessibility label. A 32-logical-pixel secondary button is intentional to align with the phone field; it is not a primary/touch-payment action.
 - Normalize formatting and international `+`/`00` prefixes. Spanish nine-digit mobile numbers starting with 6 or 7 use country code 34; other numbers require an international-format number (8–15 digits, no leading zero).
 - Disable missing or malformed numbers. Format validation cannot establish whether the number has a WhatsApp account.
 - If browser launch is unavailable or fails, show a localized explanation and a selectable link.
 - Existing unrelated in-progress tickets and local untracked files are not part of this task.
 - CI follow-up: the real browser-failure dialog test requires a display. Run it in the existing Xvfb-backed Derby lane, keeping the other four WhatsApp tests in headless fastTest. Do not skip the dialog test or weaken its assertions.
+- Additional review scope: make the Customer cell in the replenishment/request table a WhatsApp link. Reuse the same phone validation and browser fallback; show link affordance only for valid numbers. A plain left click opens the clicked row's phone without changing row selection or request state; modified/right clicks retain their usual behaviour. Provide Alt+W for the lead selected row without replacing existing Space/Escape bindings. Compact layouts keep their current columns; the keyboard action remains available there.
 
 ## Done when
 
@@ -23,6 +24,7 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 - A click opens only the normalized HTTPS wa.me link; empty and malformed phones disable it.
 - English, Spanish and Catalan labels and fallback messages are provided.
 - Automated normalization, action and layout checks pass; untested live browser handoff is documented.
+- Clicking a valid customer cell in the request list opens that row's normalized wa.me URI, including after sorting/column reordering. Missing/invalid phones and group rows do not open anything; selection, supplier export and request status remain unchanged.
 
 ## Previous verification (before icon-only review update)
 
@@ -52,3 +54,13 @@ Open a customer's WhatsApp conversation from their phone in customer details.
 - PASS: `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest` (222 tests, zero failures, five existing skips).
 - PASS: `./gradlew derbyTest --tests 'com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink' check` (dialog test executes, no skip/failure).
 - Total test inventory remains 367, with each test assigned to exactly one lane. Remote CI must be green before the authorised rebase merge.
+
+### Request-list customer links
+
+- Added underlined customer names, hand cursor and localized Open WhatsApp tooltip in the request table's Customer cell when its number passes the shared validation. Plain left click uses the clicked row (view-to-model conversion), preserving existing selection and statuses. Missing/invalid phones and supplier group rows are not links.
+- Added Alt+W on the selected lead row, including when the existing compact administration layout hides the Customer column. Kept Space selection and Escape unchanged; modified/right clicks and other columns retain normal table behaviour.
+- Shared `CustomerWhatsApp.open(Component, String)` and `linkFor(String)` now serve the button and request-list action, including the same browser fallback. No supplier-sharing or database behaviour changed.
+- Added two display-lane tests in `ReplenishmentCustomerWhatsAppTest`: actual press/release/click events, correct recipient after sorting and column movement, selection/status preservation, missing/invalid/group rows, non-customer and modified/right clicks, hover cursor, underline reset, keyboard bindings and compact-column keyboard access. No real browser is launched by tests.
+- PASS: `./gradlew spotlessApply`; `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest check` (222 fast tests, zero failures); targeted Derby tests for the new links, browser fallback, `ReplenishmentPanelLayoutTest`, `ReplenishmentModesLayoutTest`, `ReplenishmentPanelScaleTest` and `CreditReturnUiTest`. Re-ran the two new tests and lane verification after the final edits.
+- EN/ES/CA × light/dark table renders under `build/reports/replenishment-customer-whatsapp/`; inspected CA light and ES dark captures. Existing sales/administration responsive and scale screenshot fixtures also pass. Live WhatsApp handoff and physical input remain untested.
+- Test inventory is now 369, each uniquely assigned. CI must validate the new head before any merge; the earlier head's macOS ARM runner capacity failure does not justify bypassing packaging checks.

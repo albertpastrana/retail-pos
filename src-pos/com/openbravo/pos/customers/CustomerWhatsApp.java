@@ -3,6 +3,7 @@ package com.openbravo.pos.customers;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.util.PosIcons;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Insets;
@@ -14,7 +15,7 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 
 /** Explicit browser handoff only: no message is sent by the POS. */
-final class CustomerWhatsApp extends JButton {
+public final class CustomerWhatsApp extends JButton {
 	private URI link;
 
 	@FunctionalInterface
@@ -22,12 +23,8 @@ final class CustomerWhatsApp extends JButton {
 		void open(URI uri) throws Exception;
 	}
 
-	CustomerWhatsApp(String phone) {
-		this(phone, uri -> {
-			if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
-				throw new UnsupportedOperationException();
-			Desktop.getDesktop().browse(uri);
-		});
+	public CustomerWhatsApp(String phone) {
+		this(phone, CustomerWhatsApp::browse);
 	}
 
 	CustomerWhatsApp(String phone, LinkOpener opener) {
@@ -40,23 +37,34 @@ final class CustomerWhatsApp extends JButton {
 		int side = Math.max(com.formdev.flatlaf.util.UIScale.scale(32), Math.max(size.width, size.height));
 		setPreferredSize(new Dimension(side, side));
 		setPhone(phone);
-		addActionListener(event -> {
-			if (link == null)
-				return;
-			try {
-				opener.open(link);
-			} catch (Exception exception) {
-				JPanel fallback = new JPanel(new BorderLayout(8, 8));
-				fallback.add(new JLabel(AppLocal.getIntString("customer.whatsapp.browserUnavailable")),
-						BorderLayout.NORTH);
-				JTextField url = new JTextField(link.toString());
-				url.setEditable(false);
-				url.selectAll();
-				fallback.add(url, BorderLayout.CENTER);
-				JOptionPane.showMessageDialog(this, fallback, getAccessibleContext().getAccessibleName(),
-						JOptionPane.INFORMATION_MESSAGE);
-			}
-		});
+		addActionListener(event -> open(this, link, opener));
+	}
+
+	public static void open(Component parent, String phone) {
+		open(parent, linkFor(phone), CustomerWhatsApp::browse);
+	}
+
+	private static void browse(URI uri) throws Exception {
+		if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
+			throw new UnsupportedOperationException();
+		Desktop.getDesktop().browse(uri);
+	}
+
+	private static void open(Component parent, URI link, LinkOpener opener) {
+		if (link == null)
+			return;
+		try {
+			opener.open(link);
+		} catch (Exception exception) {
+			JPanel fallback = new JPanel(new BorderLayout(8, 8));
+			fallback.add(new JLabel(AppLocal.getIntString("customer.whatsapp.browserUnavailable")), BorderLayout.NORTH);
+			JTextField url = new JTextField(link.toString());
+			url.setEditable(false);
+			url.selectAll();
+			fallback.add(url, BorderLayout.CENTER);
+			JOptionPane.showMessageDialog(parent, fallback, AppLocal.getIntString("customer.whatsapp.open"),
+					JOptionPane.INFORMATION_MESSAGE);
+		}
 	}
 
 	void setPhone(String phone) {
@@ -66,7 +74,7 @@ final class CustomerWhatsApp extends JButton {
 				+ (link == null ? ": " + AppLocal.getIntString("customer.whatsapp.invalidPhone") : ""));
 	}
 
-	static URI linkFor(String phone) {
+	public static URI linkFor(String phone) {
 		if (phone == null || !phone.matches("[+0-9\\s().-]+"))
 			return null;
 		String formatted = phone.strip();
