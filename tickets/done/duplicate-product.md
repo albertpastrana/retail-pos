@@ -54,6 +54,17 @@ Product inserts/updates and their attributes share one transaction.
 - Review-fix verification:
   `./gradlew spotlessApply check verifyTestLaneCoverage integrationTest --tests com.openbravo.pos.inventory.ProductDuplicationUiTest --tests com.openbravo.pos.inventory.BrandEditingUiTest --tests com.openbravo.pos.inventory.CategoryPickerTest --tests com.openbravo.pos.inventory.ProductBatchNavigatorUiTest --tests com.openbravo.data.user.PendingChangesDialogTest`
   passed (16 passed, 1 optional physical-keyboard test skipped).
+- Second review: guard update saves after a failed attribute load, and reject
+  non-null image bytes that cannot be decoded (not just SQL read failures).
+- Both are fixed and covered by regression checks: unread attributes reject
+  Duplicate → Save with full rollback until a successful reload; valid empty
+  sets remain savable. Random and truncated image bytes reject duplication
+  without rewriting the source; SQL NULL images and valid PNGs remain valid.
+  The same review-fix verification command above passed again.
+- CI at 9167ed93: both build lanes passed fast/Derby/check; one external-database
+  run passed and its duplicate failed on Maven Central HTTP 429 before tests.
+  macOS Intel packaging passed; ARM job never acquired a runner (capacity
+  annotation, no executed steps). Do not merge until reruns/current-head checks pass.
 
 ## Verification
 

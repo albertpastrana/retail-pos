@@ -650,8 +650,30 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	DuplicateDraft prepareDuplicate(Object value) throws BasicException {
 		Object[] row = ((Object[]) value).clone();
 		String id = (String) row[0];
-		return new DuplicateDraft(row, m_dlSales.findPriceBuyWholesale(id), (BufferedImage) loadimage.find(id),
+		return new DuplicateDraft(row, m_dlSales.findPriceBuyWholesale(id), readDuplicateImage(id),
 				productAttributes.readAttributes(id));
+	}
+
+	private BufferedImage readDuplicateImage(String productId) throws BasicException {
+		try (PreparedStatement statement = m_App.getSession().getConnection()
+				.prepareStatement("SELECT IMAGE FROM PRODUCTS WHERE ID = ?")) {
+			statement.setString(1, productId);
+			try (ResultSet result = statement.executeQuery()) {
+				if (!result.next())
+					throw new BasicException(AppLocal.getIntString("message.productduplicate.missing"));
+				byte[] bytes = result.getBytes(1);
+				if (bytes == null)
+					return null;
+				BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+				if (image == null)
+					throw new BasicException(AppLocal.getIntString("message.productduplicate.imageerror"));
+				return image;
+			}
+		} catch (java.io.IOException exception) {
+			throw new BasicException(AppLocal.getIntString("message.productduplicate.imageerror"), exception);
+		} catch (SQLException exception) {
+			throw new BasicException(exception);
+		}
 	}
 
 	static record DuplicateDraft(Object[] row, Double wholesale, BufferedImage image,
