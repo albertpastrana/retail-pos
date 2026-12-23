@@ -76,3 +76,7 @@ Open a customer's WhatsApp conversation from customer details or their cell in t
 - PASS: `./gradlew spotlessApply`; `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest check` (222 fast tests, zero failures); targeted Derby tests for `ReplenishmentCustomerWhatsAppTest`, `ReplenishmentModesLayoutTest`, `ReplenishmentPanelLayoutTest`, `ReplenishmentPanelScaleTest`, browser fallback and `CreditReturnUiTest`.
 - EN/ES/CA and both themes verified automatically; inspected regenerated CA Customers header 900px and CA administration detail 1470px captures. Live browser handoff/physical keyboard-touch validation remains untested.
 - Rebased the existing task commits onto the latest `origin/main` release-preparation commit before this addition. No unrelated tracked/untracked work was included. Fresh remote checks are required for the new head before merging.
+
+### Packaging trigger decision
+
+- User subsequently approved restricting automatic macOS packaging to releases. This supersedes the earlier requirement to wait for macOS packaging on this PR. The trigger change and verification are tracked in `tickets/done/macos-packaging-release-only.md`; normal code/database PR checks still gate integration.

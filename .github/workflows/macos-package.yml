@@ -1,19 +1,9 @@
 name: macOS application package
 
 on:
+  # Automatic packaging belongs to release.yml (v* tags), not pull requests.
+  # Keep this workflow available only for explicit packaging diagnostics.
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/macos-package.yml"
-      - ".github/workflows/release.yml"
-      - "scripts/package-macos.sh"
-      - "scripts/verify-macos-app.sh"
-      - "scripts/macos/**"
-      - "build.gradle.kts"
-      - "src-pos/com/openbravo/pos/forms/FileLogging.java"
-      - "src-pos/com/openbravo/pos/forms/UpdateChecker.java"
-      - "src-pos/com/openbravo/pos/admin/DemoModeAction.java"
-      - "design-system/assets/Logo/retail-pos-app-icon.svg"
 
 jobs:
   package:
