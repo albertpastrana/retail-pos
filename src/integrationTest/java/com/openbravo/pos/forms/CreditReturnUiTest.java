@@ -159,6 +159,22 @@ public class CreditReturnUiTest {
 			var constructor = CustomerSheet.class.getDeclaredConstructor(Window.class, AppView.class,
 					CustomerInfoExt.class);
 			constructor.setAccessible(true);
+			String originalPhone = customer.getPhone();
+			try {
+				for (String phone : new String[]{"", "not-a-phone", "612345678"}) {
+					customer.setPhone(phone);
+					JDialog contactSheet = constructor.newInstance(null, app, customer);
+					try {
+						JButton contact = button(contactSheet, AppLocal.getIntString("customer.whatsapp.open"));
+						assertThat(contact.isEnabled()).isEqualTo("612345678".equals(phone));
+						assertThat(contact.getPreferredSize().height).isGreaterThanOrEqualTo(48);
+					} finally {
+						contactSheet.dispose();
+					}
+				}
+			} finally {
+				customer.setPhone(originalPhone);
+			}
 			JDialog sheet = constructor.newInstance(null, app, customer);
 			AtomicReference<Throwable> failure = new AtomicReference<>();
 			Timer outer = once(() -> {

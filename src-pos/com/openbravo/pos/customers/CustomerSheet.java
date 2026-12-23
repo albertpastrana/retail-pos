@@ -75,7 +75,10 @@ public class CustomerSheet extends JDialog {
 		details.add(new JLabel(AppLocal.getIntString("customer.name")));
 		details.add(new JLabel(customer.getName()));
 		details.add(new JLabel(AppLocal.getIntString("customer.phone")));
-		details.add(new JLabel(customer.getPhone() == null ? "" : customer.getPhone()));
+		JPanel phoneContact = new JPanel(new BorderLayout(8, 0));
+		phoneContact.add(new JLabel(customer.getPhone() == null ? "" : customer.getPhone()), BorderLayout.CENTER);
+		phoneContact.add(new CustomerWhatsApp(customer.getPhone()), BorderLayout.LINE_END);
+		details.add(phoneContact);
 		details.add(new JLabel(AppLocal.getIntString("customer.debt")));
 		debt.setText(formatDebt(customer));
 		details.add(debt);
