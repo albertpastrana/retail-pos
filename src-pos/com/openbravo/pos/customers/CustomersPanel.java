@@ -155,6 +155,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JTextField name = new JTextField();
 	private final JTextField phone = new JTextField();
 	private final CustomerWhatsApp whatsApp = new CustomerWhatsApp(null);
+	private final CustomerWhatsApp headerWhatsApp = new CustomerWhatsApp(null);
 	private final JTextField maxDebt = new JTextField();
 	private final JTextArea notes = new JTextArea(3, 20);
 	private final JLabel detailTitle = new JLabel();
@@ -398,9 +399,12 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		detailTitle.setFont(detailTitle.getFont().deriveFont(Font.BOLD, 20f));
 		detailStatus.setForeground(RetailPOSColors.inkMuted());
 		detailStatus.setFont(RetailPOSTheme.PLEX_MONO_REGULAR);
-		JPanel identity = new JPanel(new GridLayout(2, 1));
-		identity.add(detailTitle);
-		identity.add(detailStatus);
+		JPanel identity = new JPanel(new BorderLayout(0, 4));
+		identity.add(detailTitle, BorderLayout.NORTH);
+		JPanel headerContact = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+		headerContact.add(detailStatus);
+		headerContact.add(headerWhatsApp);
+		identity.add(headerContact, BorderLayout.CENTER);
 		detailHead.add(identity, BorderLayout.CENTER);
 		RetailPOSColors.primaryButton(newSale);
 		newSale.setMargin(new Insets(12, 12, 12, 12));
@@ -1262,6 +1266,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	}
 	private void updateActions() {
 		whatsApp.setPhone(phone.isEnabled() ? phone.getText() : null);
+		headerWhatsApp.setPhone(selected == null || creating ? null : selected.getPhone());
 		save.setEnabled(!saving && (creating || selected != null) && isDirty());
 		cancel.setEnabled(!saving && (creating || (selected != null && isDirty())));
 	}

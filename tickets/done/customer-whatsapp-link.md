@@ -17,6 +17,7 @@ Open a customer's WhatsApp conversation from customer details or their cell in t
 - Existing unrelated in-progress tickets and local untracked files are not part of this task.
 - CI follow-up: the real browser-failure dialog test requires a display. Run it in the existing Xvfb-backed Derby lane, keeping the other four WhatsApp tests in headless fastTest. Do not skip the dialog test or weaken its assertions.
 - Additional review scope: make the Customer cell in the replenishment/request table a WhatsApp link. Reuse the same phone validation and browser fallback; show link affordance only for valid numbers. A plain left click opens the clicked row's phone without changing row selection or request state; modified/right clicks retain their usual behaviour. Provide Alt+W for the lead selected row without replacing existing Space/Escape bindings. Compact layouts keep their current columns; the keyboard action remains available there.
+- Additional placements: add the same compact WhatsApp action beside the saved phone in the Customers header (available on every tab) and beside the phone in request details. Header follows the selected saved customer, not an unsaved phone draft; request details follow customer assignment/change/clear. Keep debt reports, the sales customer finder and the new-request form out of scope.
 
 ## Done when
 
@@ -25,6 +26,7 @@ Open a customer's WhatsApp conversation from customer details or their cell in t
 - English, Spanish and Catalan labels and fallback messages are provided.
 - Automated normalization, action and layout checks pass; untested live browser handoff is documented.
 - Clicking a valid customer cell in the request list opens that row's normalized wa.me URI, including after sorting/column reordering. Missing/invalid phones and group rows do not open anything; selection, supplier export and request status remain unchanged.
+- Header and request-detail buttons stay beside their displayed phones, update on customer changes, disable missing/invalid phones, and retain the existing accessible icon/tooltip and browser fallback.
 
 ## Previous verification (before icon-only review update)
 
@@ -64,3 +66,13 @@ Open a customer's WhatsApp conversation from customer details or their cell in t
 - PASS: `./gradlew spotlessApply`; `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest check` (222 fast tests, zero failures); targeted Derby tests for the new links, browser fallback, `ReplenishmentPanelLayoutTest`, `ReplenishmentModesLayoutTest`, `ReplenishmentPanelScaleTest` and `CreditReturnUiTest`. Re-ran the two new tests and lane verification after the final edits.
 - EN/ES/CA × light/dark table renders under `build/reports/replenishment-customer-whatsapp/`; inspected CA light and ES dark captures. Existing sales/administration responsive and scale screenshot fixtures also pass. Live WhatsApp handoff and physical input remain untested.
 - Test inventory is now 369, each uniquely assigned. CI must validate the new head before any merge; the earlier head's macOS ARM runner capacity failure does not justify bypassing packaging checks.
+
+### Header and request-detail placements
+
+- Added the shared compact icon beside the saved phone in the Customers header, visible on all four tabs. It tracks selected/saved customers, disables on clearing/new-customer mode and deliberately does not adopt an unsaved Data-tab draft while the header still displays the saved number.
+- Added the same icon beside the phone in request details, updating through the existing customer-display path on load/assignment/change and disabling when the form/selection clears. The new-request form remains unchanged.
+- Reserved a font-derived name line and expandable name width before the detail card's preferred size is captured, keeping the customer's name readable above the phone and icon. No hard-coded name dimensions, local colours or additional strings.
+- Extended existing tests (inventory still 369) to cover the header on all tabs at 900/1200/1600px, valid/invalid/missing phones, selection/draft/clear behaviour, request-detail recipient updates, accessible icon metadata and side-by-side placement. Real sales/admin layout tests assert the name and phone action stay fully visible and clearing disables the action.
+- PASS: `./gradlew spotlessApply`; `JAVA_TOOL_OPTIONS='-Djava.awt.headless=true' ./gradlew verifyTestLaneCoverage fastTest check` (222 fast tests, zero failures); targeted Derby tests for `ReplenishmentCustomerWhatsAppTest`, `ReplenishmentModesLayoutTest`, `ReplenishmentPanelLayoutTest`, `ReplenishmentPanelScaleTest`, browser fallback and `CreditReturnUiTest`.
+- EN/ES/CA and both themes verified automatically; inspected regenerated CA Customers header 900px and CA administration detail 1470px captures. Live browser handoff/physical keyboard-touch validation remains untested.
+- Rebased the existing task commits onto the latest `origin/main` release-preparation commit before this addition. No unrelated tracked/untracked work was included. Fresh remote checks are required for the new head before merging.

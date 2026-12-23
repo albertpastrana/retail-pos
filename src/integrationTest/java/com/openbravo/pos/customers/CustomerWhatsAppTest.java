@@ -182,8 +182,25 @@ class CustomerWhatsAppTest {
 							assertEquals(AppLocal.getIntString("customer.whatsapp.open"), button.getToolTipText());
 							assertNotNull(button.getIcon());
 							assertTrue(button.getText() == null || button.getText().isEmpty());
+							CustomerWhatsApp header = field(panel, "headerWhatsApp", CustomerWhatsApp.class);
+							assertEquals(URI.create("https://wa.me/34612345678"), field(header, "link", URI.class));
+							assertEquals(AppLocal.getIntString("customer.whatsapp.open"), header.getToolTipText());
 							for (int width : new int[]{900, 1200, 1600}) {
 								panel.setSize(width, 800);
+								layout(panel);
+								JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
+								for (int tab = 0; tab < tabs.getTabCount(); tab++) {
+									tabs.setSelectedIndex(tab);
+									layout(panel);
+									assertTrue(header.isEnabled());
+									assertTrue(header.getWidth() >= header.getPreferredSize().width);
+									assertTrue(header.getX() + header.getWidth() <= header.getParent().getWidth(),
+											language + " header at width=" + width);
+									javax.swing.JLabel status = field(panel, "detailStatus", javax.swing.JLabel.class);
+									assertEquals(status.getParent(), header.getParent());
+									assertTrue(header.getX() > status.getX() + status.getWidth());
+								}
+								tabs.setSelectedIndex(3);
 								layout(panel);
 								assertTrue(button.isEnabled());
 								assertTrue(button.getWidth() >= button.getPreferredSize().width,
@@ -210,6 +227,21 @@ class CustomerWhatsAppTest {
 							assertFalse(button.isEnabled());
 							phone.setText("712345678");
 							assertTrue(button.isEnabled());
+							assertEquals(URI.create("https://wa.me/34612345678"), field(header, "link", URI.class),
+									"Header uses displayed saved phone, not an unsaved draft");
+							for (String nextPhone : new String[]{null, "123", "+44 7700 900123"}) {
+								CustomerInfoExt next = new CustomerInfoExt("next");
+								next.setName("Next customer");
+								next.setVisible(true);
+								next.setPhone(nextPhone);
+								show.invoke(panel, next);
+								assertEquals(CustomerWhatsApp.linkFor(nextPhone), field(header, "link", URI.class));
+								assertEquals(CustomerWhatsApp.linkFor(nextPhone) != null, header.isEnabled());
+							}
+							Method clear = CustomersPanel.class.getDeclaredMethod("clearDetail");
+							clear.setAccessible(true);
+							clear.invoke(panel);
+							assertFalse(header.isEnabled());
 						}
 					}
 				} catch (Exception exception) {

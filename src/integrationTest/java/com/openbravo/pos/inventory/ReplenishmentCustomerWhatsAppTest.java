@@ -104,6 +104,30 @@ class ReplenishmentCustomerWhatsAppTest {
 							AppLocal.setLocale(Locale.forLanguageTag(language));
 							Probe panel = fixture();
 							JTable table = field(panel, "table", JTable.class);
+							java.lang.reflect.Method showCustomer = ReplenishmentPanel.class
+									.getDeclaredMethod("showDetailCustomer", String.class, String.class);
+							showCustomer.setAccessible(true);
+							CustomerWhatsApp detailContact = field(panel, "detailCustomerWhatsApp",
+									CustomerWhatsApp.class);
+							Field link = CustomerWhatsApp.class.getDeclaredField("link");
+							link.setAccessible(true);
+							for (String phone : new String[]{"612345678", "+44 7700 900123", null, "123"}) {
+								showCustomer.invoke(panel, "Test customer", phone);
+								assertEquals(CustomerWhatsApp.linkFor(phone), link.get(detailContact));
+								assertEquals(CustomerWhatsApp.linkFor(phone) != null, detailContact.isEnabled());
+							}
+							showCustomer.invoke(panel, "Anna", "612345678");
+							JLabel detailPhone = field(panel, "detailCustomerPhone", JLabel.class);
+							Container contactRow = detailContact.getParent();
+							contactRow.setSize(contactRow.getPreferredSize());
+							contactRow.doLayout();
+							assertEquals(detailPhone.getParent(), contactRow);
+							assertTrue(detailContact.getX() > detailPhone.getX() + detailPhone.getWidth());
+							assertTrue(detailContact.getX() + detailContact.getWidth() <= contactRow.getWidth());
+							assertEquals(AppLocal.getIntString("customer.whatsapp.open"),
+									detailContact.getAccessibleContext().getAccessibleName());
+							assertNotNull(detailContact.getIcon());
+							assertTrue(detailContact.getText() == null || detailContact.getText().isEmpty());
 							int column = table.convertColumnIndexToView(2);
 							Component cell = table.prepareRenderer(table.getCellRenderer(0, column), 0, column);
 							JLabel name = label((Container) cell, "Anna");

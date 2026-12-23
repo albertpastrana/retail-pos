@@ -67,7 +67,7 @@ public final class CustomerWhatsApp extends JButton {
 		}
 	}
 
-	void setPhone(String phone) {
+	public void setPhone(String phone) {
 		link = linkFor(phone);
 		setEnabled(link != null);
 		setToolTipText(AppLocal.getIntString("customer.whatsapp.open")
