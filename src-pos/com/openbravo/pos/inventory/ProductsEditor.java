@@ -224,7 +224,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		return m_jName.getText();
 	}
 
-	void saveInsertedAttributes(String productId) throws BasicException {
+	void saveAttributes(String productId) throws BasicException {
 		productAttributes.save(productId);
 	}
 
@@ -235,14 +235,8 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		}
 		LOGGER.info("event=product_save_start product_id=" + m_id + " code=" + m_jCode.getText());
 		try {
-			if (m_bd.getState() == BrowsableEditableData.ST_INSERT) {
-				m_bd.saveData();
-				LOGGER.info("event=product_save_data_success product_id=" + m_id);
-			} else {
-				productAttributes.save((String) m_id);
-				m_bd.saveData();
-				LOGGER.info("event=product_save_data_success product_id=" + m_id);
-			}
+			m_bd.saveData();
+			LOGGER.info("event=product_save_data_success product_id=" + m_id);
 			LOGGER.info("event=product_save_success product_id=" + m_id + " code=" + m_jCode.getText());
 		} catch (BasicException eD) {
 			LOGGER.log(java.util.logging.Level.SEVERE,
@@ -535,7 +529,6 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	void saveOtherBatchFields(BrowsableEditableData data) throws BasicException {
-		productAttributes.save((String) m_id);
 		data.saveData();
 	}
 
@@ -551,6 +544,10 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private String storedModel;
 
 	public void writeValueEdit(Object value) {
+		writeValueEdit(value, null);
+	}
+
+	private void writeValueEdit(Object value, DuplicateDraft draft) {
 		m_jDuplicate.setEnabled(true);
 
 		reportlock = true;
@@ -559,7 +556,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jTitle.setText(Formats.STRING.formatValue(myprod[1]) + " - " + Formats.STRING.formatValue(myprod[3]));
 		m_id = myprod[0];
 		LOGGER.info("event=product_edit_loaded product_id=" + m_id + " code=" + Formats.STRING.formatValue(myprod[2]));
-		m_jStock.setText(Formats.DOUBLE.formatValue(findStock(m_id)));
+		m_jStock.setText(Formats.DOUBLE.formatValue(draft == null ? findStock(m_id) : null));
 		resetStockAdd();
 		m_jRef.setText(Formats.STRING.formatValue(myprod[1]));
 		m_jCode.setText(Formats.STRING.formatValue(myprod[2]));
@@ -570,13 +567,17 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
 		m_jPriceBuy.setText(Formats.CURRENCY.formatValue(myprod[5]));
-		m_jPriceBuyWholesale.setText(Formats.CURRENCY.formatValue(findPriceBuyWholesale(m_id)));
-		m_purchaseCost = findPurchaseCost(m_id);
+		m_jPriceBuyWholesale
+				.setText(Formats.CURRENCY.formatValue(draft == null ? findPriceBuyWholesale(m_id) : draft.wholesale));
+		m_purchaseCost = draft == null ? findPurchaseCost(m_id) : null;
 		setPriceSell(myprod[6]);
 		m_jCategory.setSelectedKey(myprod[7]);
 		taxcatmodel.setSelectedKey(myprod[8]);
-		productAttributes.load((String) m_id);
-		m_jImage.setImage(findImage(m_id));
+		if (draft == null)
+			productAttributes.load((String) m_id);
+		else
+			productAttributes.setAttributes(draft.attributes);
+		m_jImage.setImage(draft == null ? findImage(m_id) : draft.image);
 		m_jstockcost.setText(Formats.CURRENCY.formatValue(myprod[11]));
 		m_jstockvolume.setText(Formats.DOUBLE.formatValue(myprod[12]));
 		m_jInCatalog.setSelected(((Boolean) myprod[13]).booleanValue());
@@ -625,8 +626,8 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	/**
 	 * Populate a new draft without copying inventory or changing the source record.
 	 */
-	void writeValueDuplicate(Object value) {
-		writeValueEdit(value);
+	void writeValueDuplicate(DuplicateDraft draft) {
+		writeValueEdit(draft.row, draft);
 		m_id = UUID.randomUUID().toString();
 		m_jTitle.setText(AppLocal.getIntString("label.recordnew"));
 		m_jStock.setText(null);
@@ -641,6 +642,20 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_dirty.setDirty(true);
 		m_jRef.requestFocusInWindow();
 		m_jRef.selectAll();
+	}
+
+	/**
+	 * Read every copied detail before transitioning away from the source record.
+	 */
+	DuplicateDraft prepareDuplicate(Object value) throws BasicException {
+		Object[] row = ((Object[]) value).clone();
+		String id = (String) row[0];
+		return new DuplicateDraft(row, m_dlSales.findPriceBuyWholesale(id), (BufferedImage) loadimage.find(id),
+				productAttributes.readAttributes(id));
+	}
+
+	static record DuplicateDraft(Object[] row, Double wholesale, BufferedImage image,
+			java.util.List<String[]> attributes) {
 	}
 
 	public Object createValue() throws BasicException {
@@ -1269,16 +1284,30 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		othercodes.setToolTipText(AppLocal.getIntString("tooltip.productbarcodes"));
 		othercodes.addActionListener(new ActionListener() {
 			int num = 15;
-			JTextField[] fields;
 
 			public void actionPerformed(ActionEvent ae) {
+				final String productId = (String) m_id;
+				try (PreparedStatement saved = m_App.getSession().getConnection()
+						.prepareStatement("SELECT ID FROM PRODUCTS WHERE ID = ?")) {
+					saved.setString(1, productId);
+					try (ResultSet result = saved.executeQuery()) {
+						if (!result.next()) {
+							JOptionPane.showMessageDialog(ProductsEditor.this,
+									AppLocal.getIntString("message.productbarcodes.savefirst"));
+							return;
+						}
+					}
+				} catch (SQLException ex) {
+					new MessageInf(ex).show(ProductsEditor.this);
+					return;
+				}
+				final JTextField[] fields = new JTextField[num];
 				new JFrame() {
 					{
-						fields = new JTextField[num];
 						JLabel[] labels = new JLabel[num];
 						JButton submit = new JButton("Afegeix");
 						try {
-							Session s = AppViewConnection.createSession(m_App.getProperties());
+							Session s = m_App.getSession();
 
 							setLayout(new GridLayout(num + 1, 2));
 							setPreferredSize(new Dimension(230, 25 * (num + 1)));
@@ -1293,25 +1322,23 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 							add(new JLabel());
 							add(submit);
 							// check product exists in database
-							String statement = "SELECT * FROM PRODUCTS WHERE PRODUCTS.CODE ='" + m_jCode.getText()
-									+ "'";
+							String statement = "SELECT * FROM PRODUCTS WHERE PRODUCTS.ID ='" + productId + "'";
 							PreparedStatement ps = s.getConnection().prepareStatement(statement);
 							try (ResultSet rs = ps.executeQuery()) {
 								if (!rs.next()) {
-									javax.swing.JOptionPane.showMessageDialog(null,
-											"Desa el producte abans d'afegir més codis de barres");
+									javax.swing.JOptionPane.showMessageDialog(ProductsEditor.this,
+											AppLocal.getIntString("message.productbarcodes.savefirst"));
 								} else {
 									submit.addActionListener(new ActionListener() {
 										public void actionPerformed(ActionEvent ae) {
 											try {
-												Session s = AppViewConnection.createSession(m_App.getProperties());
 												String statement;
 												PreparedStatement ps;
 												ResultSet rs;
 
 												// check for duplication attempt
 												statement = "SELECT BARCODE_TABLE.Code,PRODUCTS.NAME FROM BARCODE_TABLE, PRODUCTS WHERE BARCODE_TABLE.PID = PRODUCTS.ID AND PRODUCTS.ID != '"
-														+ m_id + "'";
+														+ productId + "'";
 												ps = s.getConnection().prepareStatement(statement);
 												ps.execute();
 												rs = ps.getResultSet();
@@ -1364,31 +1391,42 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 													}
 												}
 
-												// delete old
-												statement = "DELETE FROM BARCODE_TABLE WHERE pid = '" + m_id + "'";
-												ps = s.getConnection().prepareStatement(statement);
-												ps = s.getConnection().prepareStatement(statement);
-												ps.execute();
-
-												// insert new
-												for (int p = 0; p < num; p++) {
-													if (!"".equals(fields[p].getText())) {
-														statement = "INSERT INTO BARCODE_TABLE (pid, code) VALUES ('"
-																+ m_id + "','" + fields[p].getText() + "')";
-														ps = s.getConnection().prepareStatement(statement);
-														ps.execute();
+												new Transaction<Void>(s) {
+													@Override
+													protected Void transact() throws BasicException {
+														try (PreparedStatement delete = s.getConnection()
+																.prepareStatement(
+																		"DELETE FROM BARCODE_TABLE WHERE PID = ?");
+																PreparedStatement insert = s.getConnection()
+																		.prepareStatement(
+																				"INSERT INTO BARCODE_TABLE (PID, CODE) VALUES (?, ?)")) {
+															delete.setString(1, productId);
+															delete.executeUpdate();
+															for (JTextField field : fields) {
+																if (!field.getText().isEmpty()) {
+																	insert.setString(1, productId);
+																	insert.setString(2, field.getText());
+																	insert.executeUpdate();
+																}
+															}
+															return null;
+														} catch (SQLException e) {
+															throw new BasicException(e);
+														}
 													}
-												}
+												}.execute();
 											} catch (Exception e) {
 												LOGGER.log(java.util.logging.Level.WARNING,
 														"event=product_barcodes_save_failed", e);
+												new MessageInf(e).show(ProductsEditor.this);
+												return;
 											}
 											hid();
 										}
 									});
 
 									statement = "SELECT barcode_table.code FROM barcode_table,products WHERE barcode_table.pid = products.ID AND products.ID = '"
-											+ m_id + "'";
+											+ productId + "'";
 
 									ps = s.getConnection().prepareStatement(statement);
 									int count = 0;
@@ -1409,6 +1447,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 							}
 						} catch (Exception e) {
 							LOGGER.log(java.util.logging.Level.WARNING, "event=product_barcodes_load_failed", e);
+							new MessageInf(e).show(ProductsEditor.this);
 						}
 					}
 

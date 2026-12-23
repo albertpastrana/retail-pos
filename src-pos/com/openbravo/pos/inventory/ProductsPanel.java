@@ -82,12 +82,22 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 				m_dlSales.getProductCatDelete()) {
 			@Override
 			public int insertData(Object value) throws BasicException {
+				return saveWithAttributes(value, true);
+			}
+
+			@Override
+			public int updateData(Object value) throws BasicException {
+				return saveWithAttributes(value, false);
+			}
+
+			private int saveWithAttributes(Object value, boolean insert) throws BasicException {
 				return new com.openbravo.data.loader.Transaction<Integer>(app.getSession()) {
 					@Override
 					protected Integer transact() throws BasicException {
-						int result = m_sentinsert.exec(value);
-						// Save before BrowsableEditableData reloads the newly inserted row.
-						jeditor.saveInsertedAttributes((String) ((Object[]) value)[0]);
+						int result = (insert ? m_sentinsert : m_sentupdate).exec(value);
+						// Save before BrowsableEditableData reloads the product row.
+						if (result > 0)
+							jeditor.saveAttributes((String) ((Object[]) value)[0]);
 						return result;
 					}
 				}.execute();
@@ -123,7 +133,7 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 				|| !bd.actionClosingForm(this)) {
 			return;
 		}
-		Object source = bd.getListModel().getElementAt(bd.getIndex());
+		ProductsEditor.DuplicateDraft source = jeditor.prepareDuplicate(bd.getListModel().getElementAt(bd.getIndex()));
 		bd.actionInsert();
 		if (bd.getState() == BrowsableEditableData.ST_INSERT) {
 			jeditor.writeValueDuplicate(source);
