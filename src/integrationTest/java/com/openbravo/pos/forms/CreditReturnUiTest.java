@@ -167,7 +167,9 @@ public class CreditReturnUiTest {
 					try {
 						JButton contact = button(contactSheet, AppLocal.getIntString("customer.whatsapp.open"));
 						assertThat(contact.isEnabled()).isEqualTo("612345678".equals(phone));
-						assertThat(contact.getPreferredSize().height).isGreaterThanOrEqualTo(48);
+						assertThat(contact.getPreferredSize().height).isGreaterThanOrEqualTo(32);
+						assertThat(contact.getIcon()).isNotNull();
+						assertThat(contact.getText()).isNullOrEmpty();
 					} finally {
 						contactSheet.dispose();
 					}
@@ -305,7 +307,8 @@ public class CreditReturnUiTest {
 
 	private static JButton button(Container root, String text) {
 		for (Component child : root.getComponents()) {
-			if (child instanceof JButton button && text.equals(button.getText()))
+			if (child instanceof JButton button && (text.equals(button.getText())
+					|| text.equals(button.getAccessibleContext().getAccessibleName())))
 				return button;
 			if (child instanceof Container container) {
 				JButton found = button(container, text);

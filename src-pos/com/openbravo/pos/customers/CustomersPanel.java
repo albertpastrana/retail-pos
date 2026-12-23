@@ -422,9 +422,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		f.insets = new Insets(0, 0, 5, 0);
 		addField(content, f, 0, text("name"), name);
 		JPanel contact = new JPanel(new GridLayout(1, 2, 8, 0));
-		JPanel phoneContact = new JPanel(new BorderLayout(0, 8));
-		phoneContact.add(phone, BorderLayout.NORTH);
-		phoneContact.add(whatsApp, BorderLayout.SOUTH);
+		JPanel phoneContact = new JPanel(new BorderLayout(8, 0));
+		phoneContact.add(phone, BorderLayout.CENTER);
+		phoneContact.add(whatsApp, BorderLayout.LINE_END);
 		contact.add(fieldWithLabel(text("phone"), phoneContact));
 		JPanel debtContact = new JPanel(new BorderLayout());
 		debtContact.add(maxDebt, BorderLayout.NORTH);
