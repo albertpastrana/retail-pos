@@ -329,6 +329,7 @@ val fastTestPatterns = listOf(
 
 val derbyTestPatterns = listOf(
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink",
+	"com.openbravo.pos.inventory.ReplenishmentCustomerWhatsAppTest",
 	"com.openbravo.pos.forms.CustomerVisitIT.derby",
 	"com.openbravo.pos.forms.CustomerVisitUiTest",
 	"com.openbravo.pos.forms.ReleaseNotesUiTest",
@@ -430,8 +431,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 367 || uncovered.isNotEmpty()) {
-			error("Expected 367 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (tests.size != 369 || uncovered.isNotEmpty()) {
+			error("Expected 369 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
 		}
 	}
 }
