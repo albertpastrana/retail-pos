@@ -88,7 +88,7 @@ class ProductDuplicationUiTest {
 							ProductAttributesPanel attributes = field(editor, "productAttributes",
 									ProductAttributesPanel.class);
 							if (language.equals("en") && !dark)
-								verifyFailedDetailReads(panel, editor, sales, session);
+								verifyFailedDetailReads(panel, editor, session);
 							JButton duplicate = field(editor, "m_jDuplicate", JButton.class);
 							assertEquals(AppLocal.getIntString("button.duplicateProduct"), duplicate.getText());
 							assertTrue(duplicate.isEnabled());
@@ -262,22 +262,16 @@ class ProductDuplicationUiTest {
 		field(row, name, JComboBox.class).getEditor().setItem(value);
 	}
 
-	private static void verifyFailedDetailReads(TestPanel panel, ProductsEditor editor, DataLogicSales sales,
-			Session session) throws Exception {
+	private static void verifyFailedDetailReads(TestPanel panel, ProductsEditor editor, Session session)
+			throws Exception {
 		Object[] before = (Object[]) editor.createValue();
-		Object imageLoader = field(editor, "loadimage", Object.class);
-		Field loader = ProductsEditor.class.getDeclaredField("loadimage");
-		loader.setAccessible(true);
-		try {
-			loader.set(editor, Proxy.newProxyInstance(getLoader(),
-					new Class[]{com.openbravo.data.loader.SentenceFind.class}, (proxy, method, args) -> {
-						throw new com.openbravo.basic.BasicException("Injected image read failure");
-					}));
-			assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
-		} finally {
-			loader.set(editor, imageLoader);
-		}
 		try (Statement sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("RENAME COLUMN PRODUCTS.IMAGE TO UNAVAILABLE_IMAGE");
+			try {
+				assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
+			} finally {
+				sql.executeUpdate("RENAME COLUMN PRODUCTS.UNAVAILABLE_IMAGE TO IMAGE");
+			}
 			sql.executeUpdate("RENAME COLUMN PRODUCTS.PRICEBUY_WHOLESALE TO UNAVAILABLE_WHOLESALE");
 			try {
 				assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
@@ -297,6 +291,7 @@ class ProductDuplicationUiTest {
 		assertArrayEquals(before, (Object[]) editor.createValue(), "Failed reads leave the source editor untouched");
 		assertEquals(List.of("Colour", "Blue"),
 				field(editor, "productAttributes", ProductAttributesPanel.class).batchSnapshot());
+		verifyCorruptImages(panel, editor, session);
 		BrandServiceTest.product(session.getConnection(), "empty-details", "Example");
 		Object[] empty = before.clone();
 		empty[0] = "empty-details";
@@ -305,6 +300,62 @@ class ProductDuplicationUiTest {
 		assertNull(draft.wholesale());
 		assertTrue(draft.attributes().isEmpty(), "Successfully empty details remain valid");
 		assertNotNull(editor.prepareDuplicate(before), "Retry succeeds after the read failures are removed");
+		ProductAttributesPanel attributes = field(editor, "productAttributes", ProductAttributesPanel.class);
+		try (Statement sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("RENAME TABLE PRODUCT_ATTRIBUTES TO UNAVAILABLE_ATTRIBUTES");
+			try {
+				attributes.load("source");
+			} finally {
+				sql.executeUpdate("RENAME TABLE UNAVAILABLE_ATTRIBUTES TO PRODUCT_ATTRIBUTES");
+			}
+		}
+		field(editor, "m_jCode", JTextField.class).setText("unread-attributes");
+		answerDialog(() -> assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct),
+				"confirm.save");
+		assertEquals("Blue", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES", "PRODUCT_ID",
+				"source", "ATTRIBUTE_VALUE"), "Unread attributes must not be deleted on recovery");
+		assertEquals("source", BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", "source", "CODE"),
+				"Rejected replacement rolls back the product update");
+		assertEquals(BrowsableEditableData.ST_UPDATE, panel.data().getState());
+		assertTrue(panel.dirty().isDirty());
+		assertThrows(com.openbravo.basic.BasicException.class, () -> attributes.save("source"),
+				"A failed load remains invalid until a successful reload");
+		panel.data().refreshCurrent();
+		assertEquals(List.of("Colour", "Blue"), attributes.batchSnapshot());
+		attributes.load("empty-details");
+		assertDoesNotThrow(() -> attributes.save("empty-details"), "A successfully loaded empty set is valid");
+		panel.data().refreshCurrent();
+		assertNotNull(editor.prepareDuplicate(before));
+	}
+
+	private static void verifyCorruptImages(TestPanel panel, ProductsEditor editor, Session session) throws Exception {
+		byte[] original;
+		try (Statement sql = session.getConnection().createStatement();
+				var row = sql.executeQuery("SELECT IMAGE FROM PRODUCTS WHERE ID = 'source'")) {
+			assertTrue(row.next());
+			original = row.getBytes(1);
+		}
+		try (var update = session.getConnection()
+				.prepareStatement("UPDATE PRODUCTS SET IMAGE = ? WHERE ID = 'source'")) {
+			try {
+				for (byte[] corrupt : new byte[][]{{1, 2, 3}, java.util.Arrays.copyOf(original, 20)}) {
+					update.setBytes(1, corrupt);
+					update.executeUpdate();
+					assertThrows(com.openbravo.basic.BasicException.class, panel::duplicateProduct);
+					assertEquals(BrowsableEditableData.ST_UPDATE, panel.data().getState());
+					assertFalse(panel.dirty().isDirty());
+					try (Statement sql = session.getConnection().createStatement();
+							var row = sql.executeQuery("SELECT IMAGE FROM PRODUCTS WHERE ID = 'source'")) {
+						assertTrue(row.next());
+						assertArrayEquals(corrupt, row.getBytes(1), "Duplication must not rewrite source image bytes");
+					}
+				}
+			} finally {
+				update.setBytes(1, original);
+				update.executeUpdate();
+			}
+		}
+		assertEquals(Color.RED.getRGB(), editor.prepareDuplicate(editor.createValue()).image().getRGB(1, 1));
 	}
 
 	private static void verifyAliasIdentityAndFailures(TestPanel panel, ProductsEditor editor, Session session,
@@ -352,10 +403,6 @@ class ProductDuplicationUiTest {
 		} finally {
 			window.dispose();
 		}
-	}
-
-	private static ClassLoader getLoader() {
-		return com.openbravo.data.loader.SentenceFind.class.getClassLoader();
 	}
 
 	private static <T> T field(Object object, String name, Class<T> type) throws Exception {

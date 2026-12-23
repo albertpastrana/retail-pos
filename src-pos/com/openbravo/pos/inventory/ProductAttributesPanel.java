@@ -44,6 +44,7 @@ public class ProductAttributesPanel extends JPanel {
 	private Session session;
 	private DirtyManager dirty;
 	private boolean loading;
+	private boolean attributesLoaded;
 
 	public ProductAttributesPanel() {
 		setLayout(new BorderLayout(0, 6));
@@ -79,11 +80,13 @@ public class ProductAttributesPanel extends JPanel {
 	}
 
 	public void load(String productId) {
+		attributesLoaded = false;
 		try {
 			setAttributes(readAttributes(productId));
 			LOGGER.info("event=product_attributes_loaded product_id=" + productId + " rows=" + attributeRows.size());
 		} catch (BasicException exception) {
 			setAttributes(Collections.emptyList());
+			attributesLoaded = false;
 			LOGGER.log(Level.WARNING, "event=product_attributes_load_failed product_id=" + productId, exception);
 		}
 	}
@@ -108,6 +111,7 @@ public class ProductAttributesPanel extends JPanel {
 	}
 
 	void setAttributes(List<String[]> values) {
+		attributesLoaded = false;
 		loading = true;
 		try {
 			attributeRows.clear();
@@ -115,12 +119,15 @@ public class ProductAttributesPanel extends JPanel {
 			for (String[] value : values)
 				addRow(value[0], value[1]);
 			refreshRows();
+			attributesLoaded = true;
 		} finally {
 			loading = false;
 		}
 	}
 
 	public void save(String productId) throws BasicException {
+		if (!attributesLoaded)
+			throw new BasicException(AppLocal.getIntString("message.attribute.loadrequired"));
 		if (productId == null || session == null) {
 			return;
 		}
