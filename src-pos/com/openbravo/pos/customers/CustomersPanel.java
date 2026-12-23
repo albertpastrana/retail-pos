@@ -154,6 +154,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JToggleButton inactive = filter(text("inactiveFilter"));
 	private final JTextField name = new JTextField();
 	private final JTextField phone = new JTextField();
+	private final CustomerWhatsApp whatsApp = new CustomerWhatsApp(null);
 	private final JTextField maxDebt = new JTextField();
 	private final JTextArea notes = new JTextArea(3, 20);
 	private final JLabel detailTitle = new JLabel();
@@ -421,8 +422,13 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		f.insets = new Insets(0, 0, 5, 0);
 		addField(content, f, 0, text("name"), name);
 		JPanel contact = new JPanel(new GridLayout(1, 2, 8, 0));
-		contact.add(fieldWithLabel(text("phone"), phone));
-		contact.add(fieldWithLabel(text("allowedDebt"), maxDebt));
+		JPanel phoneContact = new JPanel(new BorderLayout(0, 8));
+		phoneContact.add(phone, BorderLayout.NORTH);
+		phoneContact.add(whatsApp, BorderLayout.SOUTH);
+		contact.add(fieldWithLabel(text("phone"), phoneContact));
+		JPanel debtContact = new JPanel(new BorderLayout());
+		debtContact.add(maxDebt, BorderLayout.NORTH);
+		contact.add(fieldWithLabel(text("allowedDebt"), debtContact));
 		f.gridy = 2;
 		content.add(contact, f);
 		f.gridy = 3;
@@ -1255,6 +1261,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		setDetailEnabled(false);
 	}
 	private void updateActions() {
+		whatsApp.setPhone(phone.isEnabled() ? phone.getText() : null);
 		save.setEnabled(!saving && (creating || selected != null) && isDirty());
 		cancel.setEnabled(!saving && (creating || (selected != null && isDirty())));
 	}
