@@ -341,6 +341,9 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 		if (barcode.isEmpty() || m_dlSales.getProductInfoByCode(barcode) != null) {
 			return;
 		}
+		if (m_dlSales.getCatalogProductByCode(barcode, null, null) == null) {
+			return;
+		}
 		if (CatalogImportDialog.forStock(this, app, m_dlSales).importIfAbsent(barcode) != null) {
 			bd.actionLoad();
 		}
