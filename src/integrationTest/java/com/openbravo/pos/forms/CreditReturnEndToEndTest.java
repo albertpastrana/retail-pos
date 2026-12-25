@@ -317,7 +317,7 @@ public class CreditReturnEndToEndTest {
 			selectVisitReturns(visit, 3);
 			CustomerVisitPanel noCollection = visit;
 			edt(() -> {
-				field(noCollection, "nothing", javax.swing.JToggleButton.class).setSelected(true);
+				field(noCollection, "nothing", javax.swing.JToggleButton.class).doClick(0);
 				return null;
 			});
 			assertVisitAmount(visit, "returned", 150);
@@ -343,11 +343,6 @@ public class CreditReturnEndToEndTest {
 			captureVisit("C · L'article conservat continua pendent",
 					"La visita només mostra el quart article de la segona venda. Els tres ja retornats no es poden retornar de nou.",
 					visit);
-			CustomerVisitPanel partialVisit = visit;
-			edt(() -> {
-				field(partialVisit, "partialChoice", javax.swing.JToggleButton.class).setSelected(true);
-				return null;
-			});
 			type(field(visit, "partial", JTextField.class), "20,00");
 			assertVisitAmount(visit, "collect", 20);
 			captureVisit("C · Cobrament parcial de 20 €",
@@ -697,7 +692,6 @@ public class CreditReturnEndToEndTest {
 		int before = receiptCount(TicketInfo.RECEIPT_PAYMENT);
 		CustomerVisitPanel visit = openVisit(screen);
 		edt(() -> {
-			field(visit, "partialChoice", javax.swing.JToggleButton.class).setSelected(true);
 			field(visit, "partial", JTextField.class).setText(Integer.toString(amount));
 			return null;
 		});

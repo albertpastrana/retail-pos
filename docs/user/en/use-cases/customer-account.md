@@ -25,6 +25,10 @@ Movements show a `dd/MM/yyyy` date, receipt `#number` or `Rnumber` for returns, 
 
 ## Collect all or part of the debt
 
+Illustrations use fictional data. Displayed currency follows the configured locale.
+
+![Integrated cash collection](../../assets/account-screen/en-collection.png)
+
 1. From Account, press **Collect or return**. Payment uses the existing screen, not another window.
 2. Leave every item on **Keeps** if this is only a collection.
 3. Under **Pay now**, leave the full amount or type what the customer pays today. The keypad writes to the field with the dark border; touch a field to activate it.
@@ -33,6 +37,14 @@ Movements show a `dd/MM/yyyy` date, receipt `#number` or `Rnumber` for returns, 
 6. Review **Left on account** and press **Collect [amount]**.
 
 **Example:** With €200 owed, collecting €20 without selecting returns leaves €180. Enter **20** in **Pay now**, not in **Cash received**.
+
+## Collect only part of the debt
+
+Follow the same collection steps, replacing **Pay now** with what the customer pays today. Review **Left on account** before confirming. **Cash received** records the money handed over to calculate change, not the partial collection amount.
+
+![Collection using an external voucher](../../assets/account-screen/en-voucher.png)
+
+![Collection without return permission](../../assets/account-screen/en-no-return-permission.png)
 
 A seller session asks for supervisor authorisation on confirmation. For card payments, complete the transaction on the separate bank terminal when prompted, then confirm completion; the POS has no bank connection. If payment is blocked, the reason appears beside confirmation. Leave administration mode to collect; select a seller in Sales if one is missing.
 
@@ -47,6 +59,8 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 
 **Example:** Debt €200, goods returned €150 and collection €50: the account ends at zero and the goods return to stock.
 
+![One item selected for return, with the remaining collection](../../assets/account-screen/en-return.png)
+
 Without return permission, the item list is hidden but authorised collections remain available. To inspect an original receipt or make a return outside this flow, see [refunds and receipt corrections](refund-or-edit.md).
 
 ## Return more than the remaining debt
@@ -54,6 +68,8 @@ Without return permission, the item list is hidden but authorised collections re
 The account cannot become negative in the customer's favour. If selected returns exceed the debt, **Pay now** becomes zero and the excess can be refunded by **Voucher** (the initial choice), cash or card, subject to permissions.
 
 **Example:** Debt €30 and returns worth €50: the account ends at zero and €20 is refunded using the chosen method. Give the customer the receipt; an issued gift voucher's code appears there.
+
+![Excess return with voucher preselected](../../assets/account-screen/en-excess.png)
 
 ## After confirmation
 
