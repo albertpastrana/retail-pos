@@ -46,6 +46,7 @@ public final class CustomerVisitPanel extends JPanel {
 	private java.util.List<CustomerVisit.Return> quotedSelections;
 	private BigDecimal quotedValue;
 	private CustomerVisit.Result result;
+	private boolean reopenRequired;
 	private String completionMessage;
 	private boolean returnHistoryUnavailable;
 	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
@@ -624,6 +625,12 @@ public final class CustomerVisitPanel extends JPanel {
 		return selected;
 	}
 	private void update() {
+		if (reopenRequired) {
+			confirm.setEnabled(false);
+			error.setText("<html>" + text("changed") + "</html>");
+			error.setVisible(true);
+			return;
+		}
 		if (result != null) {
 			confirm.setEnabled(false);
 			return;
@@ -760,8 +767,11 @@ public final class CustomerVisitPanel extends JPanel {
 			changed.run();
 			back.run();
 		} catch (BasicException | RuntimeException exception) {
-			if (result == null)
+			if (result == null) {
+				reopenRequired = true;
+				confirm.setEnabled(false);
 				com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(app.getSession());
+			}
 			java.util.logging.Logger.getLogger(CustomerVisitPanel.class.getName()).log(java.util.logging.Level.WARNING,
 					"event=customer_visit_save_failed persisted=" + (result != null), exception);
 			if (result != null) {

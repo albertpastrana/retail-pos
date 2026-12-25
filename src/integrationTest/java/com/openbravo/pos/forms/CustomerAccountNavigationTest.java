@@ -416,6 +416,61 @@ class CustomerAccountNavigationTest {
 	}
 
 	@Test
+	void embeddedVisitPreservesDirtyFieldsAndBlocksHiddenEditorShortcuts() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, customer, 2, 50);
+			var panel = edt(() -> {
+				var screen = new CustomersPanel();
+				screen.init(fixture.app);
+				JPanelTicketSales.requestCustomerAccount(fixture.owner, customer, null, new TicketInfo());
+				screen.activate();
+				return screen;
+			});
+			awaitLoaded(panel);
+			edt(() -> {
+				((javax.swing.JTextField) field(panel, "name")).setText("Unsaved fictional name");
+				((javax.swing.JTextField) field(panel, "phone")).setText("600123456");
+				((javax.swing.JTextField) field(panel, "maxDebt")).setText("345");
+				((javax.swing.JTextArea) field(panel, "notes")).setText("Unsaved fictional notes");
+				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
+				invoke(account, "showVisit");
+				var visit = (com.openbravo.pos.customers.CustomerVisitPanel) field(panel, "activeVisit");
+				assertThat(visit).isNotNull();
+				for (String shortcut : new String[]{"cancel", "save", "new"}) {
+					panel.getActionMap().get(shortcut).actionPerformed(new java.awt.event.ActionEvent(panel,
+							java.awt.event.ActionEvent.ACTION_PERFORMED, shortcut));
+					assertThat(field(panel, "activeVisit")).isSameAs(visit);
+					assertThat(field(panel, "saving")).isEqualTo(false);
+					assertThat(field(panel, "creating")).isEqualTo(false);
+					assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
+							.isEqualTo("Unsaved fictional name");
+					assertThat(fixture.sales.loadCustomerExt(customer).getName())
+							.isNotEqualTo("Unsaved fictional name");
+				}
+				((Runnable) field(visit, "back")).run();
+				return null;
+			});
+			awaitLoaded(panel);
+			edt(() -> {
+				assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
+						.isEqualTo("Unsaved fictional name");
+				assertThat(((javax.swing.JTextField) field(panel, "phone")).getText()).isEqualTo("600123456");
+				assertThat(((javax.swing.JTextField) field(panel, "maxDebt")).getText()).isEqualTo("345");
+				assertThat(((javax.swing.JTextArea) field(panel, "notes")).getText())
+						.isEqualTo("Unsaved fictional notes");
+				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(customer);
+				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
+				assertThat(((CustomerInfoExt) field(account, "customer")).getId()).isEqualTo(customer);
+				invoke(panel, "cancelEdit");
+				assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
+						.isNotEqualTo("Unsaved fictional name");
+				return null;
+			});
+		}
+	}
+
+	@Test
 	void confirmedCardFailureReconcilesOnceAndDisplaysStaleState() throws Exception {
 		try (var fixture = new Fixture()) {
 			String customer = CustomerVisitIT.customer(fixture.session);
@@ -455,8 +510,19 @@ class CustomerAccountNavigationTest {
 					var error = (javax.swing.JLabel) field(panel, "error");
 					assertThat(error.isVisible()).isTrue();
 					assertThat(error.getText()).contains(AppLocal.getIntString("customer.visit.changed"));
+					assertThat(((javax.swing.JButton) field(panel, "confirm")).isEnabled()).isFalse();
 					((javax.swing.JToggleButton) field(panel, "cash")).doClick(0);
 					((javax.swing.JButton) field(panel, "confirm")).doClick(0);
+					assertThat(((javax.swing.JButton) field(panel, "confirm")).isEnabled()).isFalse();
+					((javax.swing.JToggleButton) field(panel, "card")).doClick(0);
+					((javax.swing.JTextField) field(panel, "partial")).setText("50");
+					assertThat(((javax.swing.JButton) field(panel, "confirm")).isEnabled()).isFalse();
+					timer.start();
+					try {
+						invoke(panel, "save");
+					} finally {
+						timer.stop();
+					}
 					assertThat(accepted.get()).isEqualTo(2);
 					assertThat(error.isVisible()).isTrue();
 					assertThat(panel.getResult()).isNull();
