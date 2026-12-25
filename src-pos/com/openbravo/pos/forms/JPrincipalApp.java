@@ -484,6 +484,10 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 	}
 
 	public boolean deactivate() {
+		var account = m_aCreatedViews.get(com.openbravo.pos.customers.CustomersPanel.class.getName());
+		if (account instanceof com.openbravo.pos.customers.CustomersPanel panel
+				&& !panel.confirmSaleReturnDiscard(this))
+			return false;
 		if (m_jLastView == null) {
 			return true;
 		} else if (m_jLastView.deactivate()) {
@@ -590,6 +594,11 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 				}
 
 				// ejecuto la tarea
+				if (m_jMyView instanceof com.openbravo.pos.sales.JPanelTicketSales) {
+					var account = m_aCreatedViews.get(com.openbravo.pos.customers.CustomersPanel.class.getName());
+					if (account instanceof com.openbravo.pos.customers.CustomersPanel panel)
+						panel.prepareSaleRestore(this);
+				}
 				boolean restoringAccount = m_jMyView instanceof com.openbravo.pos.sales.JPanelTicketSales
 						&& com.openbravo.pos.sales.JPanelTicketSales.hasRestoreRequest(this);
 				try {
@@ -604,6 +613,7 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 						try {
 							m_jMyView.deactivate();
 						} finally {
+							com.openbravo.pos.sales.JPanelTicketSales.clearRestoreRequest();
 							m_appview.waitCursorEnd();
 						}
 						return;

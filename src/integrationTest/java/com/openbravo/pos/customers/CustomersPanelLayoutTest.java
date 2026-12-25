@@ -55,6 +55,7 @@ class CustomersPanelLayoutTest {
 			CustomersPanel panel = new CustomersPanel();
 			panel.setSize(1200, 800);
 			String[] openedTask = {null};
+			String[] openedReceipt = {null};
 			AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null);
 			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
 					new Class<?>[]{AppUserView.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -65,6 +66,9 @@ class CustomersPanelLayoutTest {
 						};
 						case "showTask" -> {
 							openedTask[0] = (String) args[0];
+							Method consume = JPanelTicketEdits.class.getDeclaredMethod("consumeReceiptBarcode");
+							consume.setAccessible(true);
+							openedReceipt[0] = (String) consume.invoke(null);
 							yield null;
 						}
 						default -> null;
@@ -124,13 +128,15 @@ class CustomersPanelLayoutTest {
 				purchases.getActionMap().get("openTicket")
 						.actionPerformed(new ActionEvent(purchases, ActionEvent.ACTION_PERFORMED, "openTicket"));
 				assertEquals(JPanelTicketEdits.class.getName(), openedTask[0]);
-				assertEquals("T10482", consume.invoke(null));
+				assertEquals("T10482", openedReceipt[0]);
+				assertEquals(null, consume.invoke(null));
 				openedTask[0] = null;
 				Rectangle row = purchases.getCellRect(0, 0, true);
 				purchases.dispatchEvent(new MouseEvent(purchases, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(),
 						0, row.x + 2, row.y + 2, 2, false));
 				assertEquals(JPanelTicketEdits.class.getName(), openedTask[0]);
-				assertEquals("T10482", consume.invoke(null));
+				assertEquals("T10482", openedReceipt[0]);
+				assertEquals(null, consume.invoke(null));
 				CustomerInfoExt withoutPurchases = new CustomerInfoExt("empty");
 				withoutPurchases.setName("Joana");
 				withoutPurchases.setVisible(true);

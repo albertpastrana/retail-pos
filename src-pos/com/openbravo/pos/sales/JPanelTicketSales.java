@@ -47,6 +47,10 @@ public class JPanelTicketSales extends JPanelTicket {
 		pendingCustomerId = id;
 	}
 
+	public static synchronized boolean hasCustomerRequest() {
+		return pendingCustomerId != null;
+	}
+
 	public static synchronized void requestCustomerAccount(com.openbravo.pos.forms.AppUserView owner, String customerId,
 			String sharedTicketId, TicketInfo ticket) {
 		pendingAccountRequest = new CustomerAccountRequest(owner, customerId, sharedTicketId, ticket);

@@ -47,6 +47,15 @@ class CustomerAccountNavigationTest {
 					return null;
 				});
 				assertThat(fixture.customers.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				var obsoleteDone = new java.util.concurrent.CountDownLatch(1);
+				edt(() -> {
+					((javax.swing.SwingWorker<?, ?>) field(panel, "customerLoad")).addPropertyChangeListener(event -> {
+						if ("state".equals(event.getPropertyName())
+								&& event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE)
+							obsoleteDone.countDown();
+					});
+					return null;
+				});
 				try {
 					edt(() -> {
 						if (dirty)
@@ -80,7 +89,15 @@ class CustomerAccountNavigationTest {
 				} finally {
 					fixture.customers.release.countDown();
 					assertThat(fixture.customers.exited.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+					assertThat(obsoleteDone.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
 				}
+				edt(() -> {
+					assertThat(((CustomerInfoExt) field(panel, "selected")).getId())
+							.isEqualTo(dirty ? previous : requested);
+					assertThat(((javax.swing.JLabel) field(panel, "state")).getText())
+							.isNotEqualTo(AppLocal.getIntString("customers.screen.loadError"));
+					return null;
+				});
 			}
 		}
 	}
@@ -201,6 +218,42 @@ class CustomerAccountNavigationTest {
 				var cards = (JPanel) field(principal, "m_jPanelContainer");
 				cards.add(customers, CustomersPanel.class.getName());
 				cards.add(sales, JPanelTicketSales.class.getName());
+				assertThat(closingDialogs(principal::deactivate)).isFalse();
+				assertThat(principal.isCurrentTask(CustomersPanel.class.getName())).isTrue();
+				assertThat(field(customers, "returnRequest")).isNotNull();
+				// Accept the initial dirty-edit prompt, then veto task deactivation.
+				// The abandoned New sale customer must not leak into a later restore.
+				returnField.set(customers,
+						new JPanelTicketSales.CustomerAccountRequest(principal, customer, "parked", snapshot));
+				((javax.swing.JTextField) field(customers, "name")).setText("Dirty account details");
+				var prompts = new java.util.concurrent.atomic.AtomicInteger();
+				Timer veto = new Timer(80, event -> {
+					for (Window window : Window.getWindows())
+						if (window instanceof JDialog && window.isShowing()) {
+							var discard = findButton(window, AppLocal.getIntString("customer.discard"));
+							if (discard != null) {
+								if (prompts.incrementAndGet() == 1)
+									discard.doClick(0);
+								else
+									window.dispatchEvent(new WindowEvent(window, WindowEvent.WINDOW_CLOSING));
+							}
+						}
+				});
+				veto.start();
+				try {
+					var open = CustomersPanel.class.getDeclaredMethod("openSalesTask", Class.class, Runnable.class);
+					open.setAccessible(true);
+					open.invoke(customers, JPanelTicketSales.class,
+							(Runnable) () -> JPanelTicketSales.requestCustomer("abandoned-customer"));
+				} finally {
+					veto.stop();
+				}
+				assertThat(prompts.get()).isEqualTo(2);
+				assertThat(principal.isCurrentTask(CustomersPanel.class.getName())).isTrue();
+				assertThat(JPanelTicketSales.hasCustomerRequest()).isFalse();
+				((javax.swing.JTextField) field(customers, "name")).setText((String) field(customers, "originalName"));
+				returnField.set(customers,
+						new JPanelTicketSales.CustomerAccountRequest(principal, customer, null, snapshot));
 				fixture.sales.failReload = true;
 				closingDialogs(() -> {
 					invoke(customers, "backToSale");
@@ -211,12 +264,152 @@ class CustomerAccountNavigationTest {
 				assertThat(JPanelTicketSales.hasRestoreRequest(principal)).isFalse();
 				assertThat(snapshot.getLinesCount()).isEqualTo(2);
 				fixture.sales.failReload = false;
-				invoke(customers, "backToSale");
+				// Ordinary Sales entry must acknowledge the snapshot by actually restoring it.
+				principal.showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
 				assertThat(principal.isCurrentTask(JPanelTicketSales.class.getName())).isTrue();
 				assertThat(field(customers, "returnRequest")).isNull();
 				assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
 				assertThat(editor.ticket.getCustomer().getId()).isEqualTo(customer);
 				root.removeAll();
+				return null;
+			});
+		}
+	}
+
+	@Test
+	void deferredRequestsResumeOnCancelButNotAfterSelectionOrContextCleanup() throws Exception {
+		try (var fixture = new Fixture()) {
+			String first = CustomerVisitIT.customer(fixture.session);
+			String second = CustomerVisitIT.customer(fixture.session);
+			var panel = edt(() -> {
+				var screen = new CustomersPanel();
+				screen.init(fixture.app);
+				JPanelTicketSales.requestCustomerAccount(fixture.owner, first, null, new TicketInfo());
+				screen.activate();
+				return screen;
+			});
+			awaitLoaded(panel);
+			for (String action : new String[]{"cancelEdit", "selection", "clear"}) {
+				edt(() -> {
+					((javax.swing.JTextField) field(panel, "name")).setText("Unsaved edit");
+					JPanelTicketSales.requestCustomerAccount(fixture.owner, second, null, new TicketInfo());
+					panel.activate();
+					return null;
+				});
+				awaitLoaded(panel);
+				edt(() -> {
+					assertThat(field(panel, "requestedCustomerId")).isEqualTo(second);
+					if (action.equals("cancelEdit"))
+						invoke(panel, "cancelEdit");
+					else {
+						((javax.swing.JTextField) field(panel, "name")).setText((String) field(panel, "originalName"));
+						if (action.equals("selection")) {
+							var select = CustomersPanel.class.getDeclaredMethod("selectId", String.class);
+							select.setAccessible(true);
+							select.invoke(panel, first);
+							assertThat(field(panel, "requestedCustomerId")).isNull();
+						} else {
+							panel.clearSaleReturn(fixture.owner);
+							assertThat(field(panel, "requestedCustomerId")).isNull();
+						}
+						invoke(panel, "loadCustomers");
+					}
+					return null;
+				});
+				awaitLoaded(panel);
+				edt(() -> {
+					assertThat(((CustomerInfoExt) field(panel, "selected")).getId())
+							.isEqualTo(action.equals("cancelEdit") ? second : first);
+					return null;
+				});
+				// Reset to the first customer without introducing a return context.
+				edt(() -> {
+					var select = CustomersPanel.class.getDeclaredMethod("selectId", String.class);
+					select.setAccessible(true);
+					select.invoke(panel, first);
+					return null;
+				});
+			}
+		}
+	}
+
+	@Test
+	void vetoedNewSaleClearsItsCustomerAndSimpleDraftRequiresExplicitDiscard() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			var snapshot = CustomerVisitIT.sale(fixture.sales, customer, 2, 50).copyTicket();
+			edt(() -> {
+				var panel = new CustomersPanel();
+				panel.init(fixture.app);
+				var request = CustomersPanel.class.getDeclaredField("returnRequest");
+				request.setAccessible(true);
+				request.set(panel,
+						new JPanelTicketSales.CustomerAccountRequest(fixture.owner, customer, null, snapshot));
+				assertThat(closingDialogs(() -> panel.confirmSaleReturnDiscard(fixture.owner))).isFalse();
+				assertThat(field(panel, "returnRequest")).isNotNull();
+				// Bypass the snapshot discard prompt to exercise a navigation veto after
+				// prepare.
+				request.set(panel,
+						new JPanelTicketSales.CustomerAccountRequest(fixture.owner, customer, "parked", snapshot));
+				var open = CustomersPanel.class.getDeclaredMethod("openSalesTask", Class.class, Runnable.class);
+				open.setAccessible(true);
+				open.invoke(panel, JPanelTicketSales.class,
+						(Runnable) () -> JPanelTicketSales.requestCustomer(customer));
+				assertThat(JPanelTicketSales.hasCustomerRequest()).isFalse();
+				assertThat(field(panel, "returnRequest")).isNotNull();
+				return null;
+			});
+		}
+	}
+
+	@Test
+	void pendingLoadCannotChangeTheCustomerBehindAnEmbeddedVisit() throws Exception {
+		try (var fixture = new Fixture()) {
+			String first = CustomerVisitIT.customer(fixture.session);
+			String second = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, first, 2, 50);
+			var panel = edt(() -> {
+				var screen = new CustomersPanel();
+				screen.init(fixture.app);
+				JPanelTicketSales.requestCustomerAccount(fixture.owner, first, null, new TicketInfo());
+				screen.activate();
+				return screen;
+			});
+			awaitLoaded(panel);
+			fixture.customers.delayNextLoad();
+			edt(() -> {
+				JPanelTicketSales.requestCustomerAccount(fixture.owner, second, null, new TicketInfo());
+				panel.activate();
+				return null;
+			});
+			assertThat(fixture.customers.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			var done = new java.util.concurrent.CountDownLatch(1);
+			edt(() -> {
+				((javax.swing.SwingWorker<?, ?>) field(panel, "customerLoad")).addPropertyChangeListener(event -> {
+					if ("state".equals(event.getPropertyName())
+							&& event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE)
+						done.countDown();
+				});
+				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
+				invoke(account, "showVisit");
+				assertThat(field(panel, "activeVisit")).isNotNull();
+				return null;
+			});
+			fixture.customers.release.countDown();
+			assertThat(done.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			edt(() -> {
+				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(first);
+				var visit = (com.openbravo.pos.customers.CustomerVisitPanel) field(panel, "activeVisit");
+				((Runnable) field(visit, "back")).run();
+				return null;
+			});
+			awaitLoaded(panel);
+			edt(() -> {
+				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(second);
+				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
+				assertThat(((CustomerInfoExt) field(account, "customer")).getId()).isEqualTo(second);
+				assertThat(((javax.swing.JLabel) field(panel, "detailTitle")).getText())
+						.isEqualTo(((CustomerInfoExt) field(panel, "selected")).getName());
 				return null;
 			});
 		}
