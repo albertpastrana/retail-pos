@@ -26,6 +26,101 @@ import org.junit.jupiter.api.Test;
 
 class CustomerAccountNavigationTest {
 	@Test
+	void plainCollectionsPreserveTenderPermissionsWithoutFullSalePermission() throws Exception {
+		try (var fixture = new Fixture()) {
+			String code = CustomerVisitIT.issueAccountVoucher(fixture.session, fixture.sales);
+			for (String tender : new String[]{"cash", "paper"}) {
+				String customer = CustomerVisitIT.customer(fixture.session);
+				CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
+				var permissions = AppUser.class.getDeclaredField("m_apermissions");
+				permissions.setAccessible(true);
+				permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of("payment." + tender,
+						"sales.RefundTicket", "com.openbravo.pos.sales.JPanelTicketEdits")));
+				edt(() -> {
+					var account = new com.openbravo.pos.customers.CustomerAccountPanel(fixture.app,
+							fixture.sales.loadCustomerExt(customer), () -> {
+							});
+					assertThat(findButton(account, AppLocal.getIntString("customer.visit.action")).isEnabled())
+							.isTrue();
+					var panel = new com.openbravo.pos.customers.CustomerVisitPanel(fixture.app,
+							fixture.sales.loadCustomerExt(customer), () -> {
+							}, () -> {
+							});
+					assertThat(((javax.swing.JTable) field(panel, "table")).getRowCount()).isZero();
+					var confirm = (javax.swing.JButton) field(panel, "confirm");
+					if (tender.equals("paper")) {
+						assertThat(((javax.swing.JToggleButton) field(panel, "paperVoucher")).isSelected()).isTrue();
+						assertThat(((javax.swing.JToggleButton) field(panel, "externalVoucher")).isVisible()).isFalse();
+						assertThat(confirm.isEnabled()).isFalse();
+						((javax.swing.JTextField) field(panel, "voucherCode")).setText("missing-voucher");
+						confirm.doClick(0);
+						assertThat(panel.getResult()).isNull();
+						((javax.swing.JTextField) field(panel, "voucherCode")).setText(code);
+						confirm.doClick(0); // 50 cannot be redeemed from the 30 voucher.
+						assertThat(panel.getResult()).isNull();
+						assertThat(fixture.sales.findGiftVoucher(code).getBalance()).isEqualTo(30);
+						((javax.swing.JTextField) field(panel, "partial")).setText("20");
+					}
+					assertThat(confirm.isEnabled()).isTrue();
+					confirm.doClick(0);
+					assertThat(panel.getResult()).isNotNull();
+					if (tender.equals("paper")) {
+						assertThat(fixture.sales.findGiftVoucher(code).getBalance()).isEqualTo(10);
+						assertThat(panel.getResult().collection().getPayments())
+								.filteredOn(payment -> "paperin".equals(payment.getName())).singleElement()
+								.satisfies(payment -> assertThat(payment.getTransactionID()).isEqualTo(code));
+					}
+					return null;
+				});
+			}
+		}
+	}
+
+	@Test
+	void replacingAnOwnershipRejectedDraftRestartsMonitoring() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			var source = CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
+			edt(() -> {
+				for (String replacement : new String[]{"edit", "delete"}) {
+					var editor = new Editor();
+					var bag = new JTicketsBagShared(fixture.app, editor);
+					bag.activate();
+					try {
+						editor.ticket.addLine(source.getLine(0).copyTicketLine());
+						editor.changed.run();
+						String rejected = bag.getCurrentTicketId();
+						fixture.receipts.claimSharedTicket(rejected, "other-till");
+						assertThat(closingDialogs(bag::deactivate)).isFalse();
+						var timer = (Timer) field(bag, "ownershipTimer");
+						assertThat(timer.isRunning()).isFalse();
+						closingDialogs(() -> {
+							if (replacement.equals("edit"))
+								editor.changed.run();
+							else
+								bag.deleteTicket();
+							return null;
+						});
+						assertThat(bag.getCurrentTicketId()).isNotEqualTo(rejected);
+						assertThat(timer.isRunning()).isTrue();
+						editor.ticket.addLine(source.getLine(0).copyTicketLine());
+						editor.changed.run();
+						String fresh = bag.getCurrentTicketId();
+						fixture.receipts.claimSharedTicket(fresh, "other-till");
+						for (var listener : timer.getActionListeners())
+							listener.actionPerformed(new java.awt.event.ActionEvent(timer, 0, "test ownership tick"));
+						assertThat(bag.getCurrentTicketId()).isNotEqualTo(fresh);
+						assertThat(timer.isRunning()).isTrue();
+					} finally {
+						((Timer) field(bag, "ownershipTimer")).stop();
+					}
+				}
+				return null;
+			});
+		}
+	}
+
+	@Test
 	void pendingAccountSurvivesAnObsoleteFirstLoadWithoutOverwritingNewEdits() throws Exception {
 		try (var fixture = new Fixture()) {
 			String previous = CustomerVisitIT.customer(fixture.session);

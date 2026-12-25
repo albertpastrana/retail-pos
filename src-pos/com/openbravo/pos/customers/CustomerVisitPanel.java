@@ -26,7 +26,10 @@ public final class CustomerVisitPanel extends JPanel {
 	private final JToggleButton partialChoice = new JToggleButton(text("partial"));
 	private final JToggleButton cash = new JToggleButton(text("cash"), true);
 	private final JToggleButton card = new JToggleButton(text("card"));
-	private final JToggleButton externalVoucher = new JToggleButton(text("voucher"));
+	private final JToggleButton externalVoucher = new JToggleButton(AppLocal.getIntString("tab.externalvoucher"));
+	private final JToggleButton paperVoucher = new JToggleButton(AppLocal.getIntString("tab.paper"));
+	private final JTextField voucherCode = new JTextField(12);
+	private final JPanel voucherEntry = new JPanel(new BorderLayout(0, 4));
 	private final JToggleButton voucherRefund = new JToggleButton(text("voucher"), true);
 	private final JToggleButton cashRefund = new JToggleButton(text("cash"));
 	private final JToggleButton cardRefundChoice = new JToggleButton(text("card"));
@@ -76,11 +79,12 @@ public final class CustomerVisitPanel extends JPanel {
 		this.changed = changed;
 		var user = app.getAppUserView().getUser();
 		group(full, nothing, partialChoice);
-		group(cash, card, externalVoucher);
+		group(cash, card, externalVoucher, paperVoucher);
 		group(voucherRefund, cashRefund, cardRefundChoice);
 		setTenderIcon(cash, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
 		setTenderIcon(card, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
 		setTenderIcon(externalVoucher, PosIcons.ticketCheck());
+		setTenderIcon(paperVoucher, new ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
 		setTenderIcon(cashRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
 		setTenderIcon(cardRefundChoice, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
 		setTenderIcon(voucherRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
@@ -95,15 +99,19 @@ public final class CustomerVisitPanel extends JPanel {
 		if (!user.hasPermission("payment.cash") && !user.hasPermission("payment.magcard")
 				&& user.hasPermission("payment.externalvoucher"))
 			externalVoucher.setSelected(true);
+		if (!user.hasPermission("payment.cash") && !user.hasPermission("payment.magcard")
+				&& !user.hasPermission("payment.externalvoucher") && user.hasPermission("payment.paper"))
+			paperVoucher.setSelected(true);
 		cash.setVisible(user.hasPermission("payment.cash"));
 		card.setVisible(user.hasPermission("payment.magcard"));
 		externalVoucher.setVisible(user.hasPermission("payment.externalvoucher"));
+		paperVoucher.setVisible(user.hasPermission("payment.paper"));
 		voucherRefund.setEnabled(user.hasPermission("refund.paper"));
 		cashRefund.setEnabled(user.hasPermission("refund.cash"));
 		cardRefundChoice.setEnabled(user.hasPermission("refund.magcard"));
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
 		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), false);
-		if (user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")
+		if (user.hasPermission("sales.Total") && user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")
 				&& user.hasPermission("sales.RefundTicket")) {
 			try {
 				loaded = visit.load(customer.getId(), true);
@@ -231,7 +239,7 @@ public final class CustomerVisitPanel extends JPanel {
 		keyboardAndTenders.add(keyboard, BorderLayout.WEST);
 		JPanel tenderColumn = new JPanel(new BorderLayout(0, 4));
 		JPanel methods = new JPanel(new GridLayout(0, 1, 0, 4));
-		for (JToggleButton method : new JToggleButton[]{cash, card, externalVoucher})
+		for (JToggleButton method : new JToggleButton[]{cash, card, externalVoucher, paperVoucher})
 			if (method.isVisible())
 				methods.add(method);
 		tenderColumn.add(methods, BorderLayout.NORTH);
@@ -239,7 +247,12 @@ public final class CustomerVisitPanel extends JPanel {
 		received.add(cashGiven, BorderLayout.CENTER);
 		change.setFont(com.openbravo.pos.theme.RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(24f));
 		received.add(summaryRow(text("changeLabel"), change, false), BorderLayout.SOUTH);
-		tenderColumn.add(received, BorderLayout.SOUTH);
+		voucherEntry.add(new JLabel(AppLocal.getIntString("label.vouchercode")), BorderLayout.NORTH);
+		voucherEntry.add(voucherCode, BorderLayout.CENTER);
+		JPanel tenderDetails = new JPanel(new BorderLayout());
+		tenderDetails.add(received, BorderLayout.NORTH);
+		tenderDetails.add(voucherEntry, BorderLayout.CENTER);
+		tenderColumn.add(tenderDetails, BorderLayout.SOUTH);
 		keyboardAndTenders.add(tenderColumn, BorderLayout.CENTER);
 		addPaymentRow(options, keyboardAndTenders, 5);
 		JPanel paymentBody = new JPanel(new BorderLayout());
@@ -253,7 +266,7 @@ public final class CustomerVisitPanel extends JPanel {
 		confirm.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
 				"background: $Button.default.background; foreground: $Button.default.foreground");
 		for (JComponent component : new JComponent[]{full, nothing, partialChoice, partial, cash, card, externalVoucher,
-				cashGiven, voucherRefund, cashRefund, cardRefundChoice, confirm}) {
+				paperVoucher, voucherCode, cashGiven, voucherRefund, cashRefund, cardRefundChoice, confirm}) {
 			Dimension size = component.getPreferredSize();
 			component.setPreferredSize(new Dimension(size.width, Math.max(48, size.height)));
 			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
@@ -262,8 +275,19 @@ public final class CustomerVisitPanel extends JPanel {
 		nothing.addActionListener(event -> setAmount(BigDecimal.ZERO));
 		lines.addTableModelListener(event -> update());
 		for (JToggleButton button : new JToggleButton[]{full, nothing, partialChoice, cash, card, externalVoucher,
-				voucherRefund, cashRefund, cardRefundChoice})
+				paperVoucher, voucherRefund, cashRefund, cardRefundChoice})
 			button.addActionListener(event -> update());
+		voucherCode.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent event) {
+				update();
+			}
+			public void removeUpdate(DocumentEvent event) {
+				update();
+			}
+			public void changedUpdate(DocumentEvent event) {
+				update();
+			}
+		});
 		partial.getDocument().addDocumentListener(new DocumentListener() {
 			public void insertUpdate(DocumentEvent event) {
 				if (!changingAmount)
@@ -296,7 +320,8 @@ public final class CustomerVisitPanel extends JPanel {
 		if (showItems) {
 			// Reserve the payment column once, independently of the current selection
 			// and of the width-dependent wrapped item list. Extra space goes to items.
-			int tenderWidth = Math.max(methods.getPreferredSize().width, received.getPreferredSize().width);
+			int tenderWidth = Math.max(methods.getPreferredSize().width,
+					Math.max(received.getPreferredSize().width, voucherEntry.getPreferredSize().width));
 			int width = Math.max(keys.getPreferredSize().width + 12 + tenderWidth,
 					Math.max(shortcuts.getPreferredSize().width,
 							Math.max(excessPanel.getPreferredSize().width, footer.getPreferredSize().width)));
@@ -699,6 +724,10 @@ public final class CustomerVisitPanel extends JPanel {
 				blocked = text("collectonly");
 			if (blocked == null && selected.isEmpty() && collectAmount.signum() == 0)
 				blocked = text("blockedEmpty");
+			voucherEntry.setVisible(paperVoucher.isSelected() && collectAmount.signum() > 0);
+			if (blocked == null && paperVoucher.isSelected() && collectAmount.signum() > 0
+					&& voucherCode.getText().isBlank())
+				blocked = AppLocal.getIntString("message.voucherentercode");
 			confirm.setEnabled(blocked == null);
 			error.setText(blocked == null ? " " : "<html>" + blocked + "</html>");
 			error.setVisible(blocked != null);
@@ -723,6 +752,26 @@ public final class CustomerVisitPanel extends JPanel {
 			return;
 		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
 			return;
+		if (paperVoucher.isSelected() && collectAmount.signum() > 0) {
+			try {
+				var voucher = app.getBean(DataLogicSales.class)
+						.findGiftVoucher(voucherCode.getText().trim().toUpperCase(java.util.Locale.ROOT));
+				if (voucher == null || CustomerAccount.money(voucher.getBalance()).compareTo(collectAmount) < 0) {
+					error.setText("<html>"
+							+ (voucher == null
+									? AppLocal.getIntString("message.vouchernotfound")
+									: AppLocal.getIntString("label.voucherbalance") + ": "
+											+ CustomerAccountPrint.amount(CustomerAccount.money(voucher.getBalance())))
+							+ "</html>");
+					error.setVisible(true);
+					return;
+				}
+			} catch (BasicException exception) {
+				error.setText(AppLocal.getIntString("message.voucherreaderror"));
+				error.setVisible(true);
+				return;
+			}
+		}
 		if (!SupervisorAuthorization.authorize(this, app, text("authorize")))
 			return;
 		if (cardCollection.signum() > 0 || cardRefund.signum() > 0) {
@@ -747,7 +796,9 @@ public final class CustomerVisitPanel extends JPanel {
 				user = app.getAppUserView().getUser().getSelectedTicketUser();
 			String selectedTender = cash.isSelected()
 					? "cash"
-					: card.isSelected() ? "magcard" : com.openbravo.pos.payment.ExternalVoucher.PAYMENT;
+					: card.isSelected()
+							? "magcard"
+							: paperVoucher.isSelected() ? "paperin" : com.openbravo.pos.payment.ExternalVoucher.PAYMENT;
 			BigDecimal given = collectAmount.signum() == 0
 					? BigDecimal.ZERO
 					: cash.isSelected() && !cashGiven.getText().isBlank() ? number(cashGiven.getText()) : collectAmount;
@@ -758,7 +809,8 @@ public final class CustomerVisitPanel extends JPanel {
 					excessTender, given,
 					com.openbravo.pos.payment.ExternalVoucher
 							.name(app.getBean(DataLogicSystem.class).getExternalVoucherName()),
-					user, app.getActiveCashIndex(), app.getInventoryLocation(), app.getProperties().getHost());
+					voucherCode.getText(), user, app.getActiveCashIndex(), app.getInventoryLocation(),
+					app.getProperties().getHost());
 			confirm.setEnabled(false);
 			completionMessage = text("saved");
 			if (result.cash() != null)
@@ -826,8 +878,6 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 	private String blockReason() {
 		var user = app.getAppUserView().getUser();
-		if (!user.hasPermission("sales.Total"))
-			return text("blockedPermission");
 		if (user.getTicketUserInfo() == null && user.getSelectedTicketUser() == null)
 			return text("blockedSeller");
 		if (user.isAdministrationMode())
@@ -840,7 +890,9 @@ public final class CustomerVisitPanel extends JPanel {
 		var user = app.getAppUserView().getUser();
 		String permission = cash.isSelected()
 				? "payment.cash"
-				: card.isSelected() ? "payment.magcard" : "payment.externalvoucher";
+				: card.isSelected()
+						? "payment.magcard"
+						: paperVoucher.isSelected() ? "payment.paper" : "payment.externalvoucher";
 		String refundPermission = voucherRefund.isSelected()
 				? "refund.paper"
 				: cashRefund.isSelected() ? "refund.cash" : "refund.magcard";
@@ -902,7 +954,7 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 	private boolean canReturn() {
 		var user = app.getAppUserView().getUser();
-		return canCollect() && user.hasPermission("sales.RefundTicket")
+		return canCollect() && user.hasPermission("sales.Total") && user.hasPermission("sales.RefundTicket")
 				&& user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits");
 	}
 	private static String text(String key, Object... args) {

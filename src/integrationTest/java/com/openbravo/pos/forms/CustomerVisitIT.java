@@ -103,6 +103,7 @@ class CustomerVisitIT {
 				quotedAmountMustMatch(session, sales, visit);
 				collectionDoesNotDependOnItems(session, sales, visit);
 				externalVoucherCollection(session, sales, visit);
+				paperVoucherCollection(session, sales, visit);
 				failedCommitBoundary(fixture);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
@@ -137,6 +138,59 @@ class CustomerVisitIT {
 							.isEqualTo("Test voucher");
 				});
 		assertThat(sales.getCashTotal("visit-cash")).isEqualTo(cashBefore);
+	}
+
+	static String issueAccountVoucher(Session session, DataLogicSales sales) throws Exception {
+		var visit = new CustomerVisit(session, sales);
+		String source = customer(session);
+		sale(sales, source, 1, 50);
+		settle(visit, source, visit.load(source), List.of(), 30);
+		var snapshot = visit.load(source);
+		var item = snapshot.items().get(0);
+		return settle(visit, source, snapshot, List.of(new CustomerVisit.Return(item.sale(), item.line(), 1)), 0)
+				.refunds().get(0).getPayments().stream().filter(payment -> "paperout".equals(payment.getName()))
+				.findFirst().orElseThrow().getTransactionID();
+	}
+
+	private void paperVoucherCollection(Session session, DataLogicSales sales, CustomerVisit visit) throws Exception {
+		String code = issueAccountVoucher(session, sales);
+		String customer = customer(session);
+		sale(sales, customer, 1, 50);
+		var user = new UserInfo("0", "Administrator");
+		var collected = visit.settle(customer, visit.load(customer), List.of(), BigDecimal.ZERO,
+				new BigDecimal("20.00"), "paperin", "paperout", BigDecimal.ZERO, null,
+				code.toLowerCase(java.util.Locale.ROOT), user, "visit-cash", "0", null);
+		assertThat(collected.collection().getPayments()).filteredOn(payment -> "paperin".equals(payment.getName()))
+				.singleElement().satisfies(payment -> assertThat(payment.getTransactionID()).isEqualTo(code));
+		assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(10);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
+		var snapshot = visit.load(customer);
+		long receipts = count(session, "RECEIPTS");
+		for (String invalid : new String[]{null, "", "missing-voucher", code}) {
+			assertThatThrownBy(
+					() -> visit.settle(customer, snapshot, List.of(), BigDecimal.ZERO, new BigDecimal("20.00"),
+							"paperin", "paperout", BigDecimal.ZERO, null, invalid, user, "visit-cash", "0", null))
+					.isInstanceOf(BasicException.class);
+			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(10);
+			assertThat(visit.load(customer)).isEqualTo(snapshot);
+		}
+		visit.settle(customer, snapshot, List.of(), BigDecimal.ZERO, new BigDecimal("10.00"), "paperin", "paperout",
+				BigDecimal.ZERO, null, code, user, "visit-cash", "0", null);
+		assertThat(sales.findGiftVoucher(code).getBalance()).isZero();
+		String combined = customer(session);
+		sale(sales, combined, 2, 50);
+		var before = visit.load(combined);
+		var item = before.items().get(0);
+		var returns = List.of(new CustomerVisit.Return(item.sale(), item.line(), 1));
+		long beforeReceipts = count(session, "RECEIPTS");
+		double beforeStock = stock(session);
+		assertThatThrownBy(() -> visit.settle(combined, before, returns, visit.quoteReturns(before, returns),
+				new BigDecimal("20.00"), "paperin", "paperout", BigDecimal.ZERO, null, code, user, "visit-cash", "0",
+				null)).isInstanceOf(BasicException.class);
+		assertThat(count(session, "RECEIPTS")).isEqualTo(beforeReceipts);
+		assertThat(stock(session)).isEqualTo(beforeStock);
+		assertThat(visit.load(combined)).isEqualTo(before);
 	}
 	private void fractionalReturnsAndOrdinaryExchange(Session session, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {

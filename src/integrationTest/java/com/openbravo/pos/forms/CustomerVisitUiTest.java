@@ -79,6 +79,7 @@ class CustomerVisitUiTest {
 			customer.setName("Client de prova — Nom complet de demostració");
 			SwingUtilities.invokeAndWait(() -> {
 				try {
+					permissions.set(user, new java.util.HashSet<>(List.of("payment.cash", "payment.magcard")));
 					for (boolean supervisor : new boolean[]{true, false}) {
 						user.setSellerSession(supervisor);
 						var cancelled = new CustomerVisitPanel(app, customer, () -> {
@@ -116,6 +117,14 @@ class CustomerVisitUiTest {
 					throw new AssertionError(exception);
 				} finally {
 					user.setSellerSession(false);
+					try {
+						permissions.set(user,
+								new java.util.HashSet<>(List.of("sales.Total", "payment.cash", "payment.magcard",
+										"payment.paper", "payment.externalvoucher", "refund.paper",
+										"sales.RefundTicket", "com.openbravo.pos.sales.JPanelTicketEdits")));
+					} catch (IllegalAccessException exception) {
+						throw new AssertionError(exception);
+					}
 				}
 			});
 			String manyCustomerId = CustomerVisitIT.customer(session);
@@ -198,10 +207,11 @@ class CustomerVisitUiTest {
 								.startsWith(AppLocal.getIntString("customer.visit.collectAction").split("\\{")[0]);
 						try {
 							for (String scenario : List.of("collection", "return", "excess", "no-return-permission",
-									"multiple-units", "voucher", "many-items")) {
+									"multiple-units", "voucher", "paper-voucher", "many-items")) {
 								boolean returnsAllowed = !"no-return-permission".equals(scenario);
-								java.util.Set<String> allowed = new java.util.HashSet<>(List.of("sales.Total",
-										"payment.cash", "payment.magcard", "payment.externalvoucher", "refund.paper"));
+								java.util.Set<String> allowed = new java.util.HashSet<>(
+										List.of("sales.Total", "payment.cash", "payment.magcard", "payment.paper",
+												"payment.externalvoucher", "refund.paper"));
 								if (returnsAllowed)
 									allowed.addAll(
 											List.of("sales.RefundTicket", "com.openbravo.pos.sales.JPanelTicketEdits"));
@@ -282,6 +292,11 @@ class CustomerVisitUiTest {
 								}
 								if ("voucher".equals(scenario))
 									field(screen, "externalVoucher", javax.swing.JToggleButton.class).doClick();
+								if ("paper-voucher".equals(scenario)) {
+									field(screen, "paperVoucher", javax.swing.JToggleButton.class).doClick();
+									field(screen, "voucherCode", javax.swing.JTextField.class)
+											.setText("FICTIONAL-VOUCHER");
+								}
 								if (!returnsAllowed) {
 									assertThat(components(screen, javax.swing.JSplitPane.class)).isEmpty();
 									assertThat(labels(screen)).noneMatch(label -> label
@@ -340,7 +355,9 @@ class CustomerVisitUiTest {
 									}
 									boolean voucherSelected = field(screen, "externalVoucher",
 											javax.swing.JToggleButton.class).isSelected();
-									for (String tender : List.of("externalVoucher", "card", "cash")) {
+									boolean paperSelected = field(screen, "paperVoucher",
+											javax.swing.JToggleButton.class).isSelected();
+									for (String tender : List.of("externalVoucher", "paperVoucher", "card", "cash")) {
 										var button = field(screen, tender, javax.swing.JToggleButton.class);
 										var artwork = field(button.getIcon(), "tender", javax.swing.Icon.class);
 										assertThat(button.getHorizontalAlignment())
@@ -355,8 +372,11 @@ class CustomerVisitUiTest {
 										if (artwork instanceof com.formdev.flatlaf.extras.FlatSVGIcon svg)
 											assertThat(svg.hasFound()).isTrue();
 										else if (artwork instanceof javax.swing.ImageIcon legacy)
-											assertThat(legacy.getDescription()).endsWith(
-													"cash".equals(tender) ? "/images/cash.png" : "/images/vcard.png");
+											assertThat(legacy.getDescription()).endsWith("cash".equals(tender)
+													? "/images/cash.png"
+													: "paperVoucher".equals(tender)
+															? "/images/knotes.png"
+															: "/images/vcard.png");
 										button.doClick(0);
 										layout(screen);
 										assertThat(field(screen, "paymentArea", javax.swing.JPanel.class).getBounds())
@@ -365,6 +385,8 @@ class CustomerVisitUiTest {
 									}
 									if (voucherSelected)
 										field(screen, "externalVoucher", javax.swing.JToggleButton.class).doClick(0);
+									if (paperSelected)
+										field(screen, "paperVoucher", javax.swing.JToggleButton.class).doClick(0);
 									layout(screen);
 									for (String shortcut : List.of("full", "nothing")) {
 										assertThat(field(screen, shortcut, javax.swing.JToggleButton.class).getIcon())
@@ -385,6 +407,12 @@ class CustomerVisitUiTest {
 									for (JButton key : components(keypad, JButton.class))
 										assertThat(key.getHeight()).isGreaterThanOrEqualTo(48);
 									assertNotClipped(field(screen, "change", javax.swing.JLabel.class), screen);
+									if (paperSelected) {
+										var code = field(screen, "voucherCode", javax.swing.JTextField.class);
+										assertThat(visibleWithin(code, screen)).isTrue();
+										assertNotClipped(code, screen);
+										assertThat(code.getHeight()).isGreaterThanOrEqualTo(48);
+									}
 									assertThat(
 											field(screen, "change", javax.swing.JLabel.class).getHorizontalAlignment())
 											.isEqualTo(javax.swing.SwingConstants.RIGHT);

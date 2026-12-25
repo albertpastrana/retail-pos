@@ -122,8 +122,7 @@ public final class CustomerAccountPanel extends JPanel {
 		actions.add(print);
 		actions.add(state);
 		content.add(actions, BorderLayout.SOUTH);
-		collect.setEnabled(account != null && account.storedBalance().signum() > 0
-				&& app.getAppUserView().getUser().hasPermission("sales.Total"));
+		collect.setEnabled(account != null && account.storedBalance().signum() > 0);
 		print.setEnabled(account != null);
 		collect.addActionListener(event -> showVisit());
 		print.addActionListener(event -> printStatement());
