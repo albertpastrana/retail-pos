@@ -1931,12 +1931,17 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 	}// GEN-LAST:event_m_jListActionPerformed
 
+	protected boolean canOpenCustomerAccount() {
+		return this instanceof JPanelTicketSales
+				&& m_App.getAppUserView().getUser().hasPermission(CustomersPanel.class.getName());
+	}
+
 	private void btnCustomerActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnCustomerActionPerformed
 
 		try {
 			boolean openFinder = m_oTicket.getCustomer() == null;
 			if (m_oTicket.getCustomer() != null) {
-				boolean canOpenAccount = m_App.getAppUserView().getUser().hasPermission(CustomersPanel.class.getName());
+				boolean canOpenAccount = canOpenCustomerAccount();
 				String[] actions = canOpenAccount
 						? new String[]{AppLocal.getIntString("customer.openaccount"),
 								AppLocal.getIntString("customer.change"), AppLocal.getIntString("customer.remove")}
@@ -1948,9 +1953,13 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
 				if (canOpenAccount && action == 0) {
 					String sharedId = m_oTicket.getLinesCount() == 0 ? null : getSharedTicketId();
-					JPanelTicketSales.requestCustomerAccount(m_oTicket.getCustomer().getId(), sharedId,
-							m_oTicket.copyTicket());
-					m_App.getAppUserView().showTask(CustomersPanel.class.getName(), CustomersPanel.class);
+					JPanelTicketSales.requestCustomerAccount(m_App.getAppUserView(), m_oTicket.getCustomer().getId(),
+							sharedId, m_oTicket.copyTicket());
+					try {
+						m_App.getAppUserView().showTask(CustomersPanel.class.getName(), CustomersPanel.class);
+					} finally {
+						JPanelTicketSales.clearCustomerAccountRequest();
+					}
 					return;
 				} else if (action == (canOpenAccount ? 2 : 1)) {
 					m_oTicket.setCustomer(null);

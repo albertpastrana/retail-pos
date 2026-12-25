@@ -1003,7 +1003,12 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			repaint();
 		}
 		resetFilters();
-		returnRequest = JPanelTicketSales.consumeCustomerAccountRequest();
+		var owner = app == null ? null : app.getAppUserView();
+		if (returnRequest != null && returnRequest.owner() != owner)
+			returnRequest = null;
+		var incoming = JPanelTicketSales.consumeCustomerAccountRequest(owner);
+		if (incoming != null)
+			returnRequest = incoming;
 		requestedCustomerId = returnRequest == null ? null : returnRequest.customerId();
 		backBar.setVisible(returnRequest != null);
 		if (returnRequest != null && returnRequest.ticket() != null) {
@@ -1019,8 +1024,26 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private void backToSale() {
 		if (returnRequest == null || app == null || app.getAppUserView() == null)
 			return;
+		var owner = app.getAppUserView();
+		if (returnRequest.owner() != owner)
+			return;
 		JPanelTicketSales.requestRestore(returnRequest);
-		app.getAppUserView().showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
+		try {
+			owner.showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
+		} finally {
+			JPanelTicketSales.clearRestoreRequest();
+			if (owner.isCurrentTask(JPanelTicketSales.class.getName())) {
+				returnRequest = null;
+				backBar.setVisible(false);
+			}
+		}
+	}
+
+	public void clearSaleReturn(com.openbravo.pos.forms.AppUserView owner) {
+		if (returnRequest != null && returnRequest.owner() == owner) {
+			returnRequest = null;
+			backBar.setVisible(false);
+		}
 	}
 
 	private void resetFilters() {
@@ -1099,24 +1122,25 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					totalDebt.setText(MONEY.format(total) + " €");
 					totalDebt.setForeground(total > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
 					listCount.setText(text("listCount", result.size(), all.size()));
-					if (result.isEmpty()) {
+					if (requestedCustomerId != null) {
+						String requested = requestedCustomerId;
+						requestedCustomerId = null;
+						CustomerInfoExt customer = all.stream().filter(c -> requested.equals(c.getId())).findFirst()
+								.orElse(null);
+						if (customer != null) {
+							if (!selectId(requested))
+								table.clearSelection();
+							showCustomer(customer);
+							tabs.setSelectedComponent(accountTab);
+						} else {
+							table.clearSelection();
+							clearDetail();
+						}
+					} else if (result.isEmpty()) {
 						if (creating || isDirty())
 							table.clearSelection();
 						else
 							clearDetail();
-					} else if (requestedCustomerId != null) {
-						String requested = requestedCustomerId;
-						requestedCustomerId = null;
-						if (selectId(requested)) {
-							CustomerInfoExt customer = model.customers
-									.get(table.convertRowIndexToModel(table.getSelectedRow()));
-							showCustomer(customer);
-							tabs.setSelectedComponent(accountTab);
-						} else if (result.isEmpty()) {
-							clearDetail();
-						} else {
-							table.setRowSelectionInterval(0, 0);
-						}
 					} else if (creating || isDirty()) {
 						if (selected == null || !selectId(selected.getId()))
 							table.clearSelection();
@@ -1198,6 +1222,10 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			return;
 		selected = null;
 		creating = true;
+		accountStatus = null;
+		accountTab.removeAll();
+		accountTab.revalidate();
+		accountTab.repaint();
 		name.setText("");
 		phone.setText("");
 		maxDebt.setText(MONEY.format(100.0));

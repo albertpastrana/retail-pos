@@ -59,6 +59,7 @@ public final class CustomerVisitPanel extends JPanel {
 	private final JPanel received = new JPanel(new BorderLayout(0, 4));
 	private final JPanel paymentArea = new JPanel(new BorderLayout(0, 8));
 	private JTextField activeAmount = partial;
+	private final java.util.List<JTextField> quantityFields = new ArrayList<>();
 	private boolean changingAmount;
 	private boolean replaceAmount = true;
 	private BigDecimal previousBalance;
@@ -355,7 +356,10 @@ public final class CustomerVisitPanel extends JPanel {
 	private void setActiveAmount(JTextField field) {
 		activeAmount = field;
 		replaceAmount = true;
-		for (JTextField amount : new JTextField[]{partial, cashGiven})
+		var amounts = new ArrayList<>(quantityFields);
+		amounts.add(partial);
+		amounts.add(cashGiven);
+		for (JTextField amount : amounts)
 			amount.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
 					amount == field
 							? "borderWidth: 2; borderColor: $Component.focusColor"
@@ -380,33 +384,63 @@ public final class CustomerVisitPanel extends JPanel {
 					return new Dimension(Math.max(190, size.width), Math.max(48, size.height));
 				}
 			};
-			if (item.units() > 1) {
+			if (item.units() != 1) {
 				JPanel quantity = new JPanel(new BorderLayout(4, 0));
 				JButton minus = new JButton("−");
 				JButton plus = new JButton("+");
+				JTextField input = new JTextField("0", 4);
+				input.setHorizontalAlignment(JTextField.CENTER);
+				input.setToolTipText(text("quantity"));
+				input.getAccessibleContext().setAccessibleName(text("quantity") + ": " + item.name());
+				quantityFields.add(input);
+				bindKeypadField(input);
 				JLabel count = new JLabel(
 						text("returnCount", "0", java.text.NumberFormat.getNumberInstance().format(item.units())),
 						SwingConstants.CENTER);
 				for (JButton button : new JButton[]{minus, plus})
 					button.setPreferredSize(new Dimension(48, 48));
 				count.setFont(count.getFont().deriveFont(13f));
-				java.util.function.DoubleConsumer selectQuantity = amount -> {
-					double selectedUnits = Math.max(0, Math.min(item.units(), amount));
-					count.setText(text("returnCount", java.text.NumberFormat.getNumberInstance().format(selectedUnits),
-							java.text.NumberFormat.getNumberInstance().format(item.units())));
-					lines.setValueAt(Double.toString(selectedUnits == 0 ? item.units() : selectedUnits), index, 4);
-					lines.setValueAt(selectedUnits > 0, index, 3);
-				};
-				minus.addActionListener(event -> selectQuantity.accept(Boolean.TRUE.equals(lines.getValueAt(index, 3))
-						? number(lines.getValueAt(index, 4).toString()).doubleValue() - 1
-						: 0));
+				input.getDocument().addDocumentListener(new DocumentListener() {
+					public void insertUpdate(DocumentEvent event) {
+						select();
+					}
+					public void removeUpdate(DocumentEvent event) {
+						select();
+					}
+					public void changedUpdate(DocumentEvent event) {
+						select();
+					}
+					private void select() {
+						String entered = input.getText();
+						try {
+							double units = number(entered).doubleValue();
+							if (units != 0)
+								units = CustomerVisit.returnUnits(units, item.units());
+							count.setText(text("returnCount", java.text.NumberFormat.getNumberInstance().format(units),
+									java.text.NumberFormat.getNumberInstance().format(item.units())));
+							lines.setValueAt(Double.toString(units == 0 ? item.units() : units), index, 4);
+							lines.setValueAt(units > 0, index, 3);
+						} catch (IllegalArgumentException exception) {
+							lines.setValueAt(entered, index, 4);
+							lines.setValueAt(true, index, 3);
+						}
+					}
+				});
+				java.util.function.DoubleConsumer selectQuantity = amount -> input
+						.setText(Double.toString(Math.max(0, Math.min(item.units(), amount))).replace('.',
+								java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
+				minus.addActionListener(event -> selectQuantity
+						.accept(Boolean.TRUE.equals(lines.getValueAt(index, 3)) ? selectedUnits(index) - 1 : 0));
 				plus.addActionListener(event -> selectQuantity.accept(Boolean.TRUE.equals(lines.getValueAt(index, 3))
-						? number(lines.getValueAt(index, 4).toString()).doubleValue() + 1
+						? selectedUnits(index) + 1
 						: Math.min(1, item.units())));
 				quantity.add(minus, BorderLayout.WEST);
-				quantity.add(count, BorderLayout.CENTER);
+				quantity.add(input, BorderLayout.CENTER);
 				quantity.add(plus, BorderLayout.EAST);
-				selection.add(quantity);
+				JPanel quantitySelector = new JPanel(new BorderLayout(0, 4));
+				quantitySelector.add(count, BorderLayout.NORTH);
+				quantitySelector.add(quantity, BorderLayout.CENTER);
+				selection.add(quantitySelector);
 				selection.setMinimumSize(new Dimension(0, 48));
 			} else {
 				JToggleButton keeps = new JToggleButton(text("keeps"), true);
@@ -439,6 +473,14 @@ public final class CustomerVisitPanel extends JPanel {
 		scroll.setMinimumSize(new Dimension(0, 0));
 		scroll.setBorder(null);
 		return scroll;
+	}
+
+	private double selectedUnits(int row) {
+		try {
+			return number(lines.getValueAt(row, 4).toString()).doubleValue();
+		} catch (IllegalArgumentException exception) {
+			return 0;
+		}
 	}
 
 	private static final class ItemList extends JPanel implements Scrollable {
@@ -514,7 +556,8 @@ public final class CustomerVisitPanel extends JPanel {
 			nameMeasure.setFont(name.getFont());
 			nameMeasure.setSize(textWidth, Short.MAX_VALUE);
 			int labelsHeight = nameMeasure.getPreferredSize().height + 4 + reference.getPreferredSize().height;
-			return new Dimension(width, insets.top + insets.bottom + Math.max(48, labelsHeight));
+			return new Dimension(width, insets.top + insets.bottom
+					+ Math.max(selector.getPreferredSize().height, Math.max(48, labelsHeight)));
 		}
 	}
 
@@ -649,6 +692,7 @@ public final class CustomerVisitPanel extends JPanel {
 			if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn())) {
 				if (completedCard != null) {
 					completedCard.reconcile(this);
+					completedCard = null;
 					back.run();
 				}
 				return;
@@ -682,12 +726,19 @@ public final class CustomerVisitPanel extends JPanel {
 				com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(app.getSession());
 			java.util.logging.Logger.getLogger(CustomerVisitPanel.class.getName()).log(java.util.logging.Level.WARNING,
 					"event=customer_visit_save_failed persisted=" + (result != null), exception);
-			if (result != null)
-				error.setText(text("savederror"));
-			else if (completedCard != null)
+			if (result != null) {
+				completionMessage = text("savederror");
+				error.setText("<html>" + text("savederror") + "</html>");
+				error.setVisible(true);
+			} else if (completedCard != null) {
 				completedCard.reconcile(this);
-			else
-				error.setText(text("changed"));
+				completedCard = null;
+				error.setText("<html>" + text("changed") + "</html>");
+				error.setVisible(true);
+			} else {
+				error.setText("<html>" + text("changed") + "</html>");
+				error.setVisible(true);
+			}
 			changed.run();
 		}
 	}

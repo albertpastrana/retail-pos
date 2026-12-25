@@ -37,7 +37,8 @@ import java.awt.Toolkit;
 
 public class JPanelTicketSales extends JPanelTicket {
 	private static String pendingCustomerId;
-	public record CustomerAccountRequest(String customerId, String sharedTicketId, TicketInfo ticket) {
+	public record CustomerAccountRequest(com.openbravo.pos.forms.AppUserView owner, String customerId,
+			String sharedTicketId, TicketInfo ticket) {
 	}
 	private static CustomerAccountRequest pendingAccountRequest;
 	private static CustomerAccountRequest pendingRestore;
@@ -46,25 +47,41 @@ public class JPanelTicketSales extends JPanelTicket {
 		pendingCustomerId = id;
 	}
 
-	public static synchronized void requestCustomerAccount(String customerId, String sharedTicketId,
-			TicketInfo ticket) {
-		pendingAccountRequest = new CustomerAccountRequest(customerId, sharedTicketId, ticket);
+	public static synchronized void requestCustomerAccount(com.openbravo.pos.forms.AppUserView owner, String customerId,
+			String sharedTicketId, TicketInfo ticket) {
+		pendingAccountRequest = new CustomerAccountRequest(owner, customerId, sharedTicketId, ticket);
 	}
 
-	public static synchronized CustomerAccountRequest consumeCustomerAccountRequest() {
+	public static synchronized CustomerAccountRequest consumeCustomerAccountRequest(
+			com.openbravo.pos.forms.AppUserView owner) {
 		CustomerAccountRequest request = pendingAccountRequest;
 		pendingAccountRequest = null;
-		return request;
+		return request != null && request.owner() == owner ? request : null;
+	}
+
+	public static synchronized void clearCustomerAccountRequest() {
+		pendingAccountRequest = null;
+	}
+
+	public static synchronized void clearRestoreRequest() {
+		pendingRestore = null;
+	}
+
+	public static synchronized void clearAccountNavigation(com.openbravo.pos.forms.AppUserView owner) {
+		if (pendingAccountRequest != null && pendingAccountRequest.owner() == owner)
+			pendingAccountRequest = null;
+		if (pendingRestore != null && pendingRestore.owner() == owner)
+			pendingRestore = null;
 	}
 
 	public static synchronized void requestRestore(CustomerAccountRequest request) {
 		pendingRestore = request;
 	}
 
-	private static synchronized CustomerAccountRequest consumeRestore() {
+	private static synchronized CustomerAccountRequest consumeRestore(com.openbravo.pos.forms.AppUserView owner) {
 		CustomerAccountRequest request = pendingRestore;
 		pendingRestore = null;
-		return request;
+		return request != null && request.owner() == owner ? request : null;
 	}
 
 	private static final int COMPACT_SCREEN_HEIGHT = 900;
@@ -126,7 +143,7 @@ public class JPanelTicketSales extends JPanelTicket {
 	public void activate() throws BasicException {
 		super.activate();
 		m_cat.loadCatalog();
-		CustomerAccountRequest restore = consumeRestore();
+		CustomerAccountRequest restore = consumeRestore(m_App.getAppUserView());
 		if (restore != null && !restoreTicket(restore.sharedTicketId(), restore.ticket())) {
 			// The shared ticket was taken by another till. Keep the newly-created
 			// sale active; the shared bag has already shown its standard warning.

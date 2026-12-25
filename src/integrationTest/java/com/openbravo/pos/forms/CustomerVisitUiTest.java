@@ -229,6 +229,28 @@ class CustomerVisitUiTest {
 								if ("excess".equals(scenario))
 									itemButtons.get(0).doClick();
 								if ("multiple-units".equals(scenario)) {
+									javax.swing.JTextField quantity = (javax.swing.JTextField) field(screen,
+											"quantityFields", java.util.List.class).get(0);
+									quantity.setText("0,25");
+									assertThat(field(screen, "returned", javax.swing.JLabel.class).getText())
+											.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(12.5));
+									assertThat(field(screen, "confirm", JButton.class).isEnabled()).isTrue();
+									quantity.setText("3");
+									assertThat(field(screen, "confirm", JButton.class).isEnabled()).isFalse();
+									for (var listener : quantity.getMouseListeners())
+										listener.mousePressed(new java.awt.event.MouseEvent(quantity,
+												java.awt.event.MouseEvent.MOUSE_PRESSED, 0, 0, 4, 4, 1, false));
+									var quantityKeys = find(screen, com.openbravo.beans.JNumberKeys.class);
+									button(quantityKeys, "0").doClick(0);
+									button(quantityKeys,
+											Character.toString(
+													java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()))
+											.doClick(0);
+									button(quantityKeys, "2").doClick(0);
+									button(quantityKeys, "5").doClick(0);
+									assertThat(quantity.getText().replace(',', '.')).isEqualTo("0.25");
+									assertThat(field(screen, "confirm", JButton.class).isEnabled()).isTrue();
+									quantity.setText("0");
 									assertThat(labels(screen))
 											.contains(AppLocal.getIntString("customer.visit.returnCount", "0", "2"));
 									button(screen, "+").doClick();

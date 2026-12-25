@@ -487,6 +487,10 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		if (m_jLastView == null) {
 			return true;
 		} else if (m_jLastView.deactivate()) {
+			com.openbravo.pos.sales.JPanelTicketSales.clearAccountNavigation(this);
+			var customers = m_aCreatedViews.get(com.openbravo.pos.customers.CustomersPanel.class.getName());
+			if (customers instanceof com.openbravo.pos.customers.CustomersPanel panel)
+				panel.clearSaleReturn(this);
 			m_jLastView = null;
 			showView("<NULL>");
 			return true;
@@ -596,6 +600,11 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 
 				// se tiene que mostrar el panel
 				m_jLastView = m_jMyView;
+				if (m_jMyView instanceof com.openbravo.pos.sales.JPanelTicketSales) {
+					var customers = m_aCreatedViews.get(com.openbravo.pos.customers.CustomersPanel.class.getName());
+					if (customers instanceof com.openbravo.pos.customers.CustomersPanel panel)
+						panel.clearSaleReturn(this);
+				}
 
 				showView(sTaskClass);
 				// Y ahora que he cerrado la antigua me abro yo

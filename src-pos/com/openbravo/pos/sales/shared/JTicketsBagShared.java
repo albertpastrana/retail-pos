@@ -84,7 +84,11 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		// precondicion es que tenemos ticket activado aqui y ticket en el panel
 
-		saveCurrentTicket();
+		// Keep the draft visible even while a parking-error dialog is modal.
+		ownershipTimer.stop();
+		if (!saveCurrentTicket()) {
+			return false;
+		}
 
 		m_sCurrentTicket = null;
 		m_panelticket.setActiveTicket(null, null);
@@ -170,7 +174,6 @@ public class JTicketsBagShared extends JTicketsBag {
 				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host)) {
 					LOGGER.warning("park rejected ticket=" + m_sCurrentTicket + " host=" + host);
 					showTicketTaken();
-					createTicket(null);
 					return false;
 				}
 				currentTicketPersisted = true;
@@ -236,6 +239,7 @@ public class JTicketsBagShared extends JTicketsBag {
 				m_sCurrentTicket = sharedId;
 				currentTicketPersisted = true;
 				resolveSeller(restored);
+				refreshRestoredCustomer(restored);
 				m_panelticket.setActiveTicket(restored, null);
 				syncSellerSelection();
 				return true;
@@ -247,6 +251,7 @@ public class JTicketsBagShared extends JTicketsBag {
 		if (snapshot != null) {
 			TicketInfo restored = snapshot.copyTicket();
 			resolveSeller(restored);
+			refreshRestoredCustomer(restored);
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
 		}
