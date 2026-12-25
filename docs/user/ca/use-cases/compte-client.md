@@ -25,6 +25,10 @@ Els moviments mostren la data `dd/MM/aaaa`, el tiquet `#número` o `Rnúmero` en
 
 ## Cobrar tot o part del deute
 
+Les captures utilitzen només dades fictícies.
+
+![Cobrament integrat amb efectiu](../../assets/account-screen/ca-collection.png)
+
 1. Des del compte, prem **Cobrar o retornar**. El cobrament ocupa la pantalla, sense obrir una altra finestra.
 2. No marquis cap peça com **Torna** si només vols cobrar.
 3. A **Paga ara**, deixa l'import complet o escriu directament el que paga avui. El teclat escriu al camp amb la vora fosca; toca el camp per activar-lo.
@@ -33,6 +37,14 @@ Els moviments mostren la data `dd/MM/aaaa`, el tiquet `#número` o `Rnúmero` en
 6. Revisa **Quedarà a compte** i prem **Cobra [import]**.
 
 **Exemple:** Amb un deute de 200 €, cobrar 20 € sense marcar peces deixa 180 €. Escriu **20** a **Paga ara**, no a **Efectiu rebut**.
+
+## Cobrar només una part del deute
+
+Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'import que paga avui. Revisa **Quedarà a compte** abans de confirmar. **Efectiu rebut** només indica els diners lliurats per calcular el canvi, no l'import del cobrament parcial.
+
+![Cobrament amb val extern](../../assets/account-screen/ca-voucher.png)
+
+![Cobrament sense permís de devolució](../../assets/account-screen/ca-no-return-permission.png)
 
 En una sessió de caixa es demana l'autorització de supervisió en confirmar. Amb targeta, completa l'operació al terminal extern quan el TPV ho indiqui i després confirma-la; el TPV no es comunica amb el banc. Si no pots cobrar, el motiu apareix al costat de la confirmació. En mode administració, entra al mode de venda; si falta un venedor, selecciona'l a Vendes.
 
@@ -47,6 +59,8 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 
 **Exemple:** Deute de 200 €, retorn de 150 € i cobrament de 50 €: el compte queda a zero i les peces tornen a l'estoc.
 
+![Selecció d'una peça que torna i cobrament de la resta](../../assets/account-screen/ca-return.png)
+
 Sense permís de devolució, la llista de peces no apareix, però es pot cobrar segons els permisos del perfil. Per revisar un tiquet original o fer una devolució fora d'aquest flux, consulta [devolucions i correccions](devolucio-o-edicio.md).
 
 ## Retornar més valor del deute pendent
@@ -54,6 +68,8 @@ Sense permís de devolució, la llista de peces no apareix, però es pot cobrar 
 El compte no pot quedar negatiu a favor de la clienta. Si les peces marcades superen el deute, **Paga ara** queda a zero i s'ofereix retornar l'excés amb **Val** —opció inicial—, efectiu o targeta, segons els permisos.
 
 **Exemple:** Deute de 30 € i peces retornades per valor de 50 €: el compte queda a zero i es retornen 20 € pel mitjà triat. Entrega el rebut; si has emès un val regal, hi trobaràs el codi.
+
+![Devolució amb excés i val preseleccionat](../../assets/account-screen/ca-excess.png)
 
 ## Després de confirmar
 

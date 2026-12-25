@@ -994,6 +994,14 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		return this;
 	}
 	public void activate() throws BasicException {
+		if (activeVisit != null) {
+			remove(activeVisit);
+			activeVisit = null;
+			add(normalBody, BorderLayout.CENTER);
+			normalTop.setVisible(true);
+			revalidate();
+			repaint();
+		}
 		resetFilters();
 		returnRequest = JPanelTicketSales.consumeCustomerAccountRequest();
 		requestedCustomerId = returnRequest == null ? null : returnRequest.customerId();

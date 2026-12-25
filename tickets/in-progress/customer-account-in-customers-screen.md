@@ -84,3 +84,13 @@ Changes to the debt model or the database schema, and correcting existing receip
 - The 2026-12-25 refinement passed `spotlessApply`, `git diff --check` and the targeted `CustomerVisitUiTest`, `CustomerVisitIT`, `CustomersPanelLayoutTest`, `JPaymentExternalVoucherTest` and `ScannerSpacePaymentTest`. Launch JARs were rebuilt after confirming the prior desktop process had exited. Full-task E2E and physical operator checks remain unverified.
 - Latest correction removes the rejected state marks and tests identical styles/enabled state for both item options, absence of marker icons, leading tender alignment, equal icon slots and shared artwork in both states. A late selector-font enlargement regression checks labels still fit without changing the reserved payment width. Isolated Swing text measurement keeps long item names fully visible when the selector's natural width changes.
 - `./gradlew spotlessApply`, targeted `CustomerVisitUiTest` and `CustomerVisitIT` passed during this iteration. Full application navigation/E2E, focus and scanner coverage, user guides and broader delivery verification remain outstanding. Requested an anonymized screenshot from a return-enabled profile as additional context, not as a delivery gate.
+
+## PR verification
+
+- PR #225 implements the account workspace and same-ticket navigation. `SharedTicketsIT` verifies reclaiming the original parked ID/customer without duplicate rows, and rejects reclaim when another till owns it.
+- Saved operations disable repeat confirmation. Completion and print-failure messages survive return to the account. Re-entering Customers discards an unfinished workspace instead of showing the previous customer's operation.
+- Restored the existing refund chooser regression across EN/ES/CA and light/dark (account selection, excess voucher, undo and no-debt cases). Updated desktop E2E assertions for item selectors and two-item sale restoration.
+- `externalDatabaseTest` passed locally against the existing isolated Compose databases. The containers were already running and were not created or stopped by this task.
+- Updated both account guides with the integrated steps and synthetic fictional screenshots. Website build, PDFs, links and browser checks passed locally.
+- Full local Derby execution hit a keyboard-focus failure in `ReleaseNotesUiTest` before the command timeout. Desktop E2E crashed in native macOS `libobjc`/AWT on Temurin 21; neither run is reported as passed. The generated JVM crash log is excluded from the PR.
+- Physical touch/scanner checks remain unclaimed. Required CI and CodeRabbit review are pending before the authorised rebase merge.

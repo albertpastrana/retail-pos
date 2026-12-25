@@ -469,6 +469,11 @@ class CustomerVisitUiTest {
 					back.doClick();
 					assertThat(find(customersScreen, CustomerVisitPanel.class)).isNull();
 					assertThat(find(customersScreen, javax.swing.JTabbedPane.class)).isNotNull();
+					button(customersScreen, AppLocal.getIntString("customer.visit.action")).doClick();
+					assertThat(find(customersScreen, CustomerVisitPanel.class)).isNotNull();
+					customersScreen.activate();
+					assertThat(find(customersScreen, CustomerVisitPanel.class)).isNull();
+					assertThat(find(customersScreen, javax.swing.JTabbedPane.class)).isNotNull();
 					CustomerVisitPanel collection = new CustomerVisitPanel(app, customer, () -> {
 					}, () -> {
 					});
