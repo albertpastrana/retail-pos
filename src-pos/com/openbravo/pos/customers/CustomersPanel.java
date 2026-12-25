@@ -1009,7 +1009,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		var incoming = JPanelTicketSales.consumeCustomerAccountRequest(owner);
 		if (incoming != null)
 			returnRequest = incoming;
-		requestedCustomerId = returnRequest == null ? null : returnRequest.customerId();
+		requestedCustomerId = incoming == null ? null : incoming.customerId();
 		backBar.setVisible(returnRequest != null);
 		if (returnRequest != null && returnRequest.ticket() != null) {
 			TicketInfo ticket = returnRequest.ticket();

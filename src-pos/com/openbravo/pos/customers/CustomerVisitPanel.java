@@ -750,7 +750,7 @@ public final class CustomerVisitPanel extends JPanel {
 			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectAmount, selectedTender,
 					excessTender, given,
 					com.openbravo.pos.payment.ExternalVoucher
-							.name(app.getProperties().getProperty(com.openbravo.pos.payment.ExternalVoucher.NAME_KEY)),
+							.name(app.getBean(DataLogicSystem.class).getExternalVoucherName()),
 					user, app.getActiveCashIndex(), app.getInventoryLocation(), app.getProperties().getHost());
 			confirm.setEnabled(false);
 			completionMessage = text("saved");

@@ -84,6 +84,20 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 	 * Return from an account without taking a sale that another till has claimed.
 	 */
 	public final TicketInfo reclaimParkedTicket(final String id, final String host) throws BasicException {
+		return reclaimParkedTicket(id, host, ticket -> {
+		});
+	}
+
+	@FunctionalInterface
+	public interface TicketRefresh {
+		void refresh(TicketInfo ticket) throws BasicException;
+	}
+
+	/**
+	 * Refresh before committing the claim, so failure cannot strand an owned row.
+	 */
+	public final TicketInfo reclaimParkedTicket(final String id, final String host, TicketRefresh refresh)
+			throws BasicException {
 		return new Transaction<TicketInfo>(s) {
 			@Override
 			protected TicketInfo transact() throws BasicException {
@@ -91,7 +105,13 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 						"UPDATE SHAREDTICKETS SET HOST = ? WHERE ID = ? AND PAYING = FALSE AND (HOST IS NULL OR HOST = ?)",
 						new SerializerWriteBasic(new Datas[]{Datas.STRING, Datas.STRING, Datas.STRING}))
 						.exec(new Object[]{host, id, host});
-				return claimed == 0 ? null : getSharedTicket(id);
+				if (claimed == 0)
+					return null;
+				TicketInfo ticket = getSharedTicket(id);
+				if (ticket == null)
+					throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("message.noticket"));
+				refresh.refresh(ticket);
+				return ticket;
 			}
 		}.execute();
 	}
@@ -133,13 +153,18 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 
 	public final boolean saveSharedTicket(final String id, final TicketInfo ticket, final String host)
 			throws BasicException {
+		return saveSharedTicket(id, ticket, host, true);
+	}
+
+	public final boolean saveSharedTicket(final String id, final TicketInfo ticket, final String host,
+			final boolean allowInsert) throws BasicException {
 		boolean saved = new Transaction<Boolean>(s) {
 			@Override
 			protected Boolean transact() throws BasicException {
 				if (updateOwnedSharedTicket(id, ticket, host, false) > 0) {
 					return Boolean.TRUE;
 				}
-				if (sharedTicketExists(id)) {
+				if (!allowInsert || sharedTicketExists(id)) {
 					return Boolean.FALSE;
 				}
 				insertSharedTicket(id, ticket, host);
@@ -152,13 +177,18 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 
 	public final boolean parkSharedTicket(final String id, final TicketInfo ticket, final String host)
 			throws BasicException {
+		return parkSharedTicket(id, ticket, host, true);
+	}
+
+	public final boolean parkSharedTicket(final String id, final TicketInfo ticket, final String host,
+			final boolean allowInsert) throws BasicException {
 		boolean parked = new Transaction<Boolean>(s) {
 			@Override
 			protected Boolean transact() throws BasicException {
 				if (updateOwnedSharedTicket(id, ticket, host, true) > 0) {
 					return Boolean.TRUE;
 				}
-				if (sharedTicketExists(id)) {
+				if (!allowInsert || sharedTicketExists(id)) {
 					return Boolean.FALSE;
 				}
 				insertSharedTicket(id, ticket, null);

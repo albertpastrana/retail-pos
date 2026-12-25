@@ -26,6 +26,143 @@ import org.junit.jupiter.api.Test;
 
 class CustomerAccountNavigationTest {
 	@Test
+	void failedCustomerReloadRollsBackTheClaimAndKeepsBothRestoreModesRetryable() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, customer, 2, 50);
+			var snapshot = new TicketInfo();
+			snapshot.setCustomer(fixture.sales.loadCustomerExt(customer));
+			var original = CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
+			snapshot.addLine(original.getLine(0));
+			String host = fixture.config.getHost();
+			fixture.receipts.saveSharedTicket("reload-failure", snapshot, host);
+			fixture.receipts.parkSharedTicket("reload-failure", snapshot, host);
+			edt(() -> {
+				var editor = new Editor();
+				var bag = new JTicketsBagShared(fixture.app, editor);
+				bag.activate();
+				try {
+					String freshId = bag.getCurrentTicketId();
+					var fresh = editor.ticket;
+					fixture.sales.failReload = true;
+					org.junit.jupiter.api.Assertions.assertThrows(com.openbravo.basic.BasicException.class,
+							() -> bag.restoreTicket("reload-failure", snapshot));
+					assertThat(bag.getCurrentTicketId()).isEqualTo(freshId);
+					assertThat(editor.ticket).isSameAs(fresh);
+					assertThat(fixture.receipts.getSharedTicketList().get(0).getHost()).isNull();
+					fresh.addLine(original.getLine(0));
+					editor.changed.run();
+					assertThat(fixture.receipts.getSharedTicket("reload-failure").getLinesCount()).isEqualTo(1);
+					assertThat(fixture.receipts.isSharedTicketOwned(freshId, host)).isTrue();
+					org.junit.jupiter.api.Assertions.assertThrows(com.openbravo.basic.BasicException.class,
+							() -> bag.restoreTicket(null, snapshot));
+					assertThat(editor.ticket).isSameAs(fresh);
+					var simple = new com.openbravo.pos.sales.simple.JTicketsBagSimple(fixture.app, editor);
+					org.junit.jupiter.api.Assertions.assertThrows(com.openbravo.basic.BasicException.class,
+							() -> simple.restoreTicket(null, snapshot));
+					assertThat(editor.ticket).isSameAs(fresh);
+					assertThat(snapshot.getCustomer().getId()).isEqualTo(customer);
+					fixture.sales.failReload = false;
+					assertThat(bag.restoreTicket("reload-failure", snapshot)).isTrue();
+					assertThat(editor.ticket.getCustomer().getId()).isEqualTo(customer);
+					assertThat(simple.restoreTicket(null, snapshot)).isTrue();
+					assertThat(editor.ticket.getLinesCount()).isEqualTo(1);
+				} finally {
+					((Timer) field(bag, "ownershipTimer")).stop();
+				}
+				return null;
+			});
+		}
+	}
+
+	@Test
+	void failedSalesActivationKeepsCustomersAndItsOnlySnapshotUntilRetrySucceeds() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			var receipt = CustomerVisitIT.sale(fixture.sales, customer, 2, 50);
+			var snapshot = receipt.copyTicket();
+			edt(() -> {
+				var principalRef = new java.util.concurrent.atomic.AtomicReference<JPrincipalApp>();
+				JRootApp root = new JRootApp() {
+					@Override
+					public <T> T getBean(Class<T> type) throws BeanFactoryException {
+						return fixture.app.getBean(type);
+					}
+					@Override
+					public AppConfig getProperties() {
+						return fixture.config;
+					}
+					@Override
+					public Session getSession() {
+						return fixture.session;
+					}
+					@Override
+					public AppUserView getAppUserView() {
+						return principalRef.get();
+					}
+				};
+				var principal = new JPrincipalApp(root, fixture.user);
+				principalRef.set(principal);
+				var editor = new Editor();
+				var bag = new com.openbravo.pos.sales.simple.JTicketsBagSimple(root, editor);
+				var sales = new JPanelTicketSales() {
+					@Override
+					public void activate() throws com.openbravo.basic.BasicException {
+						bag.activate();
+						restorePendingAccount();
+						clearRestoreRequest();
+					}
+					@Override
+					public boolean restoreTicket(String id, TicketInfo ticket)
+							throws com.openbravo.basic.BasicException {
+						return bag.restoreTicket(id, ticket);
+					}
+					@Override
+					public boolean deactivate() {
+						return bag.deactivate();
+					}
+				};
+				var appField = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("m_App");
+				appField.setAccessible(true);
+				appField.set(sales, root);
+				var customers = new CustomersPanel();
+				customers.init(root);
+				var returnField = CustomersPanel.class.getDeclaredField("returnRequest");
+				returnField.setAccessible(true);
+				returnField.set(customers,
+						new JPanelTicketSales.CustomerAccountRequest(principal, customer, null, snapshot));
+				@SuppressWarnings("unchecked")
+				var views = (java.util.Map<String, JPanelView>) field(principal, "m_aCreatedViews");
+				views.put(CustomersPanel.class.getName(), customers);
+				views.put(JPanelTicketSales.class.getName(), sales);
+				var last = JPrincipalApp.class.getDeclaredField("m_jLastView");
+				last.setAccessible(true);
+				last.set(principal, customers);
+				var cards = (JPanel) field(principal, "m_jPanelContainer");
+				cards.add(customers, CustomersPanel.class.getName());
+				cards.add(sales, JPanelTicketSales.class.getName());
+				fixture.sales.failReload = true;
+				closingDialogs(() -> {
+					invoke(customers, "backToSale");
+					return null;
+				});
+				assertThat(principal.isCurrentTask(CustomersPanel.class.getName())).isTrue();
+				assertThat(field(customers, "returnRequest")).isNotNull();
+				assertThat(JPanelTicketSales.hasRestoreRequest(principal)).isFalse();
+				assertThat(snapshot.getLinesCount()).isEqualTo(2);
+				fixture.sales.failReload = false;
+				invoke(customers, "backToSale");
+				assertThat(principal.isCurrentTask(JPanelTicketSales.class.getName())).isTrue();
+				assertThat(field(customers, "returnRequest")).isNull();
+				assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
+				assertThat(editor.ticket.getCustomer().getId()).isEqualTo(customer);
+				root.removeAll();
+				return null;
+			});
+		}
+	}
+
+	@Test
 	void confirmedCardFailureReconcilesOnceAndDisplaysStaleState() throws Exception {
 		try (var fixture = new Fixture()) {
 			String customer = CustomerVisitIT.customer(fixture.session);
@@ -160,12 +297,17 @@ class CustomerAccountNavigationTest {
 					assertThat(editor.ticket).isSameAs(retained);
 					assertThat(((Timer) field(bag, "ownershipTimer")).isRunning()).isFalse();
 					assertThat(bag.getCurrentTicketId()).isEqualTo(sharedId);
+					assertThat(fixture.receipts.deleteSharedTicket(sharedId, "another-till")).isTrue();
+					assertThat(closingDialogs(bag::deactivate)).isFalse();
+					assertThat(fixture.receipts.getSharedTicket(sharedId)).isNull();
+					assertThat(editor.ticket).isSameAs(retained);
 					try (var sql = fixture.session.getConnection().createStatement()) {
 						sql.executeUpdate("DROP TABLE SHAREDTICKETS");
 					}
 					assertThat(closingDialogs(bag::deactivate)).isFalse();
 					assertThat(editor.ticket).isSameAs(retained);
 					assertThat(bag.getCurrentTicketId()).isEqualTo(sharedId);
+					assertThat(((Timer) field(bag, "ownershipTimer")).isRunning()).isTrue();
 				} finally {
 					((Timer) field(bag, "ownershipTimer")).stop();
 				}
@@ -195,11 +337,15 @@ class CustomerAccountNavigationTest {
 				assertThat(((JPanel) field(panel, "accountTab")).getComponentCount()).isPositive();
 				assertThat(field(panel, "returnRequest")).isNotNull();
 				panel.activate();
+				((javax.swing.JTextField) field(panel, "name")).setText("Unsaved customer edit");
 				return null;
 			});
 			awaitLoaded(panel);
 			edt(() -> {
 				assertThat(field(panel, "returnRequest")).isNotNull();
+				assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
+						.isEqualTo("Unsaved customer edit");
+				((javax.swing.JTextField) field(panel, "name")).setText((String) field(panel, "originalName"));
 				invoke(panel, "backToSale");
 				assertThat(field(panel, "returnRequest")).isNotNull();
 				assertThat(consumeRestore(fixture.owner)).isNull();
@@ -222,7 +368,7 @@ class CustomerAccountNavigationTest {
 	}
 
 	private static Object consumeRestore(AppUserView owner) throws Exception {
-		var method = JPanelTicketSales.class.getDeclaredMethod("consumeRestore", AppUserView.class);
+		var method = JPanelTicketSales.class.getDeclaredMethod("peekRestore", AppUserView.class);
 		method.setAccessible(true);
 		return method.invoke(null, owner);
 	}
@@ -271,6 +417,7 @@ class CustomerAccountNavigationTest {
 
 	private static final class Editor implements TicketsEditor {
 		private TicketInfo ticket;
+		private Runnable changed;
 		public void setActiveTicket(TicketInfo ticket, Object extension) {
 			this.ticket = ticket;
 		}
@@ -278,16 +425,28 @@ class CustomerAccountNavigationTest {
 			return ticket;
 		}
 		public void setTicketChangeListener(Runnable listener) {
+			changed = listener;
+		}
+	}
+
+	private static final class FailingSales extends DataLogicSales {
+		boolean failReload;
+		@Override
+		public CustomerInfoExt loadCustomerExt(String id) throws com.openbravo.basic.BasicException {
+			if (failReload)
+				throw new com.openbravo.basic.BasicException("Injected customer reload failure");
+			return super.loadCustomerExt(id);
 		}
 	}
 
 	private static final class Fixture implements AutoCloseable {
 		final Session session;
-		final DataLogicSales sales = new DataLogicSales();
+		final FailingSales sales = new FailingSales();
 		final DataLogicReceipts receipts = new DataLogicReceipts();
 		final AppUser user = new AppUser("0", "Test operator", "", null, "0", null);
 		final AppUserView owner = otherOwner();
 		final AppView app;
+		final AppConfig config = new AppConfig();
 		Fixture() throws Exception {
 			String url = "jdbc:derby:memory:navigation" + UUID.randomUUID().toString().replace("-", "")
 					+ ";create=true";
@@ -302,8 +461,8 @@ class CustomerAccountNavigationTest {
 			customers.init(session);
 			var replenishment = new DataLogicReplenishment();
 			replenishment.init(session);
-			var config = new AppConfig();
 			config.load(null);
+			config.setProperty("terminal.id", "navigation-" + UUID.randomUUID());
 			try (var sql = session.getConnection().createStatement()) {
 				sql.executeUpdate(
 						"INSERT INTO CLOSEDCASH VALUES ('visit-cash', 'navigation-host', 1, CURRENT_TIMESTAMP, NULL)");

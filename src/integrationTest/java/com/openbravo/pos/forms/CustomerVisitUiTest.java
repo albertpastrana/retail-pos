@@ -570,6 +570,22 @@ class CustomerVisitUiTest {
 					assertThat(collection.getResult()).isSameAs(saved);
 					assertThat(CustomerAccount.money(sales.loadCustomerExt(customerId).getCurdebt()))
 							.isEqualByComparingTo("0");
+					String voucherCustomer = CustomerVisitIT.customer(session);
+					CustomerVisitIT.sale(sales, voucherCustomer, 1, 50);
+					system.setExternalVoucherName("Fictional shared campaign");
+					config.setProperty(com.openbravo.pos.payment.ExternalVoucher.NAME_KEY, "Stale till campaign");
+					permissions.set(user, new java.util.HashSet<>(List.of("sales.Total", "payment.externalvoucher")));
+					var voucherCollection = new CustomerVisitPanel(app, sales.loadCustomerExt(voucherCustomer), () -> {
+					}, () -> {
+					});
+					field(voucherCollection, "confirm", JButton.class).doClick(0);
+					assertThat(voucherCollection.getResult()).isNotNull();
+					assertThat(voucherCollection.getResult().collection().getPayments()).filteredOn(
+							payment -> com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(payment.getName()))
+							.singleElement()
+							.satisfies(payment -> assertThat(
+									((com.openbravo.pos.payment.PaymentInfoTicket) payment).getLabel())
+									.isEqualTo("Fictional shared campaign"));
 				} catch (Exception exception) {
 					throw new AssertionError(exception);
 				}
