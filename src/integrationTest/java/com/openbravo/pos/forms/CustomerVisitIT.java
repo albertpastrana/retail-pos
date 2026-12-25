@@ -104,6 +104,7 @@ class CustomerVisitIT {
 				collectionDoesNotDependOnItems(session, sales, visit);
 				externalVoucherCollection(session, sales, visit);
 				paperVoucherCollection(session, sales, visit);
+				serializedMixedCollection(fixture, sales, visit);
 				failedCommitBoundary(fixture);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
@@ -191,6 +192,81 @@ class CustomerVisitIT {
 		assertThat(count(session, "RECEIPTS")).isEqualTo(beforeReceipts);
 		assertThat(stock(session)).isEqualTo(beforeStock);
 		assertThat(visit.load(combined)).isEqualTo(before);
+	}
+
+	private void serializedMixedCollection(Fixture fixture, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String code = issueAccountVoucher(fixture.session, sales);
+		String customer = customer(fixture.session);
+		sale(sales, customer, 1, 50);
+		var expected = visit.load(customer);
+		var entered = new java.util.concurrent.CountDownLatch(1);
+		var release = new java.util.concurrent.CountDownLatch(1);
+		var contender = new Session(fixture.url, fixture.user, fixture.password);
+		try {
+			// MySQL's consistent customer read must precede the competing redemption.
+			if (fixture.url.startsWith("jdbc:mysql:"))
+				contender.getConnection().setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+			var other = new DataLogicSales() {
+				@Override
+				public com.openbravo.pos.customers.CustomerInfoExt loadCustomerExt(String id) throws BasicException {
+					var result = super.loadCustomerExt(id);
+					entered.countDown();
+					try {
+						if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+							throw new BasicException("Competing voucher redemption was not released");
+					} catch (InterruptedException exception) {
+						Thread.currentThread().interrupt();
+						throw new BasicException(exception);
+					}
+					return result;
+				}
+			};
+			other.init(contender);
+			var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+			try {
+				var future = executor.submit(
+						() -> new CustomerVisit(contender, other).settle(customer, expected, List.of(), BigDecimal.ZERO,
+								List.of(new CustomerVisit.CollectionPart("paperin", new BigDecimal("20.00"),
+										BigDecimal.ZERO, null, code),
+										new CustomerVisit.CollectionPart("cash", new BigDecimal("30.00"),
+												new BigDecimal("35.00"), null, null)),
+								"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null));
+				assertThat(entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				try (var sql = fixture.session.getConnection()
+						.prepareStatement("UPDATE GIFTVOUCHERS SET BALANCE = BALANCE - 5 WHERE CODE = ?")) {
+					sql.setString(1, code);
+					assertThat(sql.executeUpdate()).isEqualTo(1);
+				}
+				release.countDown();
+				var result = future.get(20, java.util.concurrent.TimeUnit.SECONDS);
+				assertThat(result.collection().getPayments()).extracting(payment -> payment.getName())
+						.containsExactly("paperin", "cash", "debtpaid");
+				assertThat(((PaymentInfoTicket) result.collection().getPayments().get(0)).printVoucherBalance())
+						.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(5.0));
+				assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
+				assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+			} finally {
+				release.countDown();
+				executor.shutdownNow();
+				executor.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		} finally {
+			contender.close();
+		}
+		// A refused component rolls back the complete mixed collection.
+		String rejected = customer(fixture.session);
+		sale(sales, rejected, 1, 50);
+		var before = visit.load(rejected);
+		long receipts = count(fixture.session, "RECEIPTS");
+		var parts = List.of(
+				new CustomerVisit.CollectionPart("cash", new BigDecimal("30.00"), new BigDecimal("30.00"), null, null),
+				new CustomerVisit.CollectionPart("paperin", new BigDecimal("20.00"), BigDecimal.ZERO, null, code));
+		assertThatThrownBy(() -> visit.settle(rejected, before, List.of(), BigDecimal.ZERO, parts, "paperout",
+				new UserInfo("0", "Administrator"), "visit-cash", "0", null)).isInstanceOf(BasicException.class);
+		assertThat(count(fixture.session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(visit.load(rejected)).isEqualTo(before);
+		assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
 	}
 	private void fractionalReturnsAndOrdinaryExchange(Session session, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {

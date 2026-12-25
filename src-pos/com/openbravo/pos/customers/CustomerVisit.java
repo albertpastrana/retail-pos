@@ -27,6 +27,9 @@ public final class CustomerVisit {
 	}
 	public record Result(List<TicketInfo> refunds, TicketInfo collection, CashSession cash) {
 	}
+	public record CollectionPart(String tender, BigDecimal amount, BigDecimal cashReceived, String voucherLabel,
+			String voucherCode) {
+	}
 	private final Session session;
 	private final DataLogicSales sales;
 	public CustomerVisit(Session session, DataLogicSales sales) {
@@ -140,14 +143,34 @@ public final class CustomerVisit {
 	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
 			BigDecimal collect, String tender, String excessTender, BigDecimal cashReceived, String voucherLabel,
 			String voucherCode, UserInfo user, String cashId, String location, String terminal) throws BasicException {
+		if (collect == null || collect.signum() < 0 || collect.scale() > 2 || !List
+				.of("cash", "magcard", "paperin", com.openbravo.pos.payment.ExternalVoucher.PAYMENT).contains(tender))
+			throw changed();
+		return settle(customerId, expected, returns, quotedReturn,
+				collect.signum() == 0
+						? List.of()
+						: List.of(new CollectionPart(tender, collect, cashReceived, voucherLabel, voucherCode)),
+				excessTender, user, cashId, location, terminal);
+	}
+
+	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
+			List<CollectionPart> collectionParts, String excessTender, UserInfo user, String cashId, String location,
+			String terminal) throws BasicException {
+		var parts = List.copyOf(collectionParts);
+		BigDecimal collect = BigDecimal.ZERO;
+		for (var part : parts) {
+			if (part.amount() == null || part.amount().signum() <= 0 || part.amount().scale() > 2
+					|| !List.of("cash", "magcard", "paperin", com.openbravo.pos.payment.ExternalVoucher.PAYMENT)
+							.contains(part.tender())
+					|| ("cash".equals(part.tender()) && (part.cashReceived() == null
+							|| part.cashReceived().compareTo(part.amount()) < 0 || part.cashReceived().scale() > 2)))
+				throw changed();
+			collect = collect.add(part.amount());
+		}
+		final BigDecimal collectionTotal = collect;
 		if (quotedReturn == null || quotedReturn.signum() < 0 || quotedReturn.scale() > 2 || collect == null
 				|| collect.signum() < 0 || collect.scale() > 2
-				|| !List.of("cash", "magcard", "paperin", com.openbravo.pos.payment.ExternalVoucher.PAYMENT)
-						.contains(tender)
 				|| !List.of("paperout", "cashrefund", "magcardrefund").contains(excessTender))
-			throw changed();
-		if ("cash".equals(tender)
-				&& (cashReceived == null || cashReceived.compareTo(collect) < 0 || cashReceived.scale() > 2))
 			throw changed();
 		return new Transaction<Result>(session) {
 			@Override
@@ -181,7 +204,7 @@ public final class CustomerVisit {
 				if (returned.compareTo(quotedReturn) != 0)
 					throw changed();
 				BigDecimal balance = current.debt().subtract(returned).max(BigDecimal.ZERO);
-				if (collect.compareTo(balance) > 0 || (refunds.isEmpty() && collect.signum() == 0))
+				if (collectionTotal.compareTo(balance) > 0 || (refunds.isEmpty() && collectionTotal.signum() == 0))
 					throw changed();
 				BigDecimal available = current.debt();
 				CashSession cash = null;
@@ -198,31 +221,52 @@ public final class CustomerVisit {
 					applyCash(refund, cash);
 				}
 				TicketInfo collection = null;
-				if (collect.signum() > 0) {
-					PaymentInfoTicket giftPayment = null;
-					if ("paperin".equals(tender)) {
-						var voucher = sales.findGiftVoucher(
-								voucherCode == null ? "" : voucherCode.trim().toUpperCase(java.util.Locale.ROOT));
-						if (voucher == null || CustomerAccount.money(voucher.getBalance()).compareTo(collect) < 0)
+				if (collectionTotal.signum() > 0) {
+					// Locking reads see the current balance under MySQL REPEATABLE READ.
+					// Order voucher locks consistently, including multi-voucher collections.
+					Map<String, BigDecimal> voucherBalances = new TreeMap<>();
+					for (var part : parts)
+						if ("paperin".equals(part.tender()))
+							voucherBalances.put(voucherCode(part), BigDecimal.ZERO);
+					for (String code : voucherBalances.keySet()) {
+						Object[] row = (Object[]) new PreparedSentence(session,
+								"SELECT CODE, BALANCE FROM GIFTVOUCHERS WHERE CODE = ? FOR UPDATE",
+								SerializerWriteString.INSTANCE,
+								new SerializerReadBasic(new Datas[]{Datas.STRING, Datas.DOUBLE})).find(code);
+						if (row == null)
 							throw changed();
-						giftPayment = new PaymentInfoTicket(collect.doubleValue(), "paperin", voucher.getCode(),
-								CustomerAccount.money(voucher.getBalance()).subtract(collect).doubleValue());
+						voucherBalances.put(code, CustomerAccount.money((Double) row[1]));
 					}
 					collection = receipt(TicketInfo.RECEIPT_PAYMENT, sales.loadCustomerExt(customerId), user, cashId);
-					collection.getPayments().add(giftPayment != null
-							? giftPayment
-							: "cash".equals(tender)
-									? new PaymentInfoCash(collect.doubleValue(), cashReceived.doubleValue())
-									: com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(tender)
-											? new PaymentInfoExternalVoucher(collect.doubleValue(), voucherLabel)
-											: new PaymentInfoTicket(collect.doubleValue(), tender));
-					collection.getPayments().add(new PaymentInfoTicket(-collect.doubleValue(), "debtpaid"));
+					for (var part : parts) {
+						if ("paperin".equals(part.tender())) {
+							String code = voucherCode(part);
+							BigDecimal remaining = voucherBalances.get(code).subtract(part.amount());
+							if (remaining.signum() < 0)
+								throw changed();
+							voucherBalances.put(code, remaining);
+							collection.getPayments().add(new PaymentInfoTicket(part.amount().doubleValue(), "paperin",
+									code, remaining.doubleValue()));
+						} else if ("cash".equals(part.tender()))
+							collection.getPayments().add(new PaymentInfoCash(part.amount().doubleValue(),
+									part.cashReceived().doubleValue()));
+						else if (com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(part.tender()))
+							collection.getPayments().add(
+									new PaymentInfoExternalVoucher(part.amount().doubleValue(), part.voucherLabel()));
+						else
+							collection.getPayments()
+									.add(new PaymentInfoTicket(part.amount().doubleValue(), part.tender()));
+					}
+					collection.getPayments().add(new PaymentInfoTicket(-collectionTotal.doubleValue(), "debtpaid"));
 					cash = sales.saveTicket(collection, location, terminal);
 					applyCash(collection, cash);
 				}
 				return new Result(List.copyOf(refunds), collection, cash);
 			}
 		}.execute();
+	}
+	private static String voucherCode(CollectionPart part) {
+		return part.voucherCode() == null ? "" : part.voucherCode().trim().toUpperCase(Locale.ROOT);
 	}
 	/** Use the very same tax calculation and per-receipt rounding on screen. */
 	public BigDecimal quoteReturns(Snapshot snapshot, List<Return> returns) throws BasicException {

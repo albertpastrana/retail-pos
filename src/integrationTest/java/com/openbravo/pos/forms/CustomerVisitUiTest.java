@@ -85,6 +85,9 @@ class CustomerVisitUiTest {
 						var cancelled = new CustomerVisitPanel(app, customer, () -> {
 						}, () -> {
 						});
+						field(cancelled, "partial", javax.swing.JTextField.class).setText("20");
+						field(cancelled, "addPart", JButton.class).doClick(0);
+						assertThat(field(cancelled, "stagedPayments", java.util.List.class)).hasSize(1);
 						if (!supervisor)
 							field(cancelled, "card", javax.swing.JToggleButton.class).doClick(0);
 						var closed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -127,6 +130,7 @@ class CustomerVisitUiTest {
 					}
 				}
 			});
+			String mixedVoucherCode = CustomerVisitIT.issueAccountVoucher(session, sales);
 			String manyCustomerId = CustomerVisitIT.customer(session);
 			CustomerVisitIT.sale(sales, manyCustomerId, 18, 50);
 			CustomerInfoExt manyCustomer = sales.loadCustomerExt(manyCustomerId);
@@ -207,7 +211,7 @@ class CustomerVisitUiTest {
 								.startsWith(AppLocal.getIntString("customer.visit.collectAction").split("\\{")[0]);
 						try {
 							for (String scenario : List.of("collection", "return", "excess", "no-return-permission",
-									"multiple-units", "voucher", "paper-voucher", "many-items")) {
+									"multiple-units", "voucher", "paper-voucher", "mixed", "many-items")) {
 								boolean returnsAllowed = !"no-return-permission".equals(scenario);
 								java.util.Set<String> allowed = new java.util.HashSet<>(
 										List.of("sales.Total", "payment.cash", "payment.magcard", "payment.paper",
@@ -297,6 +301,16 @@ class CustomerVisitUiTest {
 									field(screen, "voucherCode", javax.swing.JTextField.class)
 											.setText("FICTIONAL-VOUCHER");
 								}
+								if ("mixed".equals(scenario)) {
+									for (String tender : List.of("paperVoucher", "cash", "card", "externalVoucher")) {
+										field(screen, tender, javax.swing.JToggleButton.class).doClick(0);
+										field(screen, "voucherCode", javax.swing.JTextField.class)
+												.setText(mixedVoucherCode);
+										field(screen, "partial", javax.swing.JTextField.class).setText("10");
+										field(screen, "addPart", JButton.class).doClick(0);
+									}
+									assertThat(field(screen, "stagedPayments", java.util.List.class)).hasSize(4);
+								}
 								if (!returnsAllowed) {
 									assertThat(components(screen, javax.swing.JSplitPane.class)).isEmpty();
 									assertThat(labels(screen)).noneMatch(label -> label
@@ -379,6 +393,7 @@ class CustomerVisitUiTest {
 															: "/images/vcard.png");
 										button.doClick(0);
 										layout(screen);
+										assertThat(button.getHeight()).isGreaterThanOrEqualTo(48);
 										assertThat(field(screen, "paymentArea", javax.swing.JPanel.class).getBounds())
 												.as("payment column stays fixed across tenders")
 												.isEqualTo(paymentBounds);
@@ -407,6 +422,9 @@ class CustomerVisitUiTest {
 									for (JButton key : components(keypad, JButton.class))
 										assertThat(key.getHeight()).isGreaterThanOrEqualTo(48);
 									assertNotClipped(field(screen, "change", javax.swing.JLabel.class), screen);
+									if ("mixed".equals(scenario))
+										assertNotClipped(field(screen, "stagedSummary", javax.swing.JLabel.class),
+												screen);
 									if (paperSelected) {
 										var code = field(screen, "voucherCode", javax.swing.JTextField.class);
 										assertThat(visibleWithin(code, screen)).isTrue();
@@ -425,6 +443,8 @@ class CustomerVisitUiTest {
 										assertThat(cash.getWidth())
 												.isEqualTo(field(screen, "cashGiven", javax.swing.JTextField.class)
 														.getParent().getWidth());
+										assertThat(field(screen, "cashGiven", javax.swing.JTextField.class).getHeight())
+												.isGreaterThanOrEqualTo(48);
 									}
 									if ("many-items".equals(scenario)) {
 										var list = find(screen, javax.swing.JScrollPane.class);

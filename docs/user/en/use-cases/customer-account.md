@@ -36,7 +36,7 @@ Illustrations use fictional data. Displayed currency follows the configured loca
 1. From Account, press **Collect or return**. Payment uses the existing screen, not another window.
 2. Leave every item on **Keeps** if this is only a collection.
 3. Under **Pay now**, leave the full amount or type what the customer pays today. The keypad writes to the field with the dark border; touch a field to activate it.
-4. Choose **Cash**, **Card** or **Voucher**, as permitted by the role. **Voucher** is the configured external/campaign voucher: validate it with the issuer before recording it.
+4. Choose **Cash**, **Card**, **External voucher** or **Voucher**, as permitted by the role. Validate **External voucher** with its issuer before recording it. **Voucher** is a POS-issued gift voucher and requires its code.
 5. For cash, leave **Cash received** empty for exact payment, or enter the money received and check **Change to return**. An amount below the collection blocks confirmation and explains why.
 6. Review **Left on account** and press **Collect [amount]**.
 
@@ -49,6 +49,15 @@ Follow the same collection steps, replacing **Pay now** with what the customer p
 For a POS-issued **Voucher**, enter or scan its **Voucher code** and set **Pay now** to the amount to redeem. Confirmation checks its current balance; if it is insufficient, the available balance is shown and nothing is saved. The remaining voucher balance stays available. **External voucher** is a separate tender redeemed with its issuer; it does not consume a POS gift voucher.
 
 ![Collection using a POS gift voucher code](../../assets/account-screen/en-paper-voucher.png)
+
+### Combine payment methods in one receipt
+
+1. Choose the first method and enter its share in **Pay now**, including the voucher code or cash received when applicable.
+2. Press **Add payment**. This only prepares the part: no voucher balance or account debt is changed and no bank-terminal operation is requested.
+3. Choose the next method and amount. Repeat **Add payment** for further parts; **Undo last** puts the latest prepared part back into the editor.
+4. Review the prepared totals and current part, then confirm. All parts and any returns save in one transaction. Card authorisation and terminal completion are requested only at final confirmation.
+
+![Prepared mixed payment with a single final confirmation](../../assets/account-screen/en-mixed.png)
 
 ![Collection using an external voucher](../../assets/account-screen/en-voucher.png)
 
@@ -72,6 +81,8 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 Without return permission, the item list is hidden but authorised collections remain available. To inspect an original receipt or make a return outside this flow, see [refunds and receipt corrections](refund-or-edit.md).
 
 Plain collections require the selected tender's permission and supervisor approval in seller sessions, not full-sale permission. Item returns retain their additional full-sale and receipt-return permissions.
+
+The account shortcut belongs to ordinary Sales, not receipt correction. Finish or cancel an unfinished correction before opening Customers separately.
 
 ## Return more than the remaining debt
 

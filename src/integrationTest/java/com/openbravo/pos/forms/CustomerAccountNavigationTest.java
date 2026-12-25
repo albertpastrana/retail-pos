@@ -26,6 +26,52 @@ import org.junit.jupiter.api.Test;
 
 class CustomerAccountNavigationTest {
 	@Test
+	void mixedVoucherAndCashArePreparedWithoutWritesAndSavedAsOneReceipt() throws Exception {
+		try (var fixture = new Fixture()) {
+			String code = CustomerVisitIT.issueAccountVoucher(fixture.session, fixture.sales);
+			String customer = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
+			edt(() -> {
+				var panel = new com.openbravo.pos.customers.CustomerVisitPanel(fixture.app,
+						fixture.sales.loadCustomerExt(customer), () -> {
+						}, () -> {
+						});
+				((javax.swing.JToggleButton) field(panel, "paperVoucher")).doClick(0);
+				((javax.swing.JTextField) field(panel, "voucherCode")).setText(code);
+				((javax.swing.JTextField) field(panel, "partial")).setText("20");
+				((javax.swing.JButton) field(panel, "addPart")).doClick(0);
+				assertThat(fixture.sales.findGiftVoucher(code).getBalance()).isEqualTo(30);
+				assertThat(fixture.sales.loadCustomerExt(customer).getCurdebt()).isEqualTo(50);
+				assertThat(((javax.swing.JToggleButton) field(panel, "cash")).isSelected()).isTrue();
+				assertThat(((javax.swing.JTextField) field(panel, "partial")).getText()).contains("30");
+				((javax.swing.JButton) field(panel, "undoPart")).doClick(0);
+				assertThat(((java.util.List<?>) field(panel, "stagedPayments"))).isEmpty();
+				assertThat(((javax.swing.JToggleButton) field(panel, "paperVoucher")).isSelected()).isTrue();
+				assertThat(((javax.swing.JTextField) field(panel, "voucherCode")).getText()).isEqualTo(code);
+				((javax.swing.JButton) field(panel, "addPart")).doClick(0);
+				((javax.swing.JTextField) field(panel, "cashGiven")).setText("35");
+				var permissions = AppUser.class.getDeclaredField("m_apermissions");
+				permissions.setAccessible(true);
+				Object originalPermissions = permissions.get(fixture.user);
+				permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of("payment.cash")));
+				invoke(panel, "update");
+				assertThat(((javax.swing.JButton) field(panel, "confirm")).isEnabled()).isFalse();
+				assertThat(fixture.sales.findGiftVoucher(code).getBalance()).isEqualTo(30);
+				permissions.set(fixture.user, originalPermissions);
+				invoke(panel, "update");
+				((javax.swing.JButton) field(panel, "confirm")).doClick(0);
+				assertThat(panel.getResult()).isNotNull();
+				assertThat(panel.getResult().collection().getPayments()).extracting(payment -> payment.getName())
+						.containsExactly("paperin", "cash", "debtpaid");
+				assertThat(fixture.sales.findGiftVoucher(code).getBalance()).isEqualTo(10);
+				assertThat(com.openbravo.pos.customers.CustomerAccount
+						.money(fixture.sales.loadCustomerExt(customer).getCurdebt())).isZero();
+				return null;
+			});
+		}
+	}
+
+	@Test
 	void plainCollectionsPreserveTenderPermissionsWithoutFullSalePermission() throws Exception {
 		try (var fixture = new Fixture()) {
 			String code = CustomerVisitIT.issueAccountVoucher(fixture.session, fixture.sales);
