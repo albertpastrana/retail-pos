@@ -590,12 +590,24 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 				}
 
 				// ejecuto la tarea
+				boolean restoringAccount = m_jMyView instanceof com.openbravo.pos.sales.JPanelTicketSales
+						&& com.openbravo.pos.sales.JPanelTicketSales.hasRestoreRequest(this);
 				try {
 					m_jMyView.activate();
 				} catch (BasicException e) {
 					logger.log(Level.WARNING, "event=task_activate_failed task=" + sTaskClass, e);
 					JMessageDialog.showMessage(this,
 							new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.notactive"), e));
+					if (restoringAccount) {
+						// Customers still holds the original draft and return action.
+						// Do not make a failed/empty Sales activation current.
+						try {
+							m_jMyView.deactivate();
+						} finally {
+							m_appview.waitCursorEnd();
+						}
+						return;
+					}
 				}
 
 				// se tiene que mostrar el panel

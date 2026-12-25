@@ -82,8 +82,12 @@ public abstract class JTicketsBag extends JPanel {
 	}
 
 	protected void refreshRestoredCustomer(com.openbravo.pos.ticket.TicketInfo ticket) throws BasicException {
-		if (ticket.getCustomer() != null)
-			ticket.setCustomer(m_dlSales.loadCustomerExt(ticket.getCustomer().getId()));
+		if (ticket.getCustomer() != null) {
+			var customer = m_dlSales.loadCustomerExt(ticket.getCustomer().getId());
+			if (customer == null)
+				throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customer.loaderror"));
+			ticket.setCustomer(customer);
+		}
 	}
 
 	protected abstract JComponent getBagComponent();

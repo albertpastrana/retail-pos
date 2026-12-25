@@ -78,10 +78,12 @@ public class JPanelTicketSales extends JPanelTicket {
 		pendingRestore = request;
 	}
 
-	private static synchronized CustomerAccountRequest consumeRestore(com.openbravo.pos.forms.AppUserView owner) {
-		CustomerAccountRequest request = pendingRestore;
-		pendingRestore = null;
-		return request != null && request.owner() == owner ? request : null;
+	private static synchronized CustomerAccountRequest peekRestore(com.openbravo.pos.forms.AppUserView owner) {
+		return pendingRestore != null && pendingRestore.owner() == owner ? pendingRestore : null;
+	}
+
+	public static synchronized boolean hasRestoreRequest(com.openbravo.pos.forms.AppUserView owner) {
+		return peekRestore(owner) != null;
 	}
 
 	private static final int COMPACT_SCREEN_HEIGHT = 900;
@@ -143,12 +145,15 @@ public class JPanelTicketSales extends JPanelTicket {
 	public void activate() throws BasicException {
 		super.activate();
 		m_cat.loadCatalog();
-		CustomerAccountRequest restore = consumeRestore(m_App.getAppUserView());
-		if (restore != null && !restoreTicket(restore.sharedTicketId(), restore.ticket())) {
-			// The shared ticket was taken by another till. Keep the newly-created
-			// sale active; the shared bag has already shown its standard warning.
-		}
+		restorePendingAccount();
 		applyPendingCustomer();
+		clearRestoreRequest();
+	}
+
+	protected void restorePendingAccount() throws BasicException {
+		CustomerAccountRequest restore = peekRestore(m_App.getAppUserView());
+		if (restore != null && !restoreTicket(restore.sharedTicketId(), restore.ticket()))
+			throw new BasicException(AppLocal.getIntString("message.noticket"));
 	}
 
 	/**

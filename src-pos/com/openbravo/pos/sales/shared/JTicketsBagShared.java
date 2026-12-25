@@ -171,7 +171,8 @@ public class JTicketsBagShared extends JTicketsBag {
 		TicketInfo ticket = m_panelticket.getActiveTicket();
 		if (m_sCurrentTicket != null && ticket != null && ticket.getLinesCount() > 0) {
 			try {
-				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host)) {
+				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host, !currentTicketPersisted)) {
+					currentTicketPersisted = true;
 					LOGGER.warning("park rejected ticket=" + m_sCurrentTicket + " host=" + host);
 					showTicketTaken();
 					return false;
@@ -179,6 +180,7 @@ public class JTicketsBagShared extends JTicketsBag {
 				currentTicketPersisted = true;
 			} catch (BasicException e) {
 				new MessageInf(e).show(this);
+				ownershipTimer.start();
 				return false;
 			}
 		}
@@ -198,7 +200,7 @@ public class JTicketsBagShared extends JTicketsBag {
 				} else {
 					currentTicketPersisted = false;
 				}
-			} else if (!dlReceipts.saveSharedTicket(m_sCurrentTicket, ticket, host)) {
+			} else if (!dlReceipts.saveSharedTicket(m_sCurrentTicket, ticket, host, !currentTicketPersisted)) {
 				LOGGER.warning("save rejected ticket=" + m_sCurrentTicket + " host=" + host);
 				showTicketTaken();
 				createTicket(null);
@@ -230,28 +232,20 @@ public class JTicketsBagShared extends JTicketsBag {
 	@Override
 	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
 		if (sharedId != null) {
-			try {
-				TicketInfo restored = dlReceipts.reclaimParkedTicket(sharedId, host);
-				if (restored == null) {
-					showTicketTaken();
-					return false;
-				}
-				m_sCurrentTicket = sharedId;
-				currentTicketPersisted = true;
-				resolveSeller(restored);
-				refreshRestoredCustomer(restored);
-				m_panelticket.setActiveTicket(restored, null);
-				syncSellerSelection();
-				return true;
-			} catch (BasicException exception) {
-				showTicketTaken();
+			TicketInfo restored = dlReceipts.reclaimParkedTicket(sharedId, host, this::refreshRestoredCustomer);
+			if (restored == null)
 				return false;
-			}
+			m_sCurrentTicket = sharedId;
+			currentTicketPersisted = true;
+			resolveSeller(restored);
+			m_panelticket.setActiveTicket(restored, null);
+			syncSellerSelection();
+			return true;
 		}
 		if (snapshot != null) {
 			TicketInfo restored = snapshot.copyTicket();
-			resolveSeller(restored);
 			refreshRestoredCustomer(restored);
+			resolveSeller(restored);
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
 		}
