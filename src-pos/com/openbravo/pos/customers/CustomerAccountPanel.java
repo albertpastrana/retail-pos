@@ -112,6 +112,11 @@ public final class CustomerAccountPanel extends JPanel {
 
 		JButton collect = new JButton(AppLocal.getIntString("customer.visit.action"));
 		JButton print = new JButton(AppLocal.getIntString("customer.account.statement"));
+		for (JButton action : new JButton[]{collect, print}) {
+			java.awt.Dimension preferred = action.getPreferredSize();
+			action.setPreferredSize(new java.awt.Dimension(preferred.width,
+					Math.max(preferred.height, com.formdev.flatlaf.util.UIScale.scale(48))));
+		}
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
 		actions.add(collect);
 		actions.add(print);
