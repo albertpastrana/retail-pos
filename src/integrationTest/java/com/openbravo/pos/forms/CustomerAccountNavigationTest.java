@@ -103,6 +103,55 @@ class CustomerAccountNavigationTest {
 	}
 
 	@Test
+	void changedAndReparkedSalesCannotSilentlyReplaceTheAccountSnapshot() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			String other = CustomerVisitIT.customer(fixture.session);
+			var snapshot = CustomerVisitIT.sale(fixture.sales, customer, 2, 50).copyTicket();
+			String host = fixture.config.getHost();
+			edt(() -> {
+				var editor = new Editor();
+				var bag = new JTicketsBagShared(fixture.app, editor);
+				bag.activate();
+				String initialId = bag.getCurrentTicketId();
+				var initialTicket = editor.ticket;
+				try {
+					for (String change : new String[]{"customer", "quantity", "price", "line", "ticket"}) {
+						String id = "changed-" + change;
+						fixture.receipts.saveSharedTicket(id, snapshot, host);
+						fixture.receipts.parkSharedTicket(id, snapshot, host);
+						var modified = fixture.receipts.reclaimParkedTicket(id, "other-till");
+						switch (change) {
+							case "customer" -> modified.setCustomer(fixture.sales.loadCustomerExt(other));
+							case "quantity" -> modified.getLine(0).setMultiply(3);
+							case "price" -> modified.getLine(0).setPrice(75);
+							case "line" -> modified.getLine(0).setProperty("product.name", "Changed fictional item");
+							case "ticket" -> modified.setProperty("ticket.note", "Changed elsewhere");
+						}
+						assertThat(fixture.receipts.parkSharedTicket(id, modified, "other-till")).isTrue();
+						var failure = org.junit.jupiter.api.Assertions.assertThrows(
+								com.openbravo.basic.BasicException.class, () -> bag.restoreTicket(id, snapshot));
+						assertThat(failure.getMessage())
+								.contains(AppLocal.getIntString("customer.account.salechanged"));
+						assertThat(bag.getCurrentTicketId()).isEqualTo(initialId);
+						assertThat(editor.ticket).isSameAs(initialTicket);
+						assertThat(fixture.receipts.getSharedTicketList().stream().filter(row -> row.getId().equals(id))
+								.findFirst().orElseThrow().getHost()).isNull();
+					}
+					fixture.receipts.saveSharedTicket("unchanged", snapshot, host);
+					fixture.receipts.parkSharedTicket("unchanged", snapshot, host);
+					assertThat(bag.restoreTicket("unchanged", snapshot)).isTrue();
+					assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
+					assertThat(editor.ticket.getCustomerId()).isEqualTo(customer);
+				} finally {
+					((Timer) field(bag, "ownershipTimer")).stop();
+				}
+				return null;
+			});
+		}
+	}
+
+	@Test
 	void failedCustomerReloadRollsBackTheClaimAndKeepsBothRestoreModesRetryable() throws Exception {
 		try (var fixture = new Fixture()) {
 			String customer = CustomerVisitIT.customer(fixture.session);
@@ -448,7 +497,9 @@ class CustomerAccountNavigationTest {
 					assertThat(fixture.sales.loadCustomerExt(customer).getName())
 							.isNotEqualTo("Unsaved fictional name");
 				}
-				((Runnable) field(visit, "back")).run();
+				((javax.swing.JButton) field(visit, "confirm")).doClick(0);
+				assertThat(visit.getResult()).isNotNull();
+				assertThat(visit.getResult().collection()).isNotNull();
 				return null;
 			});
 			awaitLoaded(panel);
@@ -459,6 +510,12 @@ class CustomerAccountNavigationTest {
 				assertThat(((javax.swing.JTextField) field(panel, "maxDebt")).getText()).isEqualTo("345");
 				assertThat(((javax.swing.JTextArea) field(panel, "notes")).getText())
 						.isEqualTo("Unsaved fictional notes");
+				assertThat(field(panel, "originalName")).isNotEqualTo("Unsaved fictional name");
+				assertThat(field(panel, "originalNotes")).isNotEqualTo("Unsaved fictional notes");
+				var debt = (javax.swing.JLabel) field(panel, "debtValue");
+				assertThat(debt.getText())
+						.isEqualTo(((java.text.DecimalFormat) field(panel, "MONEY")).format(0) + " €");
+				assertThat(debt.getForeground()).isEqualTo(com.openbravo.pos.theme.RetailPOSColors.ink());
 				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(customer);
 				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
 				assertThat(((CustomerInfoExt) field(account, "customer")).getId()).isEqualTo(customer);
@@ -812,16 +869,19 @@ class CustomerAccountNavigationTest {
 			var replenishment = new DataLogicReplenishment();
 			replenishment.init(session);
 			config.load(null);
-			config.setProperty("terminal.id", "navigation-" + UUID.randomUUID());
+			config.setProperty("terminal.id", UUID.randomUUID().toString());
 			try (var sql = session.getConnection().createStatement()) {
 				sql.executeUpdate(
 						"INSERT INTO CLOSEDCASH VALUES ('visit-cash', 'navigation-host', 1, CURRENT_TIMESTAMP, NULL)");
+				sql.executeUpdate("INSERT INTO TERMINALS (ID, LEGACY_RESOURCE, LOCATION_ID) VALUES ('"
+						+ config.getHost() + "', '" + config.getHost() + "', '0')");
 			}
 			app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
 					(proxy, method, args) -> switch (method.getName()) {
 						case "getSession" -> session;
 						case "getAppUserView" -> owner;
 						case "getProperties" -> config;
+						case "getInventoryLocation" -> "0";
 						case "getBean" -> args[0] == DataLogicSales.class
 								? sales
 								: args[0] == DataLogicReceipts.class

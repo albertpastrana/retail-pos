@@ -21,6 +21,8 @@ Go to **Customers**, select the customer and open **Account**, or press the debt
 
 If a sale already has a customer, press the customer button and choose **Open account**. The **Back to sale** bar retains the sale context; use it to recover the same ticket with its items and customer. If another till has taken the ticket, the POS warns you.
 
+If another till changes and parks that sale again, Back to sale refuses the changed version. Open Sales and review it in the parked tickets list before continuing. If the customer cannot be reloaded, the original return context is kept for retry.
+
 In Simple ticket mode, opening Sales normally also restores that draft. Starting a new sale or leaving the operator session asks for confirmation before discarding its items; cancel to keep the draft.
 
 Movements show a `dd/MM/yyyy` date, receipt `#number` or `Rnumber` for returns, amount and balance. **Paid** means that sale's debt is covered; **Pending** shows what remains. Status can be blank for collections and returns.
