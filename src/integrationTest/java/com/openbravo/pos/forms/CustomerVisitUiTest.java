@@ -128,7 +128,7 @@ class CustomerVisitUiTest {
 						assertThat(labels(account))
 								.anyMatch(label -> label.contains(AppLocal.getIntString("customer.debt")));
 						JButton open = button(account, AppLocal.getIntString("customer.visit.action"));
-						assertThat(open.getHeight()).isGreaterThanOrEqualTo(32);
+						assertThat(open.getHeight()).isGreaterThanOrEqualTo(48);
 						try {
 							var showVisit = CustomerAccountPanel.class.getDeclaredMethod("showVisit");
 							showVisit.setAccessible(true);

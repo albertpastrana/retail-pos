@@ -94,3 +94,4 @@ Changes to the debt model or the database schema, and correcting existing receip
 - Updated both account guides with the integrated steps and synthetic fictional screenshots. Website build, PDFs, links and browser checks passed locally.
 - Full local Derby execution hit a keyboard-focus failure in `ReleaseNotesUiTest` before the command timeout. Desktop E2E crashed in native macOS `libobjc`/AWT on Temurin 21; neither run is reported as passed. The generated JVM crash log is excluded from the PR.
 - Physical touch/scanner checks remain unclaimed. Required CI and CodeRabbit review are pending before the authorised rebase merge.
+- Initial Linux CI caught an undersized account action button (platform-dependent preferred height). Account collection and statement actions now retain their text-derived width and enforce a scaled 48 px touch height; the rendered regression requires it.
