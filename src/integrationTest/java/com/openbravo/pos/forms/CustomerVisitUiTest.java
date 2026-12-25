@@ -224,8 +224,27 @@ class CustomerVisitUiTest {
 								assertThat(components(screen, javax.swing.JSplitPane.class)).isEmpty();
 								assertThat(components(screen, javax.swing.JScrollPane.class))
 										.hasSize(returnsAllowed ? 1 : 0);
-								if ("return".equals(scenario))
+								if ("return".equals(scenario)) {
+									javax.swing.JTextField quantity = (javax.swing.JTextField) field(screen,
+											"quantityFields", java.util.List.class).get(0);
+									assertThat(visibleWithin(quantity, screen)).isFalse();
+									itemButtons.get(0).doClick(0);
+									assertThat(visibleWithin(quantity, screen)).isTrue();
+									quantity.setText("0,25");
+									assertThat(field(screen, "returned", javax.swing.JLabel.class).getText())
+											.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(12.5));
+									assertThat(field(screen, "confirm", JButton.class).isEnabled()).isTrue();
+									quantity.setText("1.25");
+									assertThat(field(screen, "confirm", JButton.class).isEnabled()).isFalse();
+									components(screen, javax.swing.JToggleButton.class).stream()
+											.filter(choice -> AppLocal.getIntString("customer.visit.keeps")
+													.equals(choice.getText()))
+											.findFirst().orElseThrow().doClick(0);
+									assertThat(visibleWithin(quantity, screen)).isFalse();
+									assertThat(field(screen, "returned", javax.swing.JLabel.class).getText())
+											.isEqualTo(com.openbravo.format.Formats.CURRENCY.formatValue(0));
 									itemButtons.get(0).doClick();
+								}
 								if ("excess".equals(scenario))
 									itemButtons.get(0).doClick();
 								if ("multiple-units".equals(scenario)) {
