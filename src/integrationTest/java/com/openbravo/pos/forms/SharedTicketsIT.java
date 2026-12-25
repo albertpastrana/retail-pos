@@ -21,6 +21,28 @@ import com.openbravo.pos.ticket.UserInfo;
 public class SharedTicketsIT {
 
 	@Test
+	public void accountRoundTripReclaimsOnlyItsParkedTicketWithoutDuplicates() throws Exception {
+		Session session = openDatabase();
+		try {
+			var receipts = receipts(session);
+			var sale = ticket("seller", "Test seller");
+			sale.setCustomer(new com.openbravo.pos.customers.CustomerInfoExt("test-customer"));
+			assertTrue(receipts.saveSharedTicket("account-sale", sale, "first"));
+			assertTrue(receipts.parkSharedTicket("account-sale", sale, "first"));
+			var restored = receipts.reclaimParkedTicket("account-sale", "first");
+			assertEquals("test-customer", restored.getCustomer().getId());
+			assertEquals(sale.getId(), restored.getId());
+			assertEquals(1, receipts.getSharedTicketList().size());
+			assertTrue(receipts.parkSharedTicket("account-sale", restored, "first"));
+			receipts.claimSharedTicket("account-sale", "second");
+			assertNull(receipts.reclaimParkedTicket("account-sale", "first"));
+			assertTrue(receipts.isSharedTicketOwned("account-sale", "second"));
+		} finally {
+			session.close();
+		}
+	}
+
+	@Test
 	public void claimingATicketRejectsChangesFromThePreviousTill() throws Exception {
 		Session session = openDatabase();
 		try {

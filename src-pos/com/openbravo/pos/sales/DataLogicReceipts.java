@@ -27,6 +27,7 @@ import com.openbravo.data.loader.PreparedSentence;
 import com.openbravo.data.loader.SerializerReadBasic;
 import com.openbravo.data.loader.SerializerReadClass;
 import com.openbravo.data.loader.SerializerWriteBasicExt;
+import com.openbravo.data.loader.SerializerWriteBasic;
 import com.openbravo.data.loader.SerializerWriteString;
 import com.openbravo.data.loader.Session;
 import com.openbravo.data.loader.StaticSentence;
@@ -75,6 +76,22 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 				TicketInfo ticket = claimSharedTicketInTransaction(id, host);
 				LOGGER.info(() -> "claim ticket=" + id + " host=" + host + " result=" + (ticket != null));
 				return ticket;
+			}
+		}.execute();
+	}
+
+	/**
+	 * Return from an account without taking a sale that another till has claimed.
+	 */
+	public final TicketInfo reclaimParkedTicket(final String id, final String host) throws BasicException {
+		return new Transaction<TicketInfo>(s) {
+			@Override
+			protected TicketInfo transact() throws BasicException {
+				int claimed = new PreparedSentence(s,
+						"UPDATE SHAREDTICKETS SET HOST = ? WHERE ID = ? AND PAYING = FALSE AND (HOST IS NULL OR HOST = ?)",
+						new SerializerWriteBasic(new Datas[]{Datas.STRING, Datas.STRING, Datas.STRING}))
+						.exec(new Object[]{host, id, host});
+				return claimed == 0 ? null : getSharedTicket(id);
 			}
 		}.execute();
 	}

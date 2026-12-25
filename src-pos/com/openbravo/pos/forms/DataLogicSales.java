@@ -1147,8 +1147,14 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						SerializerWriteParams.INSTANCE);
 				for (final PaymentInfo p : ticket.getPayments()) {
 					if (ExternalVoucher.PAYMENT.equals(p.getName())
-							&& (ticket.getTicketType() != TicketInfo.RECEIPT_NORMAL
-									|| !ExternalVoucher.valid(p.getTotal(), ticket.getTotal()))) {
+							&& ((ticket.getTicketType() != TicketInfo.RECEIPT_NORMAL
+									&& ticket.getTicketType() != TicketInfo.RECEIPT_PAYMENT)
+									|| !ExternalVoucher.valid(p.getTotal(),
+											ticket.getTicketType() == TicketInfo.RECEIPT_PAYMENT
+													? ticket.getPayments().stream()
+															.filter(item -> "debtpaid".equals(item.getName()))
+															.mapToDouble(item -> Math.abs(item.getTotal())).sum()
+													: ticket.getTotal()))) {
 						throw new BasicException(AppLocal.getIntString("message.invalidexternalvoucher"));
 					}
 					if ("paperin".equals(p.getName())) {
@@ -1532,9 +1538,14 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		for (PaymentInfo payment : ticket.getPayments()) {
 			if (ExternalVoucher.PAYMENT.equals(payment.getName())) {
 				vouchers += payment.getTotal();
-				if (ticket.getTicketType() != TicketInfo.RECEIPT_NORMAL
-						|| !ExternalVoucher.valid(payment.getTotal(), ticket.getTotal())
-						|| !ExternalVoucher.valid(vouchers, ticket.getTotal())) {
+				double remaining = ticket.getTicketType() == TicketInfo.RECEIPT_PAYMENT
+						? ticket.getPayments().stream().filter(item -> "debtpaid".equals(item.getName()))
+								.mapToDouble(item -> Math.abs(item.getTotal())).sum()
+						: ticket.getTotal();
+				if ((ticket.getTicketType() != TicketInfo.RECEIPT_NORMAL
+						&& ticket.getTicketType() != TicketInfo.RECEIPT_PAYMENT)
+						|| !ExternalVoucher.valid(payment.getTotal(), remaining)
+						|| !ExternalVoucher.valid(vouchers, remaining)) {
 					throw new BasicException(AppLocal.getIntString("message.invalidexternalvoucher"));
 				}
 			}

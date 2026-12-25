@@ -33,9 +33,10 @@ import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.openbravo.data.loader.Session;
 import com.openbravo.format.Formats;
-import com.openbravo.pos.customers.CustomerSheet;
+import com.openbravo.pos.customers.CustomerAccountPanel;
+import com.openbravo.pos.customers.CustomersPanel;
 import com.openbravo.pos.customers.CustomerVisit;
-import com.openbravo.pos.customers.CustomerVisitDialog;
+import com.openbravo.pos.customers.CustomerVisitPanel;
 import com.openbravo.pos.customers.JCustomerFinder;
 import com.openbravo.pos.panels.JPanelCloseMoney;
 import com.openbravo.pos.payment.JPaymentAccountRefund;
@@ -109,9 +110,9 @@ public class CreditReturnEndToEndTest {
 
 			selectCustomer(sale);
 			openCustomerSheet(sale);
-			CustomerSheet sheet = awaitWindow(CustomerSheet.class);
+			CustomersPanel sheet = awaitAccountScreen();
 			capture("Fitxa del client: deute de 200 €", sheet);
-			closeSheet(sheet);
+			backToSale(sheet);
 
 			JPanelTicketEdits refunds = openReceipt(original);
 			capture("Recuperació del tiquet original de 200 €", frame);
@@ -149,12 +150,12 @@ public class CreditReturnEndToEndTest {
 			sale = navigate(JPanelTicketSales.class);
 			ensureCustomer(sale);
 			openCustomerSheet(sale);
-			sheet = awaitWindow(CustomerSheet.class);
+			sheet = awaitAccountScreen();
 			capture("Fitxa abans de cobrar: 50 € pendents", sheet);
 			collect(sheet, 50, "Cobrament dels 50 € pendents");
 			checkDebt(0);
 			capture("Fitxa després del cobrament: deute zero", sheet);
-			closeSheet(sheet);
+			backToSale(sheet);
 			assertThat(cash()).isEqualTo(50);
 			checks.add("Flux principal: venda 200 €, devolució 150 €, cobrament 50 € → deute 0 €, efectiu +50 €.");
 
@@ -178,12 +179,12 @@ public class CreditReturnEndToEndTest {
 			TicketInfo second = latest(0);
 			selectCustomer(sale);
 			openCustomerSheet(sale);
-			sheet = awaitWindow(CustomerSheet.class);
+			sheet = awaitAccountScreen();
 			capture("Pagament parcial: saldo inicial de 50 €", sheet);
 			collect(sheet, 20, "Pagament parcial de 20 € sobre un deute de 50 €");
 			checkDebt(30);
 			capture("Pagament parcial confirmat: queden 30 €", sheet);
-			closeSheet(sheet);
+			backToSale(sheet);
 			checks.add("Pagament parcial des de la fitxa real: 20 € de 50 € → saldo 30 €.");
 
 			refunds = openReceipt(second);
@@ -254,10 +255,13 @@ public class CreditReturnEndToEndTest {
 			JPanelTicketSales sale = navigate(JPanelTicketSales.class);
 			TicketInfo original = sellVisitItems(sale, "A");
 			checkDebt(200);
-			CustomerSheet sheet = visitSheet(sale);
+			scan(sale, "880000000001");
+			scan(sale, "880000000002");
+			String parkedId = edt(sale::getSharedTicketId);
+			CustomersPanel sheet = visitSheet(sale);
 			captureVisit("A · Compte abans de liquidar",
 					"Deute de 200 €. L'acció Liquidar visita és accessible des del compte del client.", sheet);
-			CustomerVisitDialog visit = openVisit(sheet);
+			CustomerVisitPanel visit = openVisit(sheet);
 			captureVisit("A · Liquidar visita: estat inicial",
 					"Quatre articles pendents. Cap retorn marcat; per defecte es queda els articles i es cobraria tot el saldo.",
 					visit);
@@ -268,11 +272,11 @@ public class CreditReturnEndToEndTest {
 			captureVisit("A · Retorna tres articles i paga la resta",
 					"Devolució de 150 €, saldo després de la devolució de 50 € i cobrament de 50 €, en una sola pantalla.",
 					visit);
-			CustomerVisitDialog firstVisit = visit;
+			CustomerVisitPanel firstVisit = visit;
 			edt(() -> {
 				firstVisit.setSize(1024, 768);
 				firstVisit.validate();
-				AbstractButton confirm = button(firstVisit, AppLocal.getIntString("customer.visit.confirm"));
+				AbstractButton confirm = field(firstVisit, "confirm", AbstractButton.class);
 				assertThat(confirm.getX() + confirm.getWidth()).isLessThanOrEqualTo(confirm.getParent().getWidth());
 				return null;
 			});
@@ -297,15 +301,23 @@ public class CreditReturnEndToEndTest {
 			captureVisit("A · Rebut real del cobrament", "Cobrament de 50 €; saldo pendent final de 0 €.", printer());
 			checks.add(
 					"A · Venda 200 € − devolució 150 € − cobrament 50 € = deute 0 €. Estoc restaurat de tres articles; efectiu +50 €; pendents buits.");
-			closeSheet(sheet);
+			backToSale(sheet);
+			assertThat(edt(sale::getSharedTicketId)).isEqualTo(parkedId);
+			assertThat(edt(() -> sale.getActiveTicket().getLinesCount())).isEqualTo(2);
+			assertThat(edt(() -> sale.getActiveTicket().getCustomer().getId())).isEqualTo("e2e-customer");
+			assertThat(number("SELECT COUNT(*) FROM SHAREDTICKETS")).isEqualTo(1);
+			edt(() -> {
+				field(sale, "m_ticketsbag", com.openbravo.pos.sales.JTicketsBag.class).deleteTicket();
+				return null;
+			});
 			TicketInfo second = sellVisitItems(sale, "B");
 			checkDebt(200);
 			sheet = visitSheet(sale);
 			visit = openVisit(sheet);
 			selectVisitReturns(visit, 3);
-			CustomerVisitDialog noCollection = visit;
+			CustomerVisitPanel noCollection = visit;
 			edt(() -> {
-				field(noCollection, "collection", javax.swing.JComboBox.class).setSelectedIndex(1);
+				field(noCollection, "nothing", javax.swing.JToggleButton.class).setSelected(true);
 				return null;
 			});
 			assertVisitAmount(visit, "returned", 150);
@@ -331,9 +343,9 @@ public class CreditReturnEndToEndTest {
 			captureVisit("C · L'article conservat continua pendent",
 					"La visita només mostra el quart article de la segona venda. Els tres ja retornats no es poden retornar de nou.",
 					visit);
-			CustomerVisitDialog partialVisit = visit;
+			CustomerVisitPanel partialVisit = visit;
 			edt(() -> {
-				field(partialVisit, "collection", javax.swing.JComboBox.class).setSelectedIndex(2);
+				field(partialVisit, "partialChoice", javax.swing.JToggleButton.class).setSelected(true);
 				return null;
 			});
 			type(field(visit, "partial", JTextField.class), "20,00");
@@ -355,9 +367,9 @@ public class CreditReturnEndToEndTest {
 			assertVisitAmount(visit, "returned", 50);
 			assertVisitAmount(visit, "balance", 0);
 			assertVisitAmount(visit, "collect", 0);
-			CustomerVisitDialog excessVisit = visit;
-			assertThat(edt(() -> field(excessVisit, "excess", javax.swing.JComboBox.class).getSelectedIndex()))
-					.isZero();
+			CustomerVisitPanel excessVisit = visit;
+			assertThat(edt(() -> field(excessVisit, "voucherRefund", javax.swing.JToggleButton.class).isSelected()))
+					.isTrue();
 			captureVisit("D · El retorn supera el deute",
 					"Article retornat de 50 €: es redueix el deute en 30 € i es retorna l'excés de 20 € amb un val, preseleccionat.",
 					visit);
@@ -381,7 +393,7 @@ public class CreditReturnEndToEndTest {
 					"El tiquet inclou el codi del val i el saldo final zero. No surt efectiu de caixa.", printer());
 			checks.add(
 					"D · Retorn 50 € = reducció del deute 30 € + val 20 €. Deute final 0 €; cap cashrefund; totes tres devolucions vinculades a la seva venda.");
-			closeSheet(sheet);
+			backToSale(sheet);
 			JPanelCloseMoney closing = navigate(JPanelCloseMoney.class);
 			assertClosingCash(closing, 70);
 			captureVisit("Caixa final",
@@ -490,53 +502,74 @@ public class CreditReturnEndToEndTest {
 				"Sortida de la impressora de l'aplicació: la venda de 200 € queda pendent al compte.", printer());
 		return latest(TicketInfo.RECEIPT_NORMAL);
 	}
-	private CustomerSheet visitSheet(JPanelTicketSales sale) throws Exception {
+	private CustomersPanel visitSheet(JPanelTicketSales sale) throws Exception {
 		ensureCustomer(sale);
 		openCustomerSheet(sale);
-		CustomerSheet sheet = awaitWindow(CustomerSheet.class);
-		edt(() -> {
-			find(sheet, JTabbedPane.class).setSelectedIndex(1);
-			return null;
-		});
-		return sheet;
+		return awaitAccountScreen();
 	}
-	private CustomerVisitDialog openVisit(CustomerSheet sheet) throws Exception {
-		click(awaitButton(sheet, AppLocal.getIntString("customer.visit.title")));
-		CustomerVisitDialog dialog = awaitWindow(CustomerVisitDialog.class);
+	private CustomersPanel awaitAccountScreen() throws Exception {
+		await(() -> app.getAppUserView() instanceof JPrincipalApp principal
+				&& principal.isCurrentTask(CustomersPanel.class.getName()), "customers screen");
+		return edt(() -> app.getBean(CustomersPanel.class));
+	}
+	private void backToSale(CustomersPanel panel) throws Exception {
+		click(awaitButton(panel, AppLocal.getIntString("customers.screen.backToSale")));
+		await(() -> app.getAppUserView() instanceof JPrincipalApp principal
+				&& principal.isCurrentTask(JPanelTicketSales.class.getName()), "return to sale");
+	}
+	private CustomerVisitPanel openVisit(CustomersPanel screen) throws Exception {
+		CustomerAccountPanel account = edt(() -> find(screen, CustomerAccountPanel.class));
+		click(awaitButton(account, AppLocal.getIntString("customer.visit.action")));
+		CustomerVisitPanel dialog = edt(() -> find(screen, CustomerVisitPanel.class));
+		assertThat(dialog).isNotNull();
 		edt(() -> {
 			javax.swing.JTable table = field(dialog, "table", javax.swing.JTable.class);
 			for (int row = 0; row < table.getRowCount(); row++)
 				assertThat(table.getValueAt(row, 3)).isEqualTo(false);
-			assertThat(dialog.getRootPane().getDefaultButton()).isNull();
 			return null;
 		});
 		return dialog;
 	}
-	private void selectVisitReturns(CustomerVisitDialog dialog, int count) throws Exception {
+	private static <T> java.util.List<T> components(Component source, Class<T> type) {
+		var result = new java.util.ArrayList<T>();
+		if (type.isInstance(source))
+			result.add(type.cast(source));
+		if (source instanceof Container container)
+			for (Component child : container.getComponents())
+				result.addAll(components(child, type));
+		return result;
+	}
+
+	private void selectVisitReturns(CustomerVisitPanel dialog, int count) throws Exception {
 		edt(() -> {
-			javax.swing.JTable table = field(dialog, "table", javax.swing.JTable.class);
-			assertThat(table.getRowCount()).isGreaterThanOrEqualTo(count);
+			var choices = components(dialog, javax.swing.JToggleButton.class).stream()
+					.filter(button -> AppLocal.getIntString("customer.visit.comesBack").equals(button.getText()))
+					.toList();
+			assertThat(choices.size()).isGreaterThanOrEqualTo(count);
 			for (int row = 0; row < count; row++) {
-				assertThat(table.editCellAt(row, 3)).isTrue();
-				((javax.swing.JCheckBox) table.getEditorComponent()).doClick();
-				if (table.isEditing())
-					table.getCellEditor().stopCellEditing();
+				choices.get(row).doClick(0);
 			}
 			return null;
 		});
 	}
-	private void confirmVisit(CustomerVisitDialog dialog, int refunds, int collections) throws Exception {
-		click(awaitButton(dialog, AppLocal.getIntString("customer.visit.confirm")));
+	private void confirmVisit(CustomerVisitPanel dialog, int refunds, int collections) throws Exception {
+		click(field(dialog, "confirm", AbstractButton.class));
 		authorize();
-		// A second approval prompt would keep the visit open and fail this wait.
-		await(() -> !dialog.isShowing(), "settlement saved after one approval");
+		await(() -> {
+			try {
+				return edt(dialog::getResult) != null;
+			} catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		}, "settlement saved after one approval");
 		assertThat(receiptCount(TicketInfo.RECEIPT_REFUND)).isEqualTo(refunds);
 		assertThat(receiptCount(TicketInfo.RECEIPT_PAYMENT)).isEqualTo(collections);
 		assertThat(edt(dialog::getResult)).isNotNull();
 	}
-	private void assertVisitAmount(CustomerVisitDialog dialog, String fieldName, double expected) throws Exception {
-		assertThat(edt(() -> field(dialog, fieldName, javax.swing.JLabel.class).getText())).isEqualTo(
-				AppLocal.getIntString("customer.visit." + fieldName) + ": " + Formats.CURRENCY.formatValue(expected));
+	private void assertVisitAmount(CustomerVisitPanel dialog, String fieldName, double expected) throws Exception {
+		assertThat(edt(() -> field(dialog, fieldName, javax.swing.JLabel.class).getText()))
+				.isEqualTo(("collect".equals(fieldName) ? AppLocal.getIntString("customer.visit.collect") + ": " : "")
+						+ Formats.CURRENCY.formatValue(expected));
 	}
 	private void assertPending(int expected) throws Exception {
 		assertThat(edt(() -> new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class)).load("e2e-customer")
@@ -563,9 +596,9 @@ public class CreditReturnEndToEndTest {
 		}
 		return null;
 	}
-	private void assertReturnMovement(CustomerSheet sheet, int originalNumber) throws Exception {
+	private void assertReturnMovement(CustomersPanel sheet, int originalNumber) throws Exception {
 		edt(() -> {
-			javax.swing.JTable table = find(sheet, javax.swing.JTable.class);
+			javax.swing.JTable table = find(find(sheet, CustomerAccountPanel.class), javax.swing.JTable.class);
 			String label = java.text.MessageFormat.format(AppLocal.getIntString("customer.account.returnof"),
 					Integer.toString(originalNumber));
 			boolean found = false;
@@ -656,41 +689,31 @@ public class CreditReturnEndToEndTest {
 
 	private void openCustomerSheet(JPanelTicketSales sale) throws Exception {
 		click(field(sale, "btnCustomer", AbstractButton.class));
+		JDialog menu = awaitWindow(JDialog.class);
+		click(awaitButton(menu, AppLocal.getIntString("customer.openaccount")));
 	}
 
-	private void closeSheet(CustomerSheet sheet) throws Exception {
-		AbstractButton close = awaitButton(sheet, AppLocal.getIntString("customer.close"));
-		assertThat(edt(() -> close.getX() + close.getWidth() <= close.getParent().getWidth())).isTrue();
-		click(close);
-		await(() -> !sheet.isVisible(), "customer sheet closed");
-	}
-
-	private void collect(CustomerSheet sheet, int amount, String title) throws Exception {
+	private void collect(CustomersPanel screen, int amount, String title) throws Exception {
 		int before = receiptCount(TicketInfo.RECEIPT_PAYMENT);
+		CustomerVisitPanel visit = openVisit(screen);
 		edt(() -> {
-			javax.swing.JTabbedPane tabs = find(sheet, javax.swing.JTabbedPane.class);
-			tabs.getActionMap().get("navigateNext")
-					.actionPerformed(new java.awt.event.ActionEvent(tabs, 0, "navigateNext"));
-			assertThat(tabs.getSelectedIndex()).isEqualTo(1);
-			assertThat(com.openbravo.pos.customers.CustomerAccount
-					.load(app.getSession(), app.getBean(DataLogicSales.class).loadCustomerExt("e2e-customer"))
-					.matches()).isTrue();
+			field(visit, "partialChoice", javax.swing.JToggleButton.class).setSelected(true);
+			field(visit, "partial", JTextField.class).setText(Integer.toString(amount));
 			return null;
 		});
-		capture("Compte del client: moviments i vendes pendents", sheet);
-		click(awaitButton(sheet, AppLocal.getIntString("customer.paydebt")));
+		capture("Compte del client: saldo i liquidació integrada", visit);
+		click(field(visit, "confirm", AbstractButton.class));
 		authorize();
-		JPaymentSelect payment = awaitWindow(JPaymentSelect.class);
-		type(edt(() -> find(payment, JTextField.class)), Integer.toString(amount));
-		capture(title, payment);
-		assertThat(edt(() -> payment.getRootPane().getDefaultButton().isEnabled())).isTrue();
-		// Real Enter events exercise the default action and the field's focus.
-		press(KeyEvent.VK_ENTER, '\n');
-		await(() -> !payment.isVisible(), "customer collection confirmed with Enter");
+		await(() -> {
+			try {
+				return edt(visit::getResult) != null;
+			} catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		}, "customer collection confirmed");
 		await(() -> receiptCount(TicketInfo.RECEIPT_PAYMENT) == before + 1, "customer collection persisted");
 		capture("Rebut del cobrament amb el saldo pendent", printer());
-		click(awaitButton(sheet, AppLocal.getIntString("customer.account.statement")));
-		capture("Extracte del compte després del cobrament", printer());
+		capture(title, screen);
 	}
 
 	private JPanelTicketEdits openReceipt(TicketInfo ticket) throws Exception {

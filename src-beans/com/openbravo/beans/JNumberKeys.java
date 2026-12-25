@@ -72,6 +72,35 @@ public class JNumberKeys extends javax.swing.JPanel {
 	}
 
 	/**
+	 * Change the displayed decimal key without changing the existing key events.
+	 */
+	public void setDecimalSeparator(char separator) {
+		m_jKeyDot.setText(Character.toString(separator));
+	}
+
+	/**
+	 * Opt-in four-row layout for in-screen account payments. Other screens retain
+	 * the existing keypad. Geometry is intentionally fixed to avoid stretching
+	 * keys.
+	 */
+	public void setCompactNumbersOnly() {
+		setNumbersOnly(true);
+		removeAll();
+		int gap = 6;
+		int padding = 8;
+		setLayout(new java.awt.GridLayout(4, 3, gap, gap));
+		setBorder(BorderFactory.createEmptyBorder(padding, padding, padding, padding));
+		for (javax.swing.JButton key : new javax.swing.JButton[]{m_jKey7, m_jKey8, m_jKey9, m_jKey4, m_jKey5, m_jKey6,
+				m_jKey1, m_jKey2, m_jKey3, m_jCE, m_jKey0, m_jKeyDot})
+			add(key);
+		java.awt.Dimension size = new java.awt.Dimension(230, 226);
+		setMinimumSize(size);
+		setPreferredSize(size);
+		setMaximumSize(size);
+		revalidate();
+	}
+
+	/**
 	 * Applies the NumericKey tokens without coupling this shared bean to src-pos.
 	 */
 	private void applyRetailPOSStyle() {
