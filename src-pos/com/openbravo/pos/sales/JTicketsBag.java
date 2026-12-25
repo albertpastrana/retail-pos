@@ -73,9 +73,17 @@ public abstract class JTicketsBag extends JPanel {
 	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
 		if (sharedId != null)
 			return false;
-		if (snapshot != null)
-			m_panelticket.setActiveTicket(snapshot.copyTicket(), null);
+		if (snapshot != null) {
+			var restored = snapshot.copyTicket();
+			refreshRestoredCustomer(restored);
+			m_panelticket.setActiveTicket(restored, null);
+		}
 		return true;
+	}
+
+	protected void refreshRestoredCustomer(com.openbravo.pos.ticket.TicketInfo ticket) throws BasicException {
+		if (ticket.getCustomer() != null)
+			ticket.setCustomer(m_dlSales.loadCustomerExt(ticket.getCustomer().getId()));
 	}
 
 	protected abstract JComponent getBagComponent();

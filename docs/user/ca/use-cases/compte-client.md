@@ -52,7 +52,7 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 
 1. Prem **Cobrar o retornar**.
 2. Cada peça té el selector **Es queda | Torna**. L'opció fosca està seleccionada; **Es queda** és el valor inicial. Tria **Torna** només per a les peces que retorna.
-3. Si una línia conté més d'una unitat, utilitza **− / +** i comprova **Torna n de total**.
+3. Si una línia conté diverses unitats o una quantitat fraccionària, utilitza **− / +** o toca la quantitat i escriu-la amb el teclat. Comprova **Torna n de total**; també s'admeten decimals, com ara `0,25`.
 4. Revisa **Valor retornat** i **Per pagar**. **Paga ara** s'actualitza amb el deute restant.
 5. Si encara queda deute, pots triar **Ho paga tot**, **Avui no paga** o escriure un altre import.
 6. Tria el mitjà de pagament i prem **Desa la devolució** o **Desa la devolució i cobra [import]**, segons el resum.
@@ -75,7 +75,7 @@ El compte no pot quedar negatiu a favor de la clienta. Si les peces marcades sup
 
 El TPV torna al compte amb el saldo i els moviments actualitzats. **‹ Compte de [nom]** permet tornar enrere sense desar abans de confirmar. Si el compte o les peces han canviat en una altra caixa, torna a obrir l'operació i revisa els imports.
 
-Si la impressió falla després de desar, no repeteixis el cobrament ni la devolució. Comprova els moviments i reimprimeix el rebut des de l'historial.
+Si la impressió falla després de desar, no repeteixis el cobrament ni la devolució. Comprova els moviments i imprimeix l'extracte del compte com a resum. Els rebuts de venda i devolució es poden reimprimir des de l'historial; l'extracte no és una còpia del rebut original del cobrament.
 
 ## Comprovar l'efecte a la caixa
 

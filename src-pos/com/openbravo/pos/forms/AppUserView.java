@@ -32,6 +32,9 @@ public interface AppUserView {
 	// Acciones de la aplicacion
 	public AppUser getUser(); // Usuario logado
 	public void showTask(String sTaskClass, Class<? extends JPanelView> viewClass);
+	public default boolean isCurrentTask(String taskClass) {
+		return false;
+	}
 	public void executeTask(Class<? extends ProcessAction> actionClass);
 	public Action getTaskAction(String sTaskClass);
 }
