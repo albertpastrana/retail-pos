@@ -561,9 +561,10 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					normalTop.setVisible(true);
 					if (panel.getResult() != null)
 						accountStatus = panel.getCompletionMessage();
-					if (isDirty())
+					if (isDirty()) {
 						refreshAccountTab(customer);
-					else
+						updateDebtMetric(customer);
+					} else
 						showCustomer(customer);
 					tabs.setSelectedComponent(accountTab);
 					allCustomersSnapshot = null;
@@ -1247,15 +1248,18 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		originalVisible = c.isVisible();
 		detailTitle.setText(originalName);
 		detailStatus.setText(value(c.getPhone()) + (c.isVisible() ? "" : " · " + text("archived")));
-		debtValue.setText(MONEY.format(c.getCurdebt() == null ? 0 : c.getCurdebt()) + " €");
-		debtValue.setForeground(
-				c.getCurdebt() != null && c.getCurdebt() > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
+		updateDebtMetric(c);
 		populateActivity(c);
 		refreshAccountTab(c);
 		archive.setText(c.isVisible() ? text("archive") : text("restore"));
 		state.setForeground(RetailPOSColors.inkMuted());
 		state.setText(" ");
 		setDetailEnabled(true);
+	}
+	private void updateDebtMetric(CustomerInfoExt customer) {
+		double debt = customer.getCurdebt() == null ? 0 : customer.getCurdebt();
+		debtValue.setText(MONEY.format(debt) + " €");
+		debtValue.setForeground(debt > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
 	}
 	private String value(String s) {
 		return s == null ? "" : s;

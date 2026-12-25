@@ -232,7 +232,11 @@ public class JTicketsBagShared extends JTicketsBag {
 	@Override
 	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
 		if (sharedId != null) {
-			TicketInfo restored = dlReceipts.reclaimParkedTicket(sharedId, host, this::refreshRestoredCustomer);
+			TicketInfo restored = dlReceipts.reclaimParkedTicket(sharedId, host, ticket -> {
+				if (snapshot != null && !matchesAccountSnapshot(ticket, snapshot))
+					throw new BasicException(AppLocal.getIntString("customer.account.salechanged"));
+				refreshRestoredCustomer(ticket);
+			});
 			if (restored == null)
 				return false;
 			m_sCurrentTicket = sharedId;
@@ -248,6 +252,27 @@ public class JTicketsBagShared extends JTicketsBag {
 			resolveSeller(restored);
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
+		}
+		return true;
+	}
+
+	private boolean matchesAccountSnapshot(TicketInfo ticket, TicketInfo snapshot) {
+		if (!java.util.Objects.equals(ticket.getCustomerId(), snapshot.getCustomerId())
+				|| ticket.getTicketType() != snapshot.getTicketType()
+				|| !ticket.getProperties().equals(snapshot.getProperties())
+				|| ticket.getLinesCount() != snapshot.getLinesCount())
+			return false;
+		for (int index = 0; index < ticket.getLinesCount(); index++) {
+			var actual = ticket.getLine(index);
+			var expected = snapshot.getLine(index);
+			if (!java.util.Objects.equals(actual.getProductID(), expected.getProductID())
+					|| Double.compare(actual.getMultiply(), expected.getMultiply()) != 0
+					|| Double.compare(actual.getPrice(), expected.getPrice()) != 0
+					|| !actual.getProperties().equals(expected.getProperties())
+					|| !java.util.Objects.equals(actual.getTaxInfo() == null ? null : actual.getTaxInfo().getId(),
+							expected.getTaxInfo() == null ? null : expected.getTaxInfo().getId())
+					|| Double.compare(actual.getTaxRate(), expected.getTaxRate()) != 0)
+				return false;
 		}
 		return true;
 	}

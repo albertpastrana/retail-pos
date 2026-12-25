@@ -21,6 +21,8 @@ Ves a **Clientes**, selecciona la clienta i obre la pestanya **Compte**, o prem 
 
 Si ja tens una venda oberta amb la clienta seleccionada, prem el botó de la clienta i tria **Obre el compte**. La barra **Torna a la venda** conserva el context de la venda; prem-la per recuperar el mateix tiquet amb els articles i la clienta. Si una altra caixa l'ha agafat, el TPV t'avisa.
 
+Si una altra caixa modifica la venda i la torna a aparcar, Torna a la venda rebutja la versió modificada. Entra a Vendes i revisa-la a la llista de tiquets aparcats abans de continuar. Si no es poden recarregar les dades de la clienta, es conserva el context original per reintentar-ho.
+
 En el mode de tiquets Simple, entrar normalment a Vendes també recupera l'esborrany. Si inicies una venda nova o surts de la sessió de l'operador, es demana confirmació abans de descartar-ne els articles; cancel·la per conservar l'esborrany.
 
 Els moviments mostren la data `dd/MM/aaaa`, el tiquet `#número` o `Rnúmero` en una devolució, l'import i el saldo. **Pagat** indica que el deute d'aquella venda està cobert; **Pendent** mostra el que encara queda. En cobraments i devolucions, l'estat pot quedar buit.
