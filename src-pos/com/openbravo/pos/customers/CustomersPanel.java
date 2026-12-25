@@ -561,7 +561,10 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					normalTop.setVisible(true);
 					if (panel.getResult() != null)
 						accountStatus = panel.getCompletionMessage();
-					showCustomer(customer);
+					if (isDirty())
+						refreshAccountTab(customer);
+					else
+						showCustomer(customer);
 					tabs.setSelectedComponent(accountTab);
 					allCustomersSnapshot = null;
 					loadCustomers();
@@ -1258,7 +1261,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		return s == null ? "" : s;
 	}
 	private void startNewCustomer() {
-		if (saving || !confirmDiscard())
+		if (activeVisit != null || saving || !confirmDiscard())
 			return;
 		selected = null;
 		creating = true;
@@ -1329,7 +1332,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		return answer == JOptionPane.YES_OPTION;
 	}
 	private void cancelEdit() {
-		if (saving)
+		if (activeVisit != null || saving)
 			return;
 		if (creating) {
 			clearDetail();
@@ -1339,7 +1342,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			loadCustomers();
 	}
 	private void saveCustomer() {
-		if (saving || !isDirty())
+		if (activeVisit != null || saving || !isDirty())
 			return;
 		final boolean wasCreating = creating;
 		final String n = name.getText().trim(), p = CustomerInfo.normalizePhone(phone.getText()), nt = notes.getText();
