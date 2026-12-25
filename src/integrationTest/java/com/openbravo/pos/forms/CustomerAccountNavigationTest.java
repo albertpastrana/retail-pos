@@ -26,6 +26,66 @@ import org.junit.jupiter.api.Test;
 
 class CustomerAccountNavigationTest {
 	@Test
+	void pendingAccountSurvivesAnObsoleteFirstLoadWithoutOverwritingNewEdits() throws Exception {
+		try (var fixture = new Fixture()) {
+			String previous = CustomerVisitIT.customer(fixture.session);
+			String requested = CustomerVisitIT.customer(fixture.session);
+			CustomersPanel panel = edt(() -> {
+				var screen = new CustomersPanel();
+				screen.init(fixture.app);
+				var show = CustomersPanel.class.getDeclaredMethod("showCustomer", CustomerInfoExt.class);
+				show.setAccessible(true);
+				show.invoke(screen, fixture.sales.loadCustomerExt(previous));
+				return screen;
+			});
+			for (boolean dirty : new boolean[]{false, true}) {
+				fixture.customers.delayNextLoad();
+				String target = dirty ? previous : requested;
+				edt(() -> {
+					JPanelTicketSales.requestCustomerAccount(fixture.owner, target, null, new TicketInfo());
+					panel.activate();
+					return null;
+				});
+				assertThat(fixture.customers.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				try {
+					edt(() -> {
+						if (dirty)
+							((javax.swing.JTextField) field(panel, "name")).setText("New edit while account loads");
+						panel.activate();
+						return null;
+					});
+					awaitLoaded(panel);
+					edt(() -> {
+						assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(requested);
+						if (dirty) {
+							assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
+									.isEqualTo("New edit while account loads");
+							assertThat(field(panel, "requestedCustomerId")).isEqualTo(previous);
+							((javax.swing.JTextField) field(panel, "name"))
+									.setText((String) field(panel, "originalName"));
+							invoke(panel, "loadCustomers");
+						} else {
+							assertThat(field(panel, "requestedCustomerId")).isNull();
+						}
+						return null;
+					});
+					if (dirty) {
+						awaitLoaded(panel);
+						edt(() -> {
+							assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(previous);
+							assertThat(field(panel, "requestedCustomerId")).isNull();
+							return null;
+						});
+					}
+				} finally {
+					fixture.customers.release.countDown();
+					assertThat(fixture.customers.exited.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+				}
+			}
+		}
+	}
+
+	@Test
 	void failedCustomerReloadRollsBackTheClaimAndKeepsBothRestoreModesRetryable() throws Exception {
 		try (var fixture = new Fixture()) {
 			String customer = CustomerVisitIT.customer(fixture.session);
@@ -439,6 +499,35 @@ class CustomerAccountNavigationTest {
 		}
 	}
 
+	private static final class DelayedCustomers extends DataLogicCustomers {
+		final java.util.concurrent.atomic.AtomicBoolean delay = new java.util.concurrent.atomic.AtomicBoolean();
+		java.util.concurrent.CountDownLatch entered, release, exited;
+		void delayNextLoad() {
+			entered = new java.util.concurrent.CountDownLatch(1);
+			release = new java.util.concurrent.CountDownLatch(1);
+			exited = new java.util.concurrent.CountDownLatch(1);
+			delay.set(true);
+		}
+		@Override
+		public java.util.List<CustomerInfoExt> searchCustomerSummaries(String query, boolean debtOnly, boolean inactive)
+				throws com.openbravo.basic.BasicException {
+			if (delay.compareAndSet(true, false)) {
+				entered.countDown();
+				try {
+					if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+						throw new AssertionError("Delayed load was not released");
+					throw new com.openbravo.basic.BasicException("Injected obsolete load");
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new com.openbravo.basic.BasicException(exception);
+				} finally {
+					exited.countDown();
+				}
+			}
+			return super.searchCustomerSummaries(query, debtOnly, inactive);
+		}
+	}
+
 	private static final class Fixture implements AutoCloseable {
 		final Session session;
 		final FailingSales sales = new FailingSales();
@@ -447,9 +536,12 @@ class CustomerAccountNavigationTest {
 		final AppUserView owner = otherOwner();
 		final AppView app;
 		final AppConfig config = new AppConfig();
+		final DelayedCustomers customers = new DelayedCustomers();
+		final String dropUrl;
 		Fixture() throws Exception {
 			String url = "jdbc:derby:memory:navigation" + UUID.randomUUID().toString().replace("-", "")
 					+ ";create=true";
+			dropUrl = url.replace(";create=true", ";drop=true");
 			DatabaseMigrator.migrate(url, null, null);
 			session = new Session(url, null, null);
 			sales.init(session);
@@ -457,7 +549,6 @@ class CustomerAccountNavigationTest {
 			var system = new DataLogicSystem();
 			system.init(session);
 			user.fillPermissions(system);
-			var customers = new DataLogicCustomers();
 			customers.init(session);
 			var replenishment = new DataLogicReplenishment();
 			replenishment.init(session);
@@ -490,9 +581,15 @@ class CustomerAccountNavigationTest {
 						default -> null;
 					});
 		}
-		public void close() {
+		public void close() throws Exception {
 			JPanelTicketSales.clearAccountNavigation(owner);
 			session.close();
+			try {
+				java.sql.DriverManager.getConnection(dropUrl);
+				throw new AssertionError("Dropping the isolated in-memory test database did not signal success");
+			} catch (java.sql.SQLException dropped) {
+				assertThat(dropped.getSQLState()).isEqualTo("08006");
+			}
 		}
 	}
 }
