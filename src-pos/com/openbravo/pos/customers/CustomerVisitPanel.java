@@ -377,7 +377,7 @@ public final class CustomerVisitPanel extends JPanel {
 		int row = 0;
 		for (var item : snapshot.items()) {
 			int index = row;
-			JPanel selection = new JPanel(new GridLayout(0, 1, 0, 4)) {
+			JPanel selection = new JPanel(new BorderLayout(0, 4)) {
 				@Override
 				public Dimension getPreferredSize() {
 					Dimension size = super.getPreferredSize();
@@ -388,44 +388,14 @@ public final class CustomerVisitPanel extends JPanel {
 				JPanel quantity = new JPanel(new BorderLayout(4, 0));
 				JButton minus = new JButton("−");
 				JButton plus = new JButton("+");
-				JTextField input = new JTextField("0", 4);
-				input.setHorizontalAlignment(JTextField.CENTER);
-				input.setToolTipText(text("quantity"));
-				input.getAccessibleContext().setAccessibleName(text("quantity") + ": " + item.name());
-				quantityFields.add(input);
-				bindKeypadField(input);
 				JLabel count = new JLabel(
 						text("returnCount", "0", java.text.NumberFormat.getNumberInstance().format(item.units())),
 						SwingConstants.CENTER);
+				JTextField input = quantityInput(item, index, count, units -> {
+				});
 				for (JButton button : new JButton[]{minus, plus})
 					button.setPreferredSize(new Dimension(48, 48));
 				count.setFont(count.getFont().deriveFont(13f));
-				input.getDocument().addDocumentListener(new DocumentListener() {
-					public void insertUpdate(DocumentEvent event) {
-						select();
-					}
-					public void removeUpdate(DocumentEvent event) {
-						select();
-					}
-					public void changedUpdate(DocumentEvent event) {
-						select();
-					}
-					private void select() {
-						String entered = input.getText();
-						try {
-							double units = number(entered).doubleValue();
-							if (units != 0)
-								units = CustomerVisit.returnUnits(units, item.units());
-							count.setText(text("returnCount", java.text.NumberFormat.getNumberInstance().format(units),
-									java.text.NumberFormat.getNumberInstance().format(item.units())));
-							lines.setValueAt(Double.toString(units == 0 ? item.units() : units), index, 4);
-							lines.setValueAt(units > 0, index, 3);
-						} catch (IllegalArgumentException exception) {
-							lines.setValueAt(entered, index, 4);
-							lines.setValueAt(true, index, 3);
-						}
-					}
-				});
 				java.util.function.DoubleConsumer selectQuantity = amount -> input
 						.setText(Double.toString(Math.max(0, Math.min(item.units(), amount))).replace('.',
 								java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
@@ -440,7 +410,7 @@ public final class CustomerVisitPanel extends JPanel {
 				JPanel quantitySelector = new JPanel(new BorderLayout(0, 4));
 				quantitySelector.add(count, BorderLayout.NORTH);
 				quantitySelector.add(quantity, BorderLayout.CENTER);
-				selection.add(quantitySelector);
+				selection.add(quantitySelector, BorderLayout.CENTER);
 				selection.setMinimumSize(new Dimension(0, 48));
 			} else {
 				JToggleButton keeps = new JToggleButton(text("keeps"), true);
@@ -451,12 +421,42 @@ public final class CustomerVisitPanel extends JPanel {
 							"arc: 0; focusWidth: 0; background: $retailpos.surface100; selectedBackground: $retailpos.ink; selectedForeground: $retailpos.surface100");
 					choice.setMargin(new Insets(0, 6, 0, 6));
 				}
-				keeps.addActionListener(event -> lines.setValueAt(false, index, 3));
-				returns.addActionListener(event -> lines.setValueAt(true, index, 3));
-				JPanel choices = new JPanel(new GridLayout(1, 2, 0, 0));
+				JLabel count = new JLabel(text("returnCount", "0", "1"), SwingConstants.CENTER);
+				count.setFont(count.getFont().deriveFont(13f));
+				JTextField input = quantityInput(item, index, count, units -> {
+					if (units > 0)
+						returns.setSelected(true);
+					else
+						keeps.setSelected(true);
+				});
+				JPanel fraction = new JPanel(new BorderLayout(0, 4));
+				fraction.add(count, BorderLayout.NORTH);
+				fraction.add(input, BorderLayout.CENTER);
+				input.setPreferredSize(new Dimension(input.getPreferredSize().width, 48));
+				fraction.setVisible(false);
+				keeps.addActionListener(event -> {
+					input.setText("0");
+					if (activeAmount == input)
+						setActiveAmount(partial);
+					fraction.setVisible(false);
+					selection.revalidate();
+				});
+				returns.addActionListener(event -> {
+					input.setText("1");
+					fraction.setVisible(true);
+					selection.revalidate();
+				});
+				JPanel choices = new JPanel(new GridLayout(1, 2, 0, 0)) {
+					@Override
+					public Dimension getPreferredSize() {
+						Dimension size = super.getPreferredSize();
+						return new Dimension(size.width, Math.max(48, size.height));
+					}
+				};
 				choices.add(keeps);
 				choices.add(returns);
-				selection.add(choices);
+				selection.add(choices, BorderLayout.CENTER);
+				selection.add(fraction, BorderLayout.SOUTH);
 			}
 			// Intentional compact, joined selector; keep 48 px touch height.
 			JPanel cardPanel = new ItemCard(item.name(),
@@ -473,6 +473,44 @@ public final class CustomerVisitPanel extends JPanel {
 		scroll.setMinimumSize(new Dimension(0, 0));
 		scroll.setBorder(null);
 		return scroll;
+	}
+
+	private JTextField quantityInput(CustomerVisit.Item item, int index, JLabel count,
+			java.util.function.DoubleConsumer selected) {
+		JTextField input = new JTextField("0", 4);
+		input.setHorizontalAlignment(JTextField.CENTER);
+		input.setToolTipText(text("quantity"));
+		input.getAccessibleContext().setAccessibleName(text("quantity") + ": " + item.name());
+		quantityFields.add(input);
+		bindKeypadField(input);
+		input.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent event) {
+				select();
+			}
+			public void removeUpdate(DocumentEvent event) {
+				select();
+			}
+			public void changedUpdate(DocumentEvent event) {
+				select();
+			}
+			private void select() {
+				String entered = input.getText();
+				try {
+					double units = number(entered).doubleValue();
+					if (units != 0)
+						units = CustomerVisit.returnUnits(units, item.units());
+					count.setText(text("returnCount", java.text.NumberFormat.getNumberInstance().format(units),
+							java.text.NumberFormat.getNumberInstance().format(item.units())));
+					lines.setValueAt(Double.toString(units == 0 ? item.units() : units), index, 4);
+					lines.setValueAt(units > 0, index, 3);
+					selected.accept(units);
+				} catch (IllegalArgumentException exception) {
+					lines.setValueAt(entered, index, 4);
+					lines.setValueAt(true, index, 3);
+				}
+			}
+		});
+		return input;
 	}
 
 	private double selectedUnits(int row) {

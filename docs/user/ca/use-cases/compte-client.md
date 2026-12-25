@@ -51,7 +51,7 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 ## Retornar peces i cobrar la resta
 
 1. Prem **Cobrar o retornar**.
-2. Cada peça té el selector **Es queda | Torna**. L'opció fosca està seleccionada; **Es queda** és el valor inicial. Tria **Torna** només per a les peces que retorna.
+2. Cada peça té el selector **Es queda | Torna**. L'opció fosca està seleccionada; **Es queda** és el valor inicial. Tria **Torna** només per a les peces que retorna. Per defecte retorna la unitat sencera; si només en retorna una fracció, edita la quantitat que apareix a sota.
 3. Si una línia conté diverses unitats o una quantitat fraccionària, utilitza **− / +** o toca la quantitat i escriu-la amb el teclat. Comprova **Torna n de total**; també s'admeten decimals, com ara `0,25`.
 4. Revisa **Valor retornat** i **Per pagar**. **Paga ara** s'actualitza amb el deute restant.
 5. Si encara queda deute, pots triar **Ho paga tot**, **Avui no paga** o escriure un altre import.
