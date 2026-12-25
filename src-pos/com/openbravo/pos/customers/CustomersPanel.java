@@ -178,6 +178,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final Map<String, List<ReplenishmentEntry>> orderHistory = new HashMap<>();
 	private List<CustomerInfoExt> allCustomersSnapshot;
 	private long loadSequence;
+	private SwingWorker<List<CustomerInfoExt>, Void> customerLoad;
 	private final JLabel state = new JLabel(" ");
 	private final JPanel backBar = new JPanel(new BorderLayout(8, 0));
 	private final JLabel backSummary = new JLabel();
@@ -544,6 +545,11 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			});
 			account.setStatus(accountStatus);
 			account.setVisitHost(panel -> {
+				// A visit owns the visible customer until it returns. Pending list
+				// completions must not switch the hidden detail behind it.
+				++loadSequence;
+				loading = false;
+				searchTimer.stop();
 				activeVisit = panel;
 				normalTop.setVisible(false);
 				remove(normalBody);
@@ -555,7 +561,10 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					normalTop.setVisible(true);
 					if (panel.getResult() != null)
 						accountStatus = panel.getCompletionMessage();
-					refreshAccountTab(customer);
+					showCustomer(customer);
+					tabs.setSelectedComponent(accountTab);
+					allCustomersSnapshot = null;
+					loadCustomers();
 					revalidate();
 					repaint();
 				});
@@ -776,28 +785,31 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		} else {
 			if (!confirmDiscard())
 				return;
+			if (view == JPanelTicketSales.class && !confirmSaleReturnDiscard(current))
+				return;
 			prepare.run();
 		}
 		AppUserView destination = app.getAppUserView();
-		if (destination != null) {
-			destination.showTask(view.getName(), view);
-			if (destination instanceof JPrincipalApp principal) {
-				try {
-					if (!principal.isCurrentTask(view.getName()))
-						return;
-					if (view == JPanelTicketSales.class)
-						app.getBean(JPanelTicketSales.class).applyPendingCustomer();
-					else
-						app.getBean(JPanelTicketEdits.class).openRequestedReceipt();
-				} catch (BasicException | BeanFactoryException ex) {
-					JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.loaderror"), getTitle(),
-							JOptionPane.WARNING_MESSAGE);
-				} finally {
-					clearSalesRequest(view);
+		try {
+			if (destination != null) {
+				destination.showTask(view.getName(), view);
+				if (destination instanceof JPrincipalApp principal) {
+					try {
+						if (!principal.isCurrentTask(view.getName()))
+							return;
+						if (view == JPanelTicketSales.class)
+							app.getBean(JPanelTicketSales.class).applyPendingCustomer();
+						else
+							app.getBean(JPanelTicketEdits.class).openRequestedReceipt();
+					} catch (BasicException | BeanFactoryException ex) {
+						JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.loaderror"), getTitle(),
+								JOptionPane.WARNING_MESSAGE);
+					}
 				}
 			}
-		} else
+		} finally {
 			clearSalesRequest(view);
+		}
 	}
 	private void clearSalesRequest(Class<? extends JPanelView> view) {
 		if (view == JPanelTicketSales.class)
@@ -1037,6 +1049,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			JPanelTicketSales.clearRestoreRequest();
 			if (owner.isCurrentTask(JPanelTicketSales.class.getName())) {
 				returnRequest = null;
+				requestedCustomerId = null;
 				backBar.setVisible(false);
 			}
 		}
@@ -1045,8 +1058,26 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	public void clearSaleReturn(com.openbravo.pos.forms.AppUserView owner) {
 		if (returnRequest != null && returnRequest.owner() == owner) {
 			returnRequest = null;
+			requestedCustomerId = null;
 			backBar.setVisible(false);
 		}
+	}
+
+	/** Restore non-persisted drafts on ordinary Sales entry as well as Back. */
+	public void prepareSaleRestore(com.openbravo.pos.forms.AppUserView owner) {
+		if (returnRequest != null && returnRequest.owner() == owner && returnRequest.sharedTicketId() == null
+				&& !JPanelTicketSales.hasRestoreRequest(owner) && !JPanelTicketSales.hasCustomerRequest())
+			JPanelTicketSales.requestRestore(returnRequest);
+	}
+
+	/** A Simple-mode snapshot has no parked row: never silently discard it. */
+	public boolean confirmSaleReturnDiscard(com.openbravo.pos.forms.AppUserView owner) {
+		if (returnRequest == null || returnRequest.owner() != owner || returnRequest.sharedTicketId() != null
+				|| returnRequest.ticket() == null || returnRequest.ticket().getLinesCount() == 0)
+			return true;
+		return JConfirmationDialog.show(this, AppLocal.getIntString("message.wannadelete"),
+				AppLocal.getIntString("title.editor"), AppLocal.getIntString("confirm.cancel"),
+				AppLocal.getIntString("confirm.delete"), true) == JOptionPane.YES_OPTION;
 	}
 
 	private void resetFilters() {
@@ -1077,7 +1108,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		final Map<String, List<ReplenishmentEntry>> cachedOrders = cachedAll == null
 				? Collections.emptyMap()
 				: new HashMap<>(orderHistory);
-		new SwingWorker<List<CustomerInfoExt>, Void>() {
+		customerLoad = new SwingWorker<List<CustomerInfoExt>, Void>() {
 			private List<CustomerInfoExt> all;
 			private Map<String, List<FindTicketsInfo>> histories = cachedTickets;
 			private Map<String, List<ReplenishmentEntry>> requests = cachedOrders;
@@ -1125,7 +1156,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					totalDebt.setText(MONEY.format(total) + " €");
 					totalDebt.setForeground(total > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
 					listCount.setText(text("listCount", result.size(), all.size()));
-					if (requestedCustomerId != null && (creating || isDirty())) {
+					if (activeVisit != null) {
+						// Keep the visit, detail header and account on the same customer.
+					} else if (requestedCustomerId != null && (creating || isDirty())) {
 						table.clearSelection();
 					} else if (requestedCustomerId != null) {
 						String requested = requestedCustomerId;
@@ -1161,7 +1194,8 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					loading = false;
 				}
 			}
-		}.execute();
+		};
+		customerLoad.execute();
 	}
 
 	private void selectionChanged() {
@@ -1182,6 +1216,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			loading = false;
 			return;
 		}
+		requestedCustomerId = null;
 		showCustomer(model.customers.get(table.convertRowIndexToModel(view)));
 	}
 	private boolean selectId(String id) {
@@ -1298,10 +1333,10 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			return;
 		if (creating) {
 			clearDetail();
-			return;
-		}
-		if (selected != null)
+		} else if (selected != null)
 			showCustomer(selected);
+		if (requestedCustomerId != null)
+			loadCustomers();
 	}
 	private void saveCustomer() {
 		if (saving || !isDirty())
