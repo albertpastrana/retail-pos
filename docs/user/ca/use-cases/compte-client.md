@@ -46,6 +46,10 @@ Les captures utilitzen només dades fictícies.
 
 Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'import que paga avui. Revisa **Quedarà a compte** abans de confirmar. **Efectiu rebut** només indica els diners lliurats per calcular el canvi, no l'import del cobrament parcial.
 
+Amb un **Val** emès pel TPV, escriu o escaneja el **Codi del val** i posa a **Paga ara** l'import que vols bescanviar. En confirmar es comprova el saldo actual; si és insuficient, es mostra el saldo disponible i no es desa res. El saldo restant del val es pot fer servir més endavant. **Val extern** és un mitjà diferent, que es bescanvia amb l'emissor; no consumeix cap val regal del TPV.
+
+![Cobrament amb el codi d'un val regal del TPV](../../assets/account-screen/ca-paper-voucher.png)
+
 ![Cobrament amb val extern](../../assets/account-screen/ca-voucher.png)
 
 ![Cobrament sense permís de devolució](../../assets/account-screen/ca-no-return-permission.png)
@@ -66,6 +70,8 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 ![Selecció d'una peça que torna i cobrament de la resta](../../assets/account-screen/ca-return.png)
 
 Sense permís de devolució, la llista de peces no apareix, però es pot cobrar segons els permisos del perfil. Per revisar un tiquet original o fer una devolució fora d'aquest flux, consulta [devolucions i correccions](devolucio-o-edicio.md).
+
+Un cobrament sense devolucions requereix el permís del mitjà triat i l'aprovació de supervisió en una sessió de caixa, però no el permís de completar vendes. Les devolucions mantenen els permisos addicionals de venda completa i devolució de rebuts.
 
 ## Retornar més valor del deute pendent
 

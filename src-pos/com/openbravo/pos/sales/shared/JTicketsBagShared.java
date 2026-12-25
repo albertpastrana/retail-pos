@@ -244,6 +244,7 @@ public class JTicketsBagShared extends JTicketsBag {
 			resolveSeller(restored);
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
+			ownershipTimer.start();
 			return true;
 		}
 		if (snapshot != null) {
@@ -252,6 +253,7 @@ public class JTicketsBagShared extends JTicketsBag {
 			resolveSeller(restored);
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
+			ownershipTimer.start();
 		}
 		return true;
 	}
@@ -298,6 +300,7 @@ public class JTicketsBagShared extends JTicketsBag {
 		currentTicketPersisted = false;
 		m_panelticket.setActiveTicket(ticket, null);
 		syncSellerSelection();
+		ownershipTimer.start();
 	}
 
 	private void showTicketTaken() {
@@ -348,6 +351,7 @@ public class JTicketsBagShared extends JTicketsBag {
 		resolveSeller(ticket);
 		m_panelticket.setActiveTicket(ticket, null);
 		syncSellerSelection();
+		ownershipTimer.start();
 	}
 
 	private void refreshTicketOwnership() {

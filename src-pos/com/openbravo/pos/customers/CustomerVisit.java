@@ -133,9 +133,17 @@ public final class CustomerVisit {
 	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
 			BigDecimal collect, String tender, String excessTender, BigDecimal cashReceived, String voucherLabel,
 			UserInfo user, String cashId, String location, String terminal) throws BasicException {
+		return settle(customerId, expected, returns, quotedReturn, collect, tender, excessTender, cashReceived,
+				voucherLabel, null, user, cashId, location, terminal);
+	}
+
+	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
+			BigDecimal collect, String tender, String excessTender, BigDecimal cashReceived, String voucherLabel,
+			String voucherCode, UserInfo user, String cashId, String location, String terminal) throws BasicException {
 		if (quotedReturn == null || quotedReturn.signum() < 0 || quotedReturn.scale() > 2 || collect == null
 				|| collect.signum() < 0 || collect.scale() > 2
-				|| !List.of("cash", "magcard", com.openbravo.pos.payment.ExternalVoucher.PAYMENT).contains(tender)
+				|| !List.of("cash", "magcard", "paperin", com.openbravo.pos.payment.ExternalVoucher.PAYMENT)
+						.contains(tender)
 				|| !List.of("paperout", "cashrefund", "magcardrefund").contains(excessTender))
 			throw changed();
 		if ("cash".equals(tender)
@@ -191,9 +199,19 @@ public final class CustomerVisit {
 				}
 				TicketInfo collection = null;
 				if (collect.signum() > 0) {
+					PaymentInfoTicket giftPayment = null;
+					if ("paperin".equals(tender)) {
+						var voucher = sales.findGiftVoucher(
+								voucherCode == null ? "" : voucherCode.trim().toUpperCase(java.util.Locale.ROOT));
+						if (voucher == null || CustomerAccount.money(voucher.getBalance()).compareTo(collect) < 0)
+							throw changed();
+						giftPayment = new PaymentInfoTicket(collect.doubleValue(), "paperin", voucher.getCode(),
+								CustomerAccount.money(voucher.getBalance()).subtract(collect).doubleValue());
+					}
 					collection = receipt(TicketInfo.RECEIPT_PAYMENT, sales.loadCustomerExt(customerId), user, cashId);
-					collection.getPayments()
-							.add("cash".equals(tender)
+					collection.getPayments().add(giftPayment != null
+							? giftPayment
+							: "cash".equals(tender)
 									? new PaymentInfoCash(collect.doubleValue(), cashReceived.doubleValue())
 									: com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(tender)
 											? new PaymentInfoExternalVoucher(collect.doubleValue(), voucherLabel)

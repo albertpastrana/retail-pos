@@ -46,6 +46,10 @@ Illustrations use fictional data. Displayed currency follows the configured loca
 
 Follow the same collection steps, replacing **Pay now** with what the customer pays today. Review **Left on account** before confirming. **Cash received** records the money handed over to calculate change, not the partial collection amount.
 
+For a POS-issued **Voucher**, enter or scan its **Voucher code** and set **Pay now** to the amount to redeem. Confirmation checks its current balance; if it is insufficient, the available balance is shown and nothing is saved. The remaining voucher balance stays available. **External voucher** is a separate tender redeemed with its issuer; it does not consume a POS gift voucher.
+
+![Collection using a POS gift voucher code](../../assets/account-screen/en-paper-voucher.png)
+
 ![Collection using an external voucher](../../assets/account-screen/en-voucher.png)
 
 ![Collection without return permission](../../assets/account-screen/en-no-return-permission.png)
@@ -66,6 +70,8 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 ![One item selected for return, with the remaining collection](../../assets/account-screen/en-return.png)
 
 Without return permission, the item list is hidden but authorised collections remain available. To inspect an original receipt or make a return outside this flow, see [refunds and receipt corrections](refund-or-edit.md).
+
+Plain collections require the selected tender's permission and supervisor approval in seller sessions, not full-sale permission. Item returns retain their additional full-sale and receipt-return permissions.
 
 ## Return more than the remaining debt
 
