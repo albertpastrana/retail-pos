@@ -77,6 +77,47 @@ class CustomerVisitUiTest {
 			CustomerVisitIT.sale(sales, customerId, 4, 50);
 			CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 			customer.setName("Client de prova — Nom complet de demostració");
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					for (boolean supervisor : new boolean[]{true, false}) {
+						user.setSellerSession(supervisor);
+						var cancelled = new CustomerVisitPanel(app, customer, () -> {
+						}, () -> {
+						});
+						if (!supervisor)
+							field(cancelled, "card", javax.swing.JToggleButton.class).doClick(0);
+						var closed = new java.util.concurrent.atomic.AtomicBoolean();
+						var cancel = new javax.swing.Timer(100, event -> {
+							for (java.awt.Window window : java.awt.Window.getWindows())
+								if (window instanceof javax.swing.JDialog && window.isShowing()) {
+									closed.set(true);
+									window.dispatchEvent(new java.awt.event.WindowEvent(window,
+											java.awt.event.WindowEvent.WINDOW_CLOSING));
+								}
+						});
+						cancel.start();
+						try {
+							field(cancelled, "confirm", JButton.class).doClick(0);
+						} finally {
+							cancel.stop();
+						}
+						assertThat(closed.get()).as(supervisor ? "supervisor requested" : "card handoff requested")
+								.isTrue();
+						assertThat(cancelled.getResult()).isNull();
+						assertThat(CustomerAccount.load(session, customer).storedBalance())
+								.isEqualByComparingTo("200.00");
+						try (var sql = session.getConnection().createStatement();
+								var receipts = sql.executeQuery("SELECT COUNT(*) FROM TICKETS WHERE TICKETTYPE <> 0")) {
+							assertThat(receipts.next()).isTrue();
+							assertThat(receipts.getInt(1)).isZero();
+						}
+					}
+				} catch (Exception exception) {
+					throw new AssertionError(exception);
+				} finally {
+					user.setSellerSession(false);
+				}
+			});
 			String manyCustomerId = CustomerVisitIT.customer(session);
 			CustomerVisitIT.sale(sales, manyCustomerId, 18, 50);
 			CustomerInfoExt manyCustomer = sales.loadCustomerExt(manyCustomerId);
