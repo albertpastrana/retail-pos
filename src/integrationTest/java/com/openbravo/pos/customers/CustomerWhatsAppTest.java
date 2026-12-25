@@ -175,7 +175,7 @@ class CustomerWhatsAppTest {
 							Method show = CustomersPanel.class.getDeclaredMethod("showCustomer", CustomerInfoExt.class);
 							show.setAccessible(true);
 							show.invoke(panel, customer);
-							field(panel, "tabs", JTabbedPane.class).setSelectedIndex(3);
+							field(panel, "tabs", JTabbedPane.class).setSelectedIndex(4);
 							CustomerWhatsApp button = field(panel, "whatsApp", CustomerWhatsApp.class);
 							assertEquals(AppLocal.getIntString("customer.whatsapp.open"),
 									button.getAccessibleContext().getAccessibleName());
@@ -200,7 +200,7 @@ class CustomerWhatsAppTest {
 									assertEquals(status.getParent(), header.getParent());
 									assertTrue(header.getX() > status.getX() + status.getWidth());
 								}
-								tabs.setSelectedIndex(3);
+								tabs.setSelectedIndex(4);
 								layout(panel);
 								assertTrue(button.isEnabled());
 								assertTrue(button.getWidth() >= button.getPreferredSize().width,

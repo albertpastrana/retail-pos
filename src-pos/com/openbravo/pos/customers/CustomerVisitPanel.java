@@ -1,0 +1,812 @@
+package com.openbravo.pos.customers;
+
+import com.openbravo.basic.BasicException;
+import com.openbravo.beans.JNumberKeys;
+import com.openbravo.pos.forms.*;
+import com.openbravo.pos.ticket.UserInfo;
+import com.openbravo.pos.util.PosIcons;
+import java.awt.*;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableModel;
+
+/** Review returns and collection inside the Customers screen. */
+public final class CustomerVisitPanel extends JPanel {
+	private final AppView app;
+	private final CustomerInfoExt customer;
+	private final CustomerVisit visit;
+	private final CustomerVisit.Snapshot snapshot;
+	private final JTable table;
+	private final DefaultTableModel lines;
+	private final JToggleButton full = new JToggleButton(text("full"), true);
+	private final JToggleButton nothing = new JToggleButton(text("nothing"));
+	private final JToggleButton partialChoice = new JToggleButton(text("partial"));
+	private final JToggleButton cash = new JToggleButton(text("cash"), true);
+	private final JToggleButton card = new JToggleButton(text("card"));
+	private final JToggleButton externalVoucher = new JToggleButton(text("voucher"));
+	private final JToggleButton voucherRefund = new JToggleButton(text("voucher"), true);
+	private final JToggleButton cashRefund = new JToggleButton(text("cash"));
+	private final JToggleButton cardRefundChoice = new JToggleButton(text("card"));
+	private final JTextField cashGiven = new JTextField(8);
+	private final JTextField partial = new JTextField(10);
+	private final JLabel returned = new JLabel();
+	private final JLabel balance = new JLabel();
+	private final JLabel collect = new JLabel();
+	private final JLabel error = new JLabel(" ");
+	private final JButton confirm = new JButton(text("confirm"));
+	private final JPanel excessPanel = new JPanel(new BorderLayout(0, 4));
+	private final JLabel excessValue = new JLabel();
+	private final JLabel cardHandoff = new JLabel();
+	private BigDecimal collectAmount;
+	private BigDecimal cardCollection = BigDecimal.ZERO;
+	private BigDecimal cardRefund = BigDecimal.ZERO;
+	private java.util.List<CustomerVisit.Return> quotedSelections;
+	private BigDecimal quotedValue;
+	private CustomerVisit.Result result;
+	private String completionMessage;
+	private boolean returnHistoryUnavailable;
+	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
+	private Runnable back;
+	private final Runnable changed;
+	private final JLabel remaining = new JLabel();
+	private final JLabel change = new JLabel();
+	private final JPanel returnedRow = new JPanel(new BorderLayout());
+	private final JPanel balanceRow = new JPanel(new BorderLayout());
+	private final JPanel shortcuts = new JPanel(new GridLayout(1, 2, 8, 0));
+	private final JPanel received = new JPanel(new BorderLayout(0, 4));
+	private final JPanel paymentArea = new JPanel(new BorderLayout(0, 8));
+	private JTextField activeAmount = partial;
+	private boolean changingAmount;
+	private boolean replaceAmount = true;
+	private BigDecimal previousBalance;
+
+	public void setBackAction(Runnable action) {
+		back = action;
+	}
+	public CustomerVisitPanel(AppView app, CustomerInfoExt customer, Runnable back, Runnable changed)
+			throws BasicException {
+		this.app = app;
+		this.customer = customer;
+		this.back = back;
+		this.changed = changed;
+		var user = app.getAppUserView().getUser();
+		group(full, nothing, partialChoice);
+		group(cash, card, externalVoucher);
+		group(voucherRefund, cashRefund, cardRefundChoice);
+		setTenderIcon(cash, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
+		setTenderIcon(card, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
+		setTenderIcon(externalVoucher, PosIcons.ticketCheck());
+		setTenderIcon(cashRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
+		setTenderIcon(cardRefundChoice, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
+		setTenderIcon(voucherRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
+		if (!user.hasPermission("payment.cash") && user.hasPermission("payment.magcard"))
+			card.setSelected(true);
+		if (!user.hasPermission("refund.paper")) {
+			if (user.hasPermission("refund.cash"))
+				cashRefund.setSelected(true);
+			else if (user.hasPermission("refund.magcard"))
+				cardRefundChoice.setSelected(true);
+		}
+		if (!user.hasPermission("payment.cash") && !user.hasPermission("payment.magcard")
+				&& user.hasPermission("payment.externalvoucher"))
+			externalVoucher.setSelected(true);
+		cash.setVisible(user.hasPermission("payment.cash"));
+		card.setVisible(user.hasPermission("payment.magcard"));
+		externalVoucher.setVisible(user.hasPermission("payment.externalvoucher"));
+		voucherRefund.setEnabled(user.hasPermission("refund.paper"));
+		cashRefund.setEnabled(user.hasPermission("refund.cash"));
+		cardRefundChoice.setEnabled(user.hasPermission("refund.magcard"));
+		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
+		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), false);
+		if (user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")
+				&& user.hasPermission("sales.RefundTicket")) {
+			try {
+				loaded = visit.load(customer.getId(), true);
+			} catch (BasicException exception) {
+				// A changed return-history snapshot must not block a balance-only
+				// collection. Reopen the account to retry item-level returns.
+				returnHistoryUnavailable = true;
+			}
+		}
+		snapshot = loaded;
+		setLayout(new BorderLayout());
+		JPanel content = new JPanel(new BorderLayout(12, 12));
+		content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+		add(content, BorderLayout.CENTER);
+		JPanel heading = new JPanel(new GridBagLayout());
+		JButton backButton = new JButton(text("backAccount", customer.getName())) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				return new Dimension(size.width, Math.max(48, size.height));
+			}
+			@Override
+			public Dimension getMinimumSize() {
+				return new Dimension(0, getPreferredSize().height);
+			}
+		};
+		backButton.addActionListener(event -> this.back.run());
+		GridBagConstraints backPosition = new GridBagConstraints();
+		backPosition.weightx = 1;
+		backPosition.anchor = GridBagConstraints.WEST;
+		heading.add(backButton, backPosition);
+		if (returnHistoryUnavailable)
+			heading.add(new JLabel(text("returnlistchanged")));
+		content.add(heading, BorderLayout.NORTH);
+		lines = new DefaultTableModel(
+				new Object[]{text("sale"), text("item"), text("units"), text("returns"), text("quantity")}, 0) {
+			@Override
+			public Class<?> getColumnClass(int column) {
+				return column == 3 ? Boolean.class : Object.class;
+			}
+			@Override
+			public boolean isCellEditable(int row, int column) {
+				return canReturn() && (column == 3 || (column == 4 && Boolean.TRUE.equals(getValueAt(row, 3))));
+			}
+		};
+		for (var item : snapshot.items())
+			lines.addRow(new Object[]{item.sale(), item.name(), item.units(), false, Double.toString(item.units())});
+		table = new JTable(lines);
+		table.putClientProperty("terminateEditOnFocusLost", true);
+		table.setRowHeight(com.formdev.flatlaf.util.UIScale.scale(48));
+		table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+		table.setPreferredScrollableViewportSize(
+				new Dimension(com.formdev.flatlaf.util.UIScale.scale(580), table.getRowHeight() * 4));
+		for (int column = 0; column < table.getColumnCount(); column++) {
+			int width = table.getTableHeader().getFontMetrics(table.getTableHeader().getFont())
+					.stringWidth(table.getColumnName(column));
+			for (int row = 0; row < table.getRowCount(); row++)
+				width = Math.max(width,
+						table.getFontMetrics(table.getFont()).stringWidth(lines.getValueAt(row, column).toString()));
+			table.getColumnModel().getColumn(column).setPreferredWidth(Math.max(80, width + 32));
+		}
+		JPanel body = new JPanel(new BorderLayout(12, 8));
+		boolean showItems = canReturn() && !returnHistoryUnavailable;
+		if (showItems) {
+			body.add(buildItems(), BorderLayout.CENTER);
+			body.add(paymentArea, BorderLayout.EAST);
+		} else {
+			body.add(paymentArea, BorderLayout.CENTER);
+		}
+		content.add(body, BorderLayout.CENTER);
+		JPanel options = new JPanel(new GridBagLayout());
+		JPanel summary = new JPanel();
+		summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
+		JLabel debtAmount = new JLabel(CustomerAccountPrint.amount(snapshot.debt()), SwingConstants.RIGHT);
+		summary.add(summaryRow(text("debt"), debtAmount, false));
+		if (canReturn()) {
+			fillSummaryRow(returnedRow, text("returned"), returned, false);
+			fillSummaryRow(balanceRow, text("toPay"), balance, true);
+			summary.add(returnedRow);
+			summary.add(balanceRow);
+		}
+		addPaymentRow(options, summary, 0);
+		JPanel amount = new JPanel(new BorderLayout(0, 2));
+		JPanel amountHeading = new JPanel(new BorderLayout(8, 0));
+		amountHeading.add(new JLabel(text("payNow")), BorderLayout.WEST);
+		amount.add(amountHeading, BorderLayout.NORTH);
+		partial.setFont(com.openbravo.pos.theme.RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(30f));
+		partial.setHorizontalAlignment(JTextField.RIGHT);
+		partial.setColumns(8);
+		amount.add(partial, BorderLayout.CENTER);
+		addPaymentRow(options, amount, 1);
+		shortcuts.add(full);
+		shortcuts.add(nothing);
+		addPaymentRow(options, shortcuts, 2);
+		excessPanel.add(summaryRow(text("excess"), excessValue, false), BorderLayout.NORTH);
+		JPanel refundMethods = new JPanel(new GridLayout(1, 3, 4, 0));
+		refundMethods.add(voucherRefund);
+		refundMethods.add(cashRefund);
+		refundMethods.add(cardRefundChoice);
+		excessPanel.add(refundMethods, BorderLayout.CENTER);
+		addPaymentRow(options, excessPanel, 3);
+		addPaymentRow(options, cardHandoff, 4);
+		JNumberKeys keys = new JNumberKeys();
+		keys.setFocusable(false);
+		keys.setCompactNumbersOnly();
+		keys.setDecimalSeparator(java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator());
+		bindKeypadField(partial);
+		bindKeypadField(cashGiven);
+		keys.addJNumberEventListener(event -> {
+			JTextField field = activeAmount;
+			if (replaceAmount) {
+				field.selectAll();
+				replaceAmount = false;
+			}
+			if (event.getKey() == '\u007f')
+				field.setText("0");
+			else
+				field.replaceSelection(Character.toString(event.getKey() == '.'
+						? java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()
+						: event.getKey()));
+		});
+		JPanel keyboardAndTenders = new JPanel(new BorderLayout(12, 0));
+		JPanel keyboard = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+		keyboard.add(keys);
+		keyboardAndTenders.add(keyboard, BorderLayout.WEST);
+		JPanel tenderColumn = new JPanel(new BorderLayout(0, 4));
+		JPanel methods = new JPanel(new GridLayout(0, 1, 0, 4));
+		for (JToggleButton method : new JToggleButton[]{cash, card, externalVoucher})
+			if (method.isVisible())
+				methods.add(method);
+		tenderColumn.add(methods, BorderLayout.NORTH);
+		received.add(new JLabel(text("given")), BorderLayout.NORTH);
+		received.add(cashGiven, BorderLayout.CENTER);
+		change.setFont(com.openbravo.pos.theme.RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(24f));
+		received.add(summaryRow(text("changeLabel"), change, false), BorderLayout.SOUTH);
+		tenderColumn.add(received, BorderLayout.SOUTH);
+		keyboardAndTenders.add(tenderColumn, BorderLayout.CENTER);
+		addPaymentRow(options, keyboardAndTenders, 5);
+		JPanel paymentBody = new JPanel(new BorderLayout());
+		paymentBody.add(options, BorderLayout.NORTH);
+		paymentArea.add(paymentBody, BorderLayout.CENTER);
+		JPanel footer = new JPanel(new BorderLayout(0, 4));
+		footer.add(summaryRow(text("remainingLabel"), remaining, false), BorderLayout.NORTH);
+		footer.add(error, BorderLayout.CENTER);
+		footer.add(confirm, BorderLayout.SOUTH);
+		paymentArea.add(footer, BorderLayout.SOUTH);
+		confirm.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
+				"background: $Button.default.background; foreground: $Button.default.foreground");
+		for (JComponent component : new JComponent[]{full, nothing, partialChoice, partial, cash, card, externalVoucher,
+				cashGiven, voucherRefund, cashRefund, cardRefundChoice, confirm}) {
+			Dimension size = component.getPreferredSize();
+			component.setPreferredSize(new Dimension(size.width, Math.max(48, size.height)));
+			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
+		}
+		full.addActionListener(event -> setAmount(balanceAfterReturns()));
+		nothing.addActionListener(event -> setAmount(BigDecimal.ZERO));
+		lines.addTableModelListener(event -> update());
+		for (JToggleButton button : new JToggleButton[]{full, nothing, partialChoice, cash, card, externalVoucher,
+				voucherRefund, cashRefund, cardRefundChoice})
+			button.addActionListener(event -> update());
+		partial.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent event) {
+				if (!changingAmount)
+					update();
+			}
+			public void removeUpdate(DocumentEvent event) {
+				if (!changingAmount)
+					update();
+			}
+			public void changedUpdate(DocumentEvent event) {
+				if (!changingAmount)
+					update();
+			}
+		});
+		cashGiven.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent event) {
+				update();
+			}
+			public void removeUpdate(DocumentEvent event) {
+				update();
+			}
+			public void changedUpdate(DocumentEvent event) {
+				update();
+			}
+		});
+		confirm.addActionListener(event -> save());
+		// Enter remains available to table editors; confirmation is always explicit.
+		update();
+		setActiveAmount(partial);
+		if (showItems) {
+			// Reserve the payment column once, independently of the current selection
+			// and of the width-dependent wrapped item list. Extra space goes to items.
+			int tenderWidth = Math.max(methods.getPreferredSize().width, received.getPreferredSize().width);
+			int width = Math.max(keys.getPreferredSize().width + 12 + tenderWidth,
+					Math.max(shortcuts.getPreferredSize().width,
+							Math.max(excessPanel.getPreferredSize().width, footer.getPreferredSize().width)));
+			paymentArea.setPreferredSize(new Dimension(width, paymentArea.getPreferredSize().height));
+		}
+	}
+	public CustomerVisit.Result getResult() {
+		return result;
+	}
+	public String getCompletionMessage() {
+		return completionMessage;
+	}
+
+	private static void addPaymentRow(JPanel panel, Component component, int row) {
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridx = 0;
+		c.gridy = row;
+		c.weightx = 1;
+		c.fill = GridBagConstraints.HORIZONTAL;
+		c.anchor = GridBagConstraints.NORTHWEST;
+		c.insets = new Insets(0, 0, 4, 0);
+		panel.add(component, c);
+	}
+
+	private static JPanel summaryRow(String title, JLabel value, boolean prominent) {
+		JPanel row = new JPanel(new BorderLayout(8, 0));
+		fillSummaryRow(row, title, value, prominent);
+		return row;
+	}
+
+	private static void fillSummaryRow(JPanel row, String title, JLabel value, boolean prominent) {
+		JLabel label = new JLabel(title);
+		value.setHorizontalAlignment(SwingConstants.RIGHT);
+		if (prominent) {
+			label.setFont(label.getFont().deriveFont(Font.BOLD));
+			value.setFont(value.getFont().deriveFont(Font.BOLD));
+		}
+		row.add(label, BorderLayout.WEST);
+		row.add(value, BorderLayout.EAST);
+	}
+
+	private void bindKeypadField(JTextField field) {
+		field.addFocusListener(new java.awt.event.FocusAdapter() {
+			@Override
+			public void focusGained(java.awt.event.FocusEvent event) {
+				setActiveAmount(field);
+				field.selectAll();
+			}
+		});
+		field.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mousePressed(java.awt.event.MouseEvent event) {
+				setActiveAmount(field);
+			}
+		});
+	}
+
+	private void setActiveAmount(JTextField field) {
+		activeAmount = field;
+		replaceAmount = true;
+		for (JTextField amount : new JTextField[]{partial, cashGiven})
+			amount.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
+					amount == field
+							? "borderWidth: 2; borderColor: $Component.focusColor"
+							: "borderWidth: 1; borderColor: $Component.borderColor");
+	}
+
+	private JScrollPane buildItems() {
+		JPanel cards = new ItemList();
+		GridBagConstraints c = new GridBagConstraints();
+		c.gridx = 0;
+		c.weightx = 1;
+		c.fill = GridBagConstraints.HORIZONTAL;
+		c.anchor = GridBagConstraints.NORTH;
+		c.insets = new Insets(0, 0, 8, 8);
+		int row = 0;
+		for (var item : snapshot.items()) {
+			int index = row;
+			JPanel selection = new JPanel(new GridLayout(0, 1, 0, 4)) {
+				@Override
+				public Dimension getPreferredSize() {
+					Dimension size = super.getPreferredSize();
+					return new Dimension(Math.max(190, size.width), Math.max(48, size.height));
+				}
+			};
+			if (item.units() > 1) {
+				JPanel quantity = new JPanel(new BorderLayout(4, 0));
+				JButton minus = new JButton("−");
+				JButton plus = new JButton("+");
+				JLabel count = new JLabel(
+						text("returnCount", "0", java.text.NumberFormat.getNumberInstance().format(item.units())),
+						SwingConstants.CENTER);
+				for (JButton button : new JButton[]{minus, plus})
+					button.setPreferredSize(new Dimension(48, 48));
+				count.setFont(count.getFont().deriveFont(13f));
+				java.util.function.DoubleConsumer selectQuantity = amount -> {
+					double selectedUnits = Math.max(0, Math.min(item.units(), amount));
+					count.setText(text("returnCount", java.text.NumberFormat.getNumberInstance().format(selectedUnits),
+							java.text.NumberFormat.getNumberInstance().format(item.units())));
+					lines.setValueAt(Double.toString(selectedUnits == 0 ? item.units() : selectedUnits), index, 4);
+					lines.setValueAt(selectedUnits > 0, index, 3);
+				};
+				minus.addActionListener(event -> selectQuantity.accept(Boolean.TRUE.equals(lines.getValueAt(index, 3))
+						? number(lines.getValueAt(index, 4).toString()).doubleValue() - 1
+						: 0));
+				plus.addActionListener(event -> selectQuantity.accept(Boolean.TRUE.equals(lines.getValueAt(index, 3))
+						? number(lines.getValueAt(index, 4).toString()).doubleValue() + 1
+						: Math.min(1, item.units())));
+				quantity.add(minus, BorderLayout.WEST);
+				quantity.add(count, BorderLayout.CENTER);
+				quantity.add(plus, BorderLayout.EAST);
+				selection.add(quantity);
+				selection.setMinimumSize(new Dimension(0, 48));
+			} else {
+				JToggleButton keeps = new JToggleButton(text("keeps"), true);
+				JToggleButton returns = new JToggleButton(text("comesBack"));
+				group(keeps, returns);
+				for (JToggleButton choice : new JToggleButton[]{keeps, returns}) {
+					choice.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
+							"arc: 0; focusWidth: 0; background: $retailpos.surface100; selectedBackground: $retailpos.ink; selectedForeground: $retailpos.surface100");
+					choice.setMargin(new Insets(0, 6, 0, 6));
+				}
+				keeps.addActionListener(event -> lines.setValueAt(false, index, 3));
+				returns.addActionListener(event -> lines.setValueAt(true, index, 3));
+				JPanel choices = new JPanel(new GridLayout(1, 2, 0, 0));
+				choices.add(keeps);
+				choices.add(returns);
+				selection.add(choices);
+			}
+			// Intentional compact, joined selector; keep 48 px touch height.
+			JPanel cardPanel = new ItemCard(item.name(),
+					"#" + item.sale() + " · " + CustomerAccountPrint.amount(CustomerAccount.money(item.unitPrice())),
+					selection);
+			c.gridy = row++;
+			cards.add(cardPanel, c);
+		}
+		c.gridy = row;
+		c.weighty = 1;
+		cards.add(new JPanel(), c);
+		JScrollPane scroll = new JScrollPane(cards, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+				ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+		scroll.setMinimumSize(new Dimension(0, 0));
+		scroll.setBorder(null);
+		return scroll;
+	}
+
+	private static final class ItemList extends JPanel implements Scrollable {
+		private ItemList() {
+			super(new GridBagLayout());
+		}
+		public Dimension getPreferredScrollableViewportSize() {
+			return getPreferredSize();
+		}
+		public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+			return 48;
+		}
+		public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+			return Math.max(48, visible.height - 48);
+		}
+		public boolean getScrollableTracksViewportWidth() {
+			return true;
+		}
+		public boolean getScrollableTracksViewportHeight() {
+			return false;
+		}
+	}
+
+	private static final class ItemCard extends JPanel {
+		private final JTextArea name = new JTextArea();
+		private final JTextArea nameMeasure = new JTextArea();
+		private final JLabel reference;
+		private final JComponent selector;
+
+		private ItemCard(String title, String receipt, JComponent selector) {
+			super(new BorderLayout(8, 0));
+			this.selector = selector;
+			setBorder(BorderFactory.createCompoundBorder(
+					BorderFactory.createLineBorder(com.openbravo.pos.theme.RetailPOSColors.border()),
+					BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+			name.setText(title);
+			name.setFont(UIManager.getFont("Label.font"));
+			name.setForeground(UIManager.getColor("Label.foreground"));
+			name.setEditable(false);
+			name.setFocusable(false);
+			name.setOpaque(false);
+			name.setBorder(null);
+			name.setLineWrap(true);
+			name.setWrapStyleWord(true);
+			nameMeasure.setText(title);
+			nameMeasure.setFont(name.getFont());
+			nameMeasure.setBorder(null);
+			nameMeasure.setLineWrap(true);
+			nameMeasure.setWrapStyleWord(true);
+			reference = new JLabel(receipt);
+			reference.setFont(reference.getFont().deriveFont(13f));
+			JPanel labels = new JPanel(new BorderLayout(0, 4));
+			labels.add(name, BorderLayout.CENTER);
+			labels.add(reference, BorderLayout.SOUTH);
+			add(labels, BorderLayout.CENTER);
+			JPanel controls = new JPanel(new GridBagLayout());
+			controls.add(selector);
+			add(controls, BorderLayout.EAST);
+		}
+
+		@Override
+		public Dimension getPreferredSize() {
+			if (selector == null)
+				return super.getPreferredSize();
+			Insets insets = getInsets();
+			int width = getParent() != null && getParent().getWidth() > 0
+					? getParent().getWidth() - 8
+					: selector.getPreferredSize().width + name.getFontMetrics(name.getFont()).stringWidth("WWWWWW")
+							+ insets.left + insets.right + 8;
+			int textWidth = Math.max(1, width - insets.left - insets.right - selector.getPreferredSize().width - 8);
+			// Measure with Swing's own wrapping rules without resizing the displayed
+			// text area while the parent is calculating its preferred height.
+			nameMeasure.setFont(name.getFont());
+			nameMeasure.setSize(textWidth, Short.MAX_VALUE);
+			int labelsHeight = nameMeasure.getPreferredSize().height + 4 + reference.getPreferredSize().height;
+			return new Dimension(width, insets.top + insets.bottom + Math.max(48, labelsHeight));
+		}
+	}
+
+	private BigDecimal balanceAfterReturns() {
+		return snapshot.debt().subtract(quotedValue == null ? BigDecimal.ZERO : quotedValue).max(BigDecimal.ZERO);
+	}
+
+	private void setAmount(BigDecimal amount) {
+		changingAmount = true;
+		partial.setText(amount.setScale(2).toPlainString().replace('.',
+				java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
+		changingAmount = false;
+		setActiveAmount(partial);
+		update();
+	}
+	private java.util.List<CustomerVisit.Return> selections() {
+		var selected = new ArrayList<CustomerVisit.Return>();
+		for (int row = 0; row < lines.getRowCount(); row++) {
+			if (Boolean.TRUE.equals(lines.getValueAt(row, 3))) {
+				var item = snapshot.items().get(row);
+				double quantity = number(lines.getValueAt(row, 4).toString()).doubleValue();
+				quantity = CustomerVisit.returnUnits(quantity, item.units());
+				selected.add(new CustomerVisit.Return(item.sale(), item.line(), quantity));
+			}
+		}
+		return selected;
+	}
+	private void update() {
+		if (result != null) {
+			confirm.setEnabled(false);
+			return;
+		}
+		try {
+			var selected = selections();
+			if (!selected.equals(quotedSelections)) {
+				quotedValue = visit.quoteReturns(snapshot, selected);
+				quotedSelections = selected;
+			}
+			BigDecimal value = quotedValue;
+			BigDecimal after = snapshot.debt().subtract(value).max(BigDecimal.ZERO);
+			returned.setText(CustomerAccountPrint.amount(value));
+			balance.setText(CustomerAccountPrint.amount(after));
+			returnedRow.setVisible(canReturn() && value.signum() > 0);
+			balanceRow.setVisible(canReturn() && value.signum() > 0);
+			shortcuts.setVisible(!selected.isEmpty() && after.signum() > 0);
+			excessPanel.setVisible(value.compareTo(snapshot.debt()) > 0);
+			excessValue.setText(CustomerAccountPrint.amount(value.subtract(snapshot.debt()).max(BigDecimal.ZERO)));
+			if (previousBalance == null || !previousBalance.equals(after)) {
+				changingAmount = true;
+				partial.setText(after.setScale(2).toPlainString().replace('.',
+						java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
+				changingAmount = false;
+				previousBalance = after;
+			}
+			collectAmount = number(partial.getText());
+			if (collectAmount.signum() < 0 || collectAmount.scale() > 2 || collectAmount.compareTo(after) > 0)
+				throw new IllegalArgumentException();
+			collect.setText(text("collect") + ": " + CustomerAccountPrint.amount(collectAmount));
+			BigDecimal given = collectAmount.signum() == 0
+					? BigDecimal.ZERO
+					: cash.isSelected() && !cashGiven.getText().isBlank() ? number(cashGiven.getText()) : collectAmount;
+			cashGiven.setEnabled(cash.isSelected() && collectAmount.signum() > 0);
+			if (given.signum() < 0 || given.scale() > 2)
+				throw new IllegalArgumentException();
+			boolean insufficientCash = cash.isSelected() && given.compareTo(collectAmount) < 0;
+			change.setText(CustomerAccountPrint.amount(given.subtract(collectAmount).max(BigDecimal.ZERO)));
+			change.setVisible(cash.isSelected() && collectAmount.signum() > 0);
+			receivedVisibility();
+			if (collectAmount.compareTo(after) == 0)
+				full.setSelected(true);
+			else if (collectAmount.signum() == 0)
+				nothing.setSelected(true);
+			else
+				partialChoice.setSelected(true);
+			cardCollection = card.isSelected() ? collectAmount : BigDecimal.ZERO;
+			cardRefund = cardRefundChoice.isSelected()
+					? value.subtract(snapshot.debt()).max(BigDecimal.ZERO)
+					: BigDecimal.ZERO;
+			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
+			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardpending"),
+					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>");
+			remaining.setText(CustomerAccountPrint.amount(after.subtract(collectAmount)));
+			confirm.setText(selected.isEmpty()
+					? text("collectAction", CustomerAccountPrint.amount(collectAmount))
+					: collectAmount.signum() == 0
+							? text("returnAction")
+							: text("confirmAction", CustomerAccountPrint.amount(collectAmount)));
+			String blocked = blockReason();
+			if (blocked == null && insufficientCash)
+				blocked = text("cashShort");
+			if (blocked == null && !allowedTenders())
+				blocked = text("blockedTender");
+			if (blocked == null && !selected.isEmpty() && !canReturn())
+				blocked = text("collectonly");
+			if (blocked == null && selected.isEmpty() && collectAmount.signum() == 0)
+				blocked = text("blockedEmpty");
+			confirm.setEnabled(blocked == null);
+			error.setText(blocked == null ? " " : "<html>" + blocked + "</html>");
+			error.setVisible(blocked != null);
+		} catch (IllegalArgumentException | BasicException exception) {
+			collectAmount = null;
+			confirm.setEnabled(false);
+			error.setText(text("invalid"));
+			error.setVisible(true);
+		}
+	}
+	private void receivedVisibility() {
+		boolean visible = cash.isSelected() && collectAmount != null && collectAmount.signum() > 0;
+		received.setVisible(visible);
+		if (!visible && activeAmount == cashGiven)
+			setActiveAmount(partial);
+	}
+	private void save() {
+		if (table.isEditing() && !table.getCellEditor().stopCellEditing())
+			return;
+		update();
+		if (!confirm.isEnabled() || collectAmount == null)
+			return;
+		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
+			return;
+		if (!SupervisorAuthorization.authorize(this, app, text("authorize")))
+			return;
+		if (cardCollection.signum() > 0 || cardRefund.signum() > 0) {
+			String handoff = "<html>" + java.text.MessageFormat.format(text("cardhandoff"),
+					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>";
+			if (com.openbravo.data.gui.JConfirmationDialog.show(this, handoff, text("cardconfirmation"),
+					AppLocal.getIntString("confirm.cancel"), text("carddone"), false) != JOptionPane.YES_OPTION)
+				return;
+			completedCard = new com.openbravo.pos.payment.CardPaymentRecovery.Completed(cardCollection, cardRefund);
+		}
+		try {
+			if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn())) {
+				if (completedCard != null) {
+					completedCard.reconcile(this);
+					back.run();
+				}
+				return;
+			}
+			UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
+			if (user == null)
+				user = app.getAppUserView().getUser().getSelectedTicketUser();
+			String selectedTender = cash.isSelected()
+					? "cash"
+					: card.isSelected() ? "magcard" : com.openbravo.pos.payment.ExternalVoucher.PAYMENT;
+			BigDecimal given = collectAmount.signum() == 0
+					? BigDecimal.ZERO
+					: cash.isSelected() && !cashGiven.getText().isBlank() ? number(cashGiven.getText()) : collectAmount;
+			String excessTender = voucherRefund.isSelected()
+					? "paperout"
+					: cashRefund.isSelected() ? "cashrefund" : "magcardrefund";
+			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectAmount, selectedTender,
+					excessTender, given,
+					com.openbravo.pos.payment.ExternalVoucher
+							.name(app.getProperties().getProperty(com.openbravo.pos.payment.ExternalVoucher.NAME_KEY)),
+					user, app.getActiveCashIndex(), app.getInventoryLocation(), app.getProperties().getHost());
+			confirm.setEnabled(false);
+			completionMessage = text("saved");
+			if (result.cash() != null)
+				result.cash().applyTo(app);
+			printSaved();
+			changed.run();
+			back.run();
+		} catch (BasicException | RuntimeException exception) {
+			if (result == null)
+				com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(app.getSession());
+			java.util.logging.Logger.getLogger(CustomerVisitPanel.class.getName()).log(java.util.logging.Level.WARNING,
+					"event=customer_visit_save_failed persisted=" + (result != null), exception);
+			if (result != null)
+				error.setText(text("savederror"));
+			else if (completedCard != null)
+				completedCard.reconcile(this);
+			else
+				error.setText(text("changed"));
+			changed.run();
+		}
+	}
+	private void printSaved() {
+		java.util.List<String> failed = new java.util.ArrayList<>();
+		for (com.openbravo.pos.ticket.TicketInfo refund : result.refunds()) {
+			try {
+				var system = app.getBean(DataLogicSystem.class);
+				var script = com.openbravo.pos.scripting.ScriptFactory
+						.getScriptEngine(com.openbravo.pos.scripting.ScriptFactory.VELOCITY);
+				script.put("ticket", refund);
+				new com.openbravo.pos.printer.TicketParser(app.getDeviceTicket(), system)
+						.printTicket(script.eval(system.getResourceAsXML("Printer.Ticket")).toString());
+			} catch (Exception exception) {
+				failed.add(Integer.toString(refund.getTicketId()));
+			}
+		}
+		if (result.collection() != null) {
+			try {
+				var account = CustomerAccount.load(app.getSession(), customer);
+				new com.openbravo.pos.printer.TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class))
+						.printTicket(CustomerAccountPrint.document(customer, account, result.collection()));
+			} catch (Exception exception) {
+				failed.add(Integer.toString(result.collection().getTicketId()));
+			}
+		}
+		if (!failed.isEmpty()) {
+			completionMessage = text("printerror") + " " + String.join(", ", failed);
+			error.setText(completionMessage);
+		}
+	}
+	private static BigDecimal number(String value) {
+		return new BigDecimal(value.trim().replace(',', '.'));
+	}
+	private boolean canCollect() {
+		return blockReason() == null;
+	}
+	private String blockReason() {
+		var user = app.getAppUserView().getUser();
+		if (!user.hasPermission("sales.Total"))
+			return text("blockedPermission");
+		if (user.getTicketUserInfo() == null && user.getSelectedTicketUser() == null)
+			return text("blockedSeller");
+		if (user.isAdministrationMode())
+			return text("blockedAdministration");
+		// A till session is opened transactionally by DataLogicSales on the first
+		// operation; null here is a valid, not-yet-open till, not a denial.
+		return null;
+	}
+	private boolean allowedTenders() {
+		var user = app.getAppUserView().getUser();
+		String permission = cash.isSelected()
+				? "payment.cash"
+				: card.isSelected() ? "payment.magcard" : "payment.externalvoucher";
+		String refundPermission = voucherRefund.isSelected()
+				? "refund.paper"
+				: cashRefund.isSelected() ? "refund.cash" : "refund.magcard";
+		return (collectAmount.signum() == 0 || user.hasPermission(permission))
+				&& (quotedValue.compareTo(snapshot.debt()) <= 0 || user.hasPermission(refundPermission));
+	}
+	private static void group(JToggleButton... buttons) {
+		ButtonGroup group = new ButtonGroup();
+		for (JToggleButton button : buttons) {
+			button.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
+					"selectedBackground: $retailpos.surface200; selectedForeground: $retailpos.ink");
+			group.add(button);
+			button.getModel().addChangeListener(
+					event -> button.setToolTipText(text(button.isSelected() ? "selectedChoice" : "chooseChoice")));
+			button.setToolTipText(text(button.isSelected() ? "selectedChoice" : "chooseChoice"));
+		}
+	}
+
+	private static void setTenderIcon(JToggleButton button, Icon tender) {
+		Icon artwork = new TenderIcon(tender);
+		button.setIcon(artwork);
+		button.setSelectedIcon(artwork);
+		button.setHorizontalAlignment(SwingConstants.LEADING);
+		button.setHorizontalTextPosition(SwingConstants.TRAILING);
+		button.setIconTextGap(8);
+		button.setMargin(new Insets(0, 12, 0, 12));
+	}
+
+	/**
+	 * Shared tender artwork, with an equal-width leading slot and no state mark.
+	 */
+	private static final class TenderIcon implements Icon {
+		private final Icon tender;
+		private TenderIcon(Icon tender) {
+			this.tender = tender;
+		}
+		public int getIconWidth() {
+			return Math.max(com.formdev.flatlaf.util.UIScale.scale(32), tender.getIconWidth());
+		}
+		public int getIconHeight() {
+			return tender.getIconHeight();
+		}
+		public void paintIcon(Component component, Graphics graphics, int x, int y) {
+			if (tender instanceof ImageIcon && !(tender instanceof com.formdev.flatlaf.extras.FlatSVGIcon)) {
+				// Checkout's legacy PNG artwork is monochrome. Preserve its shape
+				// while following the current theme's ink, including dark mode.
+				var image = new java.awt.image.BufferedImage(tender.getIconWidth(), tender.getIconHeight(),
+						java.awt.image.BufferedImage.TYPE_INT_ARGB);
+				Graphics2D tint = image.createGraphics();
+				tender.paintIcon(component, tint, 0, 0);
+				tint.setComposite(AlphaComposite.SrcIn);
+				tint.setColor(UIManager.getColor("retailpos.ink"));
+				tint.fillRect(0, 0, image.getWidth(), image.getHeight());
+				tint.dispose();
+				graphics.drawImage(image, x, y, null);
+			} else
+				tender.paintIcon(component, graphics, x, y);
+		}
+	}
+	private boolean canReturn() {
+		var user = app.getAppUserView().getUser();
+		return canCollect() && user.hasPermission("sales.RefundTicket")
+				&& user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits");
+	}
+	private static String text(String key, Object... args) {
+		return AppLocal.getIntString("customer.visit." + key, args);
+	}
+}

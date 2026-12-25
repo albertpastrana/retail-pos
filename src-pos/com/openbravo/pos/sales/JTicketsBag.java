@@ -23,6 +23,8 @@ import com.openbravo.pos.sales.simple.JTicketsBagSimple;
 import com.openbravo.pos.forms.*;
 import javax.swing.*;
 import com.openbravo.pos.sales.shared.JTicketsBagShared;
+import com.openbravo.pos.ticket.TicketInfo;
+import com.openbravo.basic.BasicException;
 
 public abstract class JTicketsBag extends JPanel {
 
@@ -66,6 +68,14 @@ public abstract class JTicketsBag extends JPanel {
 
 	public void completePayment() throws com.openbravo.basic.BasicException {
 		// Ticket modes without shared rows have nothing to remove.
+	}
+
+	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
+		if (sharedId != null)
+			return false;
+		if (snapshot != null)
+			m_panelticket.setActiveTicket(snapshot.copyTicket(), null);
+		return true;
 	}
 
 	protected abstract JComponent getBagComponent();

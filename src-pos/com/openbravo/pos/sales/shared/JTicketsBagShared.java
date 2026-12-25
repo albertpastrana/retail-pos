@@ -224,6 +224,39 @@ public class JTicketsBagShared extends JTicketsBag {
 		// END TRANSACTION
 	}
 
+	@Override
+	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
+		if (sharedId != null) {
+			try {
+				TicketInfo restored = dlReceipts.reclaimParkedTicket(sharedId, host);
+				if (restored == null) {
+					showTicketTaken();
+					return false;
+				}
+				m_sCurrentTicket = sharedId;
+				currentTicketPersisted = true;
+				resolveSeller(restored);
+				m_panelticket.setActiveTicket(restored, null);
+				syncSellerSelection();
+				return true;
+			} catch (BasicException exception) {
+				showTicketTaken();
+				return false;
+			}
+		}
+		if (snapshot != null) {
+			TicketInfo restored = snapshot.copyTicket();
+			resolveSeller(restored);
+			m_panelticket.setActiveTicket(restored, null);
+			syncSellerSelection();
+		}
+		return true;
+	}
+
+	public String getCurrentTicketId() {
+		return m_sCurrentTicket;
+	}
+
 	private void newTicket() {
 
 		if (saveCurrentTicket()) {

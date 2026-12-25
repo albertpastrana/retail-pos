@@ -86,14 +86,14 @@ class CustomersPanelLayoutTest {
 				show.setAccessible(true);
 				show.invoke(panel, customer);
 				JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
-				tabs.setSelectedIndex(1);
+				tabs.setSelectedIndex(2);
 				layoutTree(panel);
 				JTable purchases = field(panel, "ticketsTable", JTable.class);
 				assertEquals(1, purchases.getRowCount());
 				assertEquals(0, purchases.getSelectedRow());
 				assertEquals("openTicket",
 						purchases.getInputMap(JComponent.WHEN_FOCUSED).get(KeyStroke.getKeyStroke("ENTER")));
-				JPanel purchaseTab = (JPanel) tabs.getComponentAt(1);
+				JPanel purchaseTab = (JPanel) tabs.getComponentAt(2);
 				JScrollPane scroll = (JScrollPane) ((java.awt.BorderLayout) purchaseTab.getLayout())
 						.getLayoutComponent(java.awt.BorderLayout.CENTER);
 				assertEquals(null, scroll.getBorder());
@@ -168,7 +168,7 @@ class CustomersPanelLayoutTest {
 				setCustomers.setAccessible(true);
 				setCustomers.invoke(table.getModel(), List.of(first, second));
 				JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
-				tabs.setSelectedIndex(2);
+				tabs.setSelectedIndex(3);
 				table.setRowSelectionInterval(0, 0);
 				layoutTree(panel);
 				JPanel cards = field(panel, "ordersPanel", JPanel.class);
@@ -228,8 +228,8 @@ class CustomersPanelLayoutTest {
 							assertEquals(RetailPOSColors.inkMuted(), header.getForeground());
 						}
 						JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
-						assertEquals(4, tabs.getTabCount());
-						JPanel purchasesTab = (JPanel) tabs.getComponentAt(1);
+						assertEquals(5, tabs.getTabCount());
+						JPanel purchasesTab = (JPanel) tabs.getComponentAt(2);
 						assertNotNull(findLabel(purchasesTab, AppLocal.getIntString("customers.screen.purchaseHistory")
 								.toUpperCase(Locale.getDefault())));
 						JLabel purchaseHint = findLabel(purchasesTab,
@@ -264,7 +264,7 @@ class CustomersPanelLayoutTest {
 						JLabel pending = field(panel, "orderValue", JLabel.class);
 						assertEquals(RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(18f), debt.getFont());
 						assertEquals(RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(18f), pending.getFont());
-						JScrollPane dataScroll = (JScrollPane) tabs.getComponentAt(3);
+						JScrollPane dataScroll = (JScrollPane) tabs.getComponentAt(4);
 						for (String key : new String[]{"name", "phone", "allowedDebt", "notes"}) {
 							JLabel caption = findLabel(dataScroll, AppLocal.getIntString("customers.screen." + key));
 							assertNotNull(caption, key);
@@ -275,7 +275,7 @@ class CustomersPanelLayoutTest {
 						JTextField maxDebt = field(panel, "maxDebt", JTextField.class);
 						assertEquals(RetailPOSTheme.PLEX_MONO_REGULAR, phone.getFont());
 						assertEquals(phone.getFont(), maxDebt.getFont());
-						tabs.setSelectedIndex(3);
+						tabs.setSelectedIndex(4);
 						layoutTree(panel);
 						Rectangle phoneBounds = SwingUtilities.convertRectangle(phone.getParent(), phone.getBounds(),
 								panel);
@@ -321,7 +321,7 @@ class CustomersPanelLayoutTest {
 						assertNotNull(recentTitle);
 						assertNotNull(noPurchases);
 						assertEquals(null, ((javax.swing.JScrollPane) tabs.getComponentAt(0)).getBorder());
-						JPanel orderTab = (JPanel) tabs.getComponentAt(2);
+						JPanel orderTab = (JPanel) tabs.getComponentAt(3);
 						assertEquals(null, ((javax.swing.JScrollPane) ((java.awt.BorderLayout) orderTab.getLayout())
 								.getLayoutComponent(java.awt.BorderLayout.CENTER)).getBorder());
 						Rectangle recentTitleBounds = SwingUtilities.convertRectangle(recentTitle.getParent(),
@@ -422,7 +422,7 @@ class CustomersPanelLayoutTest {
 						assertEquals("edit",
 								table.getInputMap(JComponent.WHEN_FOCUSED).get(KeyStroke.getKeyStroke("ENTER")));
 						field(panel, "newCustomer", JButton.class).doClick();
-						assertEquals(3, tabs.getSelectedIndex());
+						assertEquals(4, tabs.getSelectedIndex());
 						assertTrue(name.isEnabled());
 						assertFalse(save.isEnabled());
 						assertTrue(cancel.isEnabled());

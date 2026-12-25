@@ -1,87 +1,65 @@
 # Sell on account, accept returns and collect the balance
 
-> **Release status:** This workflow is available in development builds from `main` and is intended for the next packaged release. Published version 3.2.0 does not yet include **Reduce account**. The screenshots and examples below come from the verified development version.
-
 **Situation:** A customer takes goods on account, brings some back, or pays all or part of what she owes.
 
-The customer has one account balance. A sale on account increases it; a return to the account or a payment reduces it. Payments reduce the account, rather than being allocated to one receipt. This balance is separate from gift-voucher balances and the paper loyalty card.
-
-The screenshots show the Catalan interface with fictitious test data. The payment methods form one vertical list on the left; the selected method appears on the right.
+The customer has one account balance. A sale on account increases it; an account return or collection reduces it. Payments reduce the account rather than being allocated to one receipt. This balance is separate from gift vouchers and the paper loyalty card.
 
 ## Sell goods on account
 
-1. [Select the customer](customer-on-ticket.md) before completing the sale.
-2. Scan or add the goods and check the quantities and total.
-3. Press **Equals** to open payment.
-4. Choose **Debt** in the payment-method list. Check the customer, current debt and debt limit. If the limit prevents the sale, ask a supervisor to review it.
-5. Press **Confirm payment** to save the sale on account.
+1. [Select the customer](customer-on-ticket.md), add the goods and check the total.
+2. Press **Equals** and choose **Debt**.
+3. Check the customer, current debt and debt limit. If the limit prevents the sale, ask a supervisor to review it.
+4. Confirm payment to save the sale on account.
 
 **Example:** Four €50 items produce a €200 sale. The customer owes €200 and no cash has been received.
 
-![A €200 sale recorded on account, with the customer's debt limit and current balance](../../assets/credit-account/sale-on-account.png)
+![A €200 sale on account using fictional data](../../assets/credit-account/sale-on-account.png)
 
-## Return goods to the account
+## Open the account
 
-1. Open **Edit sales** and select the original receipt.
-2. Press **Refund** and obtain supervisor authorisation when requested.
-3. In the lower table, select each returned item and use the refund-one, refund-line or refund-all action. The upper table contains the items being returned; check its quantities and negative total.
-4. Press **Equals**. Choose **Reduce account**. It is preselected when the original sale included a payment on account.
-5. Check **Account balance after return** and press **Confirm payment**.
-6. Give the customer the refund receipt. It prints the balance after the return; a later reprint keeps that same historical balance.
+Go to **Customers**, select the customer and open **Account**, or press the debt metric. This shows the balance, debt limit, movements and statement-print action.
 
-**Example:** Returning €150 of the €200 sale leaves a debt of €50. No cash leaves the till.
+If a sale already has a customer, press the customer button and choose **Open account**. The **Back to sale** bar retains the sale context; use it to recover the same ticket with its items and customer. If another till has taken the ticket, the POS warns you.
 
-![Reduce account preselected for a €150 return, leaving a balance of €50](../../assets/credit-account/reduce-account.png)
+Movements show a `dd/MM/yyyy` date, receipt `#number` or `Rnumber` for returns, amount and balance. **Paid** means that sale's debt is covered; **Pending** shows what remains. Status can be blank for collections and returns.
 
-![Refund receipt showing the €150 account reduction and the remaining €50 debt](../../assets/credit-account/refund-balance.png)
+## Collect all or part of the debt
 
-**Reduce account** is available only when the receipt has a customer with debt greater than zero. Without a customer or remaining debt, use the normal voucher, cash or card refund. For an ordinary sale, voucher remains the default refund method. See [refunds and receipt corrections](refund-or-edit.md).
+1. From Account, press **Collect or return**. Payment uses the existing screen, not another window.
+2. Leave every item on **Keeps** if this is only a collection.
+3. Under **Pay now**, leave the full amount or type what the customer pays today. The keypad writes to the field with the dark border; touch a field to activate it.
+4. Choose **Cash**, **Card** or **Voucher**, as permitted by the role. **Voucher** is the configured external/campaign voucher: validate it with the issuer before recording it.
+5. For cash, leave **Cash received** empty for exact payment, or enter the money received and check **Change to return**. An amount below the collection blocks confirmation and explains why.
+6. Review **Left on account** and press **Collect [amount]**.
 
-## Collect the full outstanding balance
+**Example:** With €200 owed, collecting €20 without selecting returns leaves €180. Enter **20** in **Pay now**, not in **Cash received**.
 
-1. On the sales screen, select the customer and open her sheet from the customer chip.
-2. Check the **Debt** shown and press **Pay debt**.
-3. Obtain supervisor authorisation when requested.
-4. Select the payment method. For cash, enter the amount received in **Given** and check any change.
-5. Press **Confirm payment**, then check the updated debt on the customer sheet.
+A seller session asks for supervisor authorisation on confirmation. For card payments, complete the transaction on the separate bank terminal when prompted, then confirm completion; the POS has no bank connection. If payment is blocked, the reason appears beside confirmation. Leave administration mode to collect; select a seller in Sales if one is missing.
 
-**Example:** After the €150 return, collecting the remaining €50 brings the debt to zero.
+## Return items and collect the remainder
 
-![Customer sheet showing zero debt after collection of the remaining €50](../../assets/credit-account/account-settled.png)
+1. Press **Collect or return**.
+2. Each item has a **Keeps | Returns** selector. The dark option is selected; **Keeps** is the initial choice. Choose **Returns** only for goods being brought back.
+3. For a line with multiple units, use **− / +** and check **Returns n of total**.
+4. Review **Returned value** and **To pay**. **Pay now** updates to the remaining debt.
+5. If debt remains, choose **Pays in full**, **Not paying today**, or enter another amount.
+6. Choose the tender and press **Save return** or **Save return and collect [amount]**, as shown.
 
-## Collect only part of the debt
+**Example:** Debt €200, goods returned €150 and collection €50: the account ends at zero and the goods return to stock.
 
-The same **Pay debt** action accepts a partial payment; there is no separate partial-debt screen.
-
-1. Open the customer sheet and check that the debt is €50.
-2. Press **Pay debt** and complete supervisor authorisation when requested.
-3. Select **Cash** and enter **20** in **Given**.
-4. Press **Confirm payment** directly, or press Enter from the amount field, to finish this €20 collection.
-5. Check that the customer sheet now shows a debt of €30.
-
-![Entering €20 to collect only part of a €50 debt](../../assets/credit-account/partial-payment.png)
-
-![Customer sheet after the partial collection, with €30 still owed](../../assets/credit-account/partial-balance.png)
-
-The add-partial-payment action is for combining payment methods within the same collection. Use it when you intend to add another method before confirming, as described in [mixed payments](split-payment.md). Confirm directly when the customer is paying only €20 today.
+Without return permission, the item list is hidden but authorised collections remain available. To inspect an original receipt or make a return outside this flow, see [refunds and receipt corrections](refund-or-edit.md).
 
 ## Return more than the remaining debt
 
-The account reduction cannot create a negative balance in the customer's favour. Any excess must be refunded separately.
+The account cannot become negative in the customer's favour. If selected returns exceed the debt, **Pay now** becomes zero and the excess can be refunded by **Voucher** (the initial choice), cash or card, subject to permissions.
 
-1. Start the return and choose **Reduce account**.
-2. Check the amount that will reduce the debt and the resulting zero balance.
-3. Press the action to apply that reduction and refund the rest.
-4. The selector returns to the normal refund methods with **Voucher** preselected. Check **Remaining**; select cash or card instead if that is the agreed refund method.
-5. Press **Confirm payment**. For a voucher refund, give the customer the receipt containing the new voucher code.
+**Example:** Debt €30 and returns worth €50: the account ends at zero and €20 is refunded using the chosen method. Give the customer the receipt; an issued gift voucher's code appears there.
 
-**Example:** The customer owes €30 and returns €50 of goods. Apply €30 to the account and refund the remaining €20 as a voucher. The account ends at zero.
+## After confirmation
 
-![After applying the €30 account reduction, a €20 voucher refund remains](../../assets/credit-account/voucher-remainder.png)
+The POS returns to Account with updated balance and movements. Before confirming, **‹ Account for [name]** returns without saving. If another till changes the account or returnable goods, reopen the operation and review the amounts.
 
-![Refund receipt containing the €30 account reduction, €20 voucher code and zero debt](../../assets/credit-account/refund-voucher.png)
-
-**Undo last payment** becomes available after applying the first part if the split must be corrected. If another till changes the account before the return is saved, reopen the payment selector and review the current debt and split.
+If printing fails after saving, do not repeat the collection or return. Check the movements and reprint the receipt from history.
 
 ## Check the cash effect
 
@@ -91,4 +69,4 @@ The account reduction cannot create a negative balance in the customer's favour.
 | Return €150 to the account | €50 | €0 |
 | Collect €50 in cash | €0 | €50 |
 
-An account return is not a cash payout. A voucher issued for the excess is not a cash payout either. Cash collections and any agreed cash refund affect the actual drawer total. See [close and review cash](cash-closing.md).
+An account return or voucher issued for excess is not a cash payout. Cash collections and refunds affect the actual drawer total. See [close and review cash](cash-closing.md).

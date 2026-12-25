@@ -17,6 +17,7 @@ import com.openbravo.pos.inventory.ReplenishmentEntry;
 import com.openbravo.pos.inventory.ReplenishmentPanel;
 import com.openbravo.pos.sales.JPanelTicketEdits;
 import com.openbravo.pos.sales.JPanelTicketSales;
+import com.openbravo.pos.ticket.TicketInfo;
 import com.openbravo.pos.ticket.FindTicketsInfo;
 import com.openbravo.pos.theme.RetailPOSColors;
 import com.openbravo.pos.theme.RetailPOSTheme;
@@ -166,6 +167,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JButton newSale = new JButton(text("newSale"));
 	private final JButton newOrder = new JButton();
 	private final JTabbedPane tabs = new JTabbedPane();
+	private final JPanel accountTab = new JPanel(new BorderLayout());
 	private final JPanel summary = new JPanel(new BorderLayout(0, 12));
 	private final JPanel ordersPanel = new JPanel(new BorderLayout(0, 12));
 	private final TicketsModel ticketsModel = new TicketsModel();
@@ -177,6 +179,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private List<CustomerInfoExt> allCustomersSnapshot;
 	private long loadSequence;
 	private final JLabel state = new JLabel(" ");
+	private final JPanel backBar = new JPanel(new BorderLayout(8, 0));
+	private final JLabel backSummary = new JLabel();
+	private final JButton backToSale = new JButton();
 	private final JLabel count = new JLabel();
 	private final JLabel listCount = new JLabel();
 	private final JLabel totalDebt = new JLabel();
@@ -197,12 +202,28 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private boolean originalVisible;
 	private double originalMaxDebt;
 	private final Timer searchTimer;
+	private JPanelTicketSales.CustomerAccountRequest returnRequest;
+	private String requestedCustomerId;
+	private Component normalTop;
+	private Component normalBody;
+	private CustomerVisitPanel activeVisit;
+	private String accountStatus;
 
 	public CustomersPanel() {
 		setLayout(new BorderLayout(0, 8));
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 18, 8));
-		add(buildHeader(), BorderLayout.NORTH);
-		add(buildBody(), BorderLayout.CENTER);
+		JPanel top = new JPanel(new BorderLayout(0, 6));
+		top.add(buildHeader(), BorderLayout.NORTH);
+		backBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+		backBar.add(backSummary, BorderLayout.CENTER);
+		backToSale.addActionListener(event -> backToSale());
+		backBar.add(backToSale, BorderLayout.EAST);
+		backBar.setVisible(false);
+		top.add(backBar, BorderLayout.SOUTH);
+		add(top, BorderLayout.NORTH);
+		normalTop = top;
+		normalBody = buildBody();
+		add(normalBody, BorderLayout.CENTER);
 		search.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT, text("search"));
 		search.putClientProperty(FlatClientProperties.STYLE, "focusWidth: 1");
 		searchTimer = new Timer(200, e -> loadCustomers());
@@ -261,6 +282,23 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			if (selected != null) {
 				String id = selected.getId();
 				openSalesTask(JPanelTicketSales.class, () -> JPanelTicketSales.requestCustomer(id));
+			}
+		});
+		debtValue.setFocusable(true);
+		debtValue.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+		debtValue.setToolTipText(text("openAccount"));
+		debtValue.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent event) {
+				if (selected != null && !creating)
+					tabs.setSelectedComponent(accountTab);
+			}
+		});
+		debtValue.getInputMap(JComponent.WHEN_FOCUSED).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "openAccount");
+		debtValue.getActionMap().put("openAccount", new AbstractAction() {
+			public void actionPerformed(java.awt.event.ActionEvent event) {
+				if (selected != null && !creating)
+					tabs.setSelectedComponent(accountTab);
 			}
 		});
 		newOrder.addActionListener(e -> {
@@ -453,6 +491,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		JScrollPane summaryScroll = new JScrollPane(summary);
 		summaryScroll.setBorder(null);
 		tabs.addTab(text("summary"), summaryScroll);
+		tabs.addTab(text("account"), accountTab);
 		configureTickets(recentTable);
 		configureTickets(ticketsTable);
 		JPanel purchases = new JPanel(new BorderLayout(0, 8));
@@ -475,9 +514,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		tabs.addTab(text("orders"), orderTab);
 		tabs.addTab(text("data"), detailScroll);
 		tabs.addChangeListener(e -> {
-			if (tabs.getSelectedIndex() == 3)
+			if (tabs.getSelectedComponent() == detailScroll)
 				SwingUtilities.invokeLater(() -> {
-					if (tabs.getSelectedIndex() == 3 && name.isEnabled()) {
+					if (tabs.getSelectedComponent() == detailScroll && name.isEnabled()) {
 						detailScroll.getViewport().setViewPosition(new java.awt.Point(0, 0));
 						name.requestFocusInWindow();
 					}
@@ -492,6 +531,41 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 				detailMinimum.height));
 		split.setResizeWeight(0.6);
 		return panelWith(split);
+	}
+
+	private void refreshAccountTab(CustomerInfoExt customer) {
+		accountTab.removeAll();
+		if (app == null || app.getSession() == null) {
+			accountTab.add(new JLabel(text("account")), BorderLayout.NORTH);
+		} else {
+			CustomerAccountPanel account = new CustomerAccountPanel(app, customer, () -> {
+				allCustomersSnapshot = null;
+				loadCustomers();
+			});
+			account.setStatus(accountStatus);
+			account.setVisitHost(panel -> {
+				activeVisit = panel;
+				normalTop.setVisible(false);
+				remove(normalBody);
+				add(panel, BorderLayout.CENTER);
+				panel.setBackAction(() -> {
+					remove(panel);
+					activeVisit = null;
+					add(normalBody, BorderLayout.CENTER);
+					normalTop.setVisible(true);
+					if (panel.getResult() != null)
+						accountStatus = panel.getCompletionMessage();
+					refreshAccountTab(customer);
+					revalidate();
+					repaint();
+				});
+				revalidate();
+				repaint();
+			});
+			accountTab.add(account, BorderLayout.CENTER);
+		}
+		accountTab.revalidate();
+		accountTab.repaint();
 	}
 	private void updateColumnWidths() {
 		for (int column = 0; column < table.getColumnCount(); column++) {
@@ -898,7 +972,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		table.getInputMap(WHEN_FOCUSED).put(javax.swing.KeyStroke.getKeyStroke("ENTER"), "edit");
 		table.getActionMap().put("edit", new AbstractAction() {
 			public void actionPerformed(java.awt.event.ActionEvent e) {
-				tabs.setSelectedIndex(3);
+				tabs.setSelectedIndex(tabs.getTabCount() - 1);
 				name.requestFocusInWindow();
 			}
 		});
@@ -921,9 +995,24 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	}
 	public void activate() throws BasicException {
 		resetFilters();
+		returnRequest = JPanelTicketSales.consumeCustomerAccountRequest();
+		requestedCustomerId = returnRequest == null ? null : returnRequest.customerId();
+		backBar.setVisible(returnRequest != null);
+		if (returnRequest != null && returnRequest.ticket() != null) {
+			TicketInfo ticket = returnRequest.ticket();
+			backToSale.setText(text("backToSale"));
+			backSummary.setText(text("saleParked", ticket.printArticlesCount(), ticket.printTotal()));
+		}
 		allCustomersSnapshot = null;
 		loadCustomers();
 		SwingUtilities.invokeLater(() -> search.requestFocusInWindow());
+	}
+
+	private void backToSale() {
+		if (returnRequest == null || app == null || app.getAppUserView() == null)
+			return;
+		JPanelTicketSales.requestRestore(returnRequest);
+		app.getAppUserView().showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
 	}
 
 	private void resetFilters() {
@@ -1007,6 +1096,19 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 							table.clearSelection();
 						else
 							clearDetail();
+					} else if (requestedCustomerId != null) {
+						String requested = requestedCustomerId;
+						requestedCustomerId = null;
+						if (selectId(requested)) {
+							CustomerInfoExt customer = model.customers
+									.get(table.convertRowIndexToModel(table.getSelectedRow()));
+							showCustomer(customer);
+							tabs.setSelectedComponent(accountTab);
+						} else if (result.isEmpty()) {
+							clearDetail();
+						} else {
+							table.setRowSelectionInterval(0, 0);
+						}
 					} else if (creating || isDirty()) {
 						if (selected == null || !selectId(selected.getId()))
 							table.clearSelection();
@@ -1055,6 +1157,8 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		return false;
 	}
 	private void showCustomer(CustomerInfoExt c) {
+		if (selected == null || !java.util.Objects.equals(selected.getId(), c.getId()))
+			accountStatus = null;
 		selected = c;
 		creating = false;
 		name.setText(value(c.getName()));
@@ -1072,6 +1176,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		debtValue.setForeground(
 				c.getCurdebt() != null && c.getCurdebt() > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
 		populateActivity(c);
+		refreshAccountTab(c);
 		archive.setText(c.isVisible() ? text("archive") : text("restore"));
 		state.setForeground(RetailPOSColors.inkMuted());
 		state.setText(" ");
@@ -1106,7 +1211,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		archive.setText("");
 		archive.setVisible(false);
 		setDetailEnabled(true);
-		tabs.setSelectedIndex(3);
+		tabs.setSelectedIndex(tabs.getTabCount() - 1);
 		name.requestFocusInWindow();
 	}
 	private boolean isDirty() {
@@ -1257,6 +1362,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		recentModel.setTickets(Collections.emptyList());
 		summary.removeAll();
 		ordersPanel.removeAll();
+		accountTab.removeAll();
 		summary.revalidate();
 		summary.repaint();
 		ordersPanel.revalidate();

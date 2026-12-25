@@ -1,87 +1,65 @@
 # Vendre a compte, acceptar devolucions i cobrar el saldo
 
-> **Estat de la versió:** Aquest flux està disponible a les compilacions de desenvolupament de `main` i està previst per a la pròxima versió distribuïda. La versió publicada 3.2.0 encara no inclou **Reduir deute**. Les captures i els exemples següents provenen de la versió de desenvolupament verificada.
-
 **Situació:** Una clienta s'endú articles a compte, en retorna alguns o paga tot o part del que deu.
 
-La clienta té un únic saldo de compte. Una venda a compte l'augmenta; una devolució al compte o un cobrament el redueix. Els pagaments redueixen el compte, sense assignar-se a un tiquet concret. Aquest saldo és independent dels vals regal i del carnet de fidelització en paper.
-
-Les captures utilitzen la interfície en català i dades fictícies de prova. Els mètodes de pagament formen una única columna vertical a l'esquerra; el mètode seleccionat apareix a la dreta.
+La clienta té un únic saldo. Una venda a compte l'augmenta; una devolució al compte o un cobrament el redueix. Els pagaments redueixen el compte, sense assignar-se a un tiquet concret. Aquest saldo és independent dels vals regal i del carnet de fidelització en paper.
 
 ## Vendre articles a compte
 
-1. [Selecciona la clienta](client-al-tiquet.md) abans d'acabar la venda.
-2. Escaneja o afegeix els articles i comprova les quantitats i el total.
-3. Prem **Igual** per obrir el pagament.
-4. Escull **A compte** a la llista de mètodes. Revisa la clienta, el deute actual i el deute màxim. Si el límit impedeix la venda, demana que una supervisora el revisi.
-5. Prem **Confirma pagament** per desar la venda a compte.
+1. [Selecciona la clienta](client-al-tiquet.md), afegeix els articles i comprova el total.
+2. Prem **Igual** i escull **A compte**.
+3. Revisa la clienta, el deute actual i el límit. Si el límit impedeix la venda, demana que una supervisora el revisi.
+4. Confirma el pagament per desar la venda a compte.
 
 **Exemple:** Quatre articles de 50 € formen una venda de 200 €. La clienta deu 200 € i encara no s'ha cobrat cap efectiu.
 
-![Venda de 200 € a compte, amb el deute màxim i el saldo actual de la clienta](../../assets/credit-account/sale-on-account.png)
+![Venda de 200 € a compte amb dades fictícies](../../assets/credit-account/sale-on-account.png)
 
-## Retornar articles i reduir el deute
+## Obrir el compte
 
-1. Obre **Edició de vendes** i selecciona el tiquet original.
-2. Prem **Retorna** i obtén l'autorització de supervisió quan es demani.
-3. A la taula inferior, selecciona cada article retornat i utilitza **Retorna'n un**, **Retorna la línia** o **Retorna-ho tot**. La taula superior conté els articles que estàs retornant: comprova les quantitats i el total negatiu.
-4. Prem **Igual**. Escull **Reduir deute**. Ja queda seleccionat si la venda original incloïa un pagament a compte.
-5. Revisa **Deute després de la devolució** i prem **Confirma pagament**.
-6. Entrega el rebut de devolució a la clienta. Hi surt el saldo posterior a la devolució; una reimpressió conserva aquest mateix saldo històric.
+Ves a **Clientes**, selecciona la clienta i obre la pestanya **Compte**, o prem la caixa del deute. Hi veuràs el saldo, el límit, els moviments i l'acció d'imprimir l'extracte.
 
-**Exemple:** Retornar 150 € de la venda de 200 € deixa un deute de 50 €. No surt efectiu de la caixa.
+Si ja tens una venda oberta amb la clienta seleccionada, prem el botó de la clienta i tria **Obre el compte**. La barra **Torna a la venda** conserva el context de la venda; prem-la per recuperar el mateix tiquet amb els articles i la clienta. Si una altra caixa l'ha agafat, el TPV t'avisa.
 
-![Reduir deute preseleccionat per a una devolució de 150 €, amb 50 € pendents](../../assets/credit-account/reduce-account.png)
+Els moviments mostren la data `dd/MM/aaaa`, el tiquet `#número` o `Rnúmero` en una devolució, l'import i el saldo. **Pagat** indica que el deute d'aquella venda està cobert; **Pendent** mostra el que encara queda. En cobraments i devolucions, l'estat pot quedar buit.
 
-![Rebut amb la reducció de 150 € i els 50 € de deute pendent](../../assets/credit-account/refund-balance.png)
+## Cobrar tot o part del deute
 
-**Reduir deute** només apareix si el tiquet té una clienta amb deute superior a zero. Si no hi ha clienta o ja no queda deute, utilitza la devolució habitual amb val, efectiu o targeta. En una venda ordinària, el val continua sent el mètode de devolució per defecte. Consulta [les devolucions i correccions de tiquets](devolucio-o-edicio.md).
+1. Des del compte, prem **Cobrar o retornar**. El cobrament ocupa la pantalla, sense obrir una altra finestra.
+2. No marquis cap peça com **Torna** si només vols cobrar.
+3. A **Paga ara**, deixa l'import complet o escriu directament el que paga avui. El teclat escriu al camp amb la vora fosca; toca el camp per activar-lo.
+4. Tria **Efectiu**, **Targeta** o **Val**, segons els permisos del perfil. **Val** és el val extern o de campanya configurat: valida'l amb l'emissor abans de registrar-lo.
+5. Amb efectiu, deixa **Efectiu rebut** buit si paga just o introdueix els diners rebuts i comprova **Canvi a tornar**. Un import rebut inferior al cobrament impedeix confirmar i mostra el motiu.
+6. Revisa **Quedarà a compte** i prem **Cobra [import]**.
 
-## Cobrar tot el saldo pendent
+**Exemple:** Amb un deute de 200 €, cobrar 20 € sense marcar peces deixa 180 €. Escriu **20** a **Paga ara**, no a **Efectiu rebut**.
 
-1. A la pantalla de venda, selecciona la clienta i obre'n la fitxa des del xip de clienta.
-2. Revisa el **Deute** i prem **Paga el deute**.
-3. Obtén l'autorització de supervisió quan es demani.
-4. Selecciona el mètode de pagament. Si és efectiu, introdueix a **Lliurat** l'import rebut i comprova el canvi.
-5. Prem **Confirma pagament** i revisa el deute actualitzat a la fitxa.
+En una sessió de caixa es demana l'autorització de supervisió en confirmar. Amb targeta, completa l'operació al terminal extern quan el TPV ho indiqui i després confirma-la; el TPV no es comunica amb el banc. Si no pots cobrar, el motiu apareix al costat de la confirmació. En mode administració, entra al mode de venda; si falta un venedor, selecciona'l a Vendes.
 
-**Exemple:** Després de la devolució de 150 €, cobrar els 50 € restants deixa el deute a zero.
+## Retornar peces i cobrar la resta
 
-![Fitxa de la clienta amb deute zero després de cobrar els 50 € pendents](../../assets/credit-account/account-settled.png)
+1. Prem **Cobrar o retornar**.
+2. Cada peça té el selector **Es queda | Torna**. L'opció fosca està seleccionada; **Es queda** és el valor inicial. Tria **Torna** només per a les peces que retorna.
+3. Si una línia conté més d'una unitat, utilitza **− / +** i comprova **Torna n de total**.
+4. Revisa **Valor retornat** i **Per pagar**. **Paga ara** s'actualitza amb el deute restant.
+5. Si encara queda deute, pots triar **Ho paga tot**, **Avui no paga** o escriure un altre import.
+6. Tria el mitjà de pagament i prem **Desa la devolució** o **Desa la devolució i cobra [import]**, segons el resum.
 
-## Cobrar només una part del deute
+**Exemple:** Deute de 200 €, retorn de 150 € i cobrament de 50 €: el compte queda a zero i les peces tornen a l'estoc.
 
-La mateixa acció **Paga el deute** accepta un pagament parcial; no cal una pantalla diferent.
-
-1. Obre la fitxa de la clienta i comprova que deu 50 €.
-2. Prem **Paga el deute** i completa l'autorització de supervisió quan es demani.
-3. Escull **Efectiu** i escriu **20** a **Lliurat**.
-4. Prem directament **Confirma pagament**, o Enter des del camp de l'import, per acabar aquest cobrament de 20 €.
-5. Comprova que a la fitxa ara queden 30 € de deute.
-
-![Introducció de 20 € per cobrar només una part dels 50 € de deute](../../assets/credit-account/partial-payment.png)
-
-![Fitxa després del cobrament parcial, amb 30 € encara pendents](../../assets/credit-account/partial-balance.png)
-
-L'acció d'afegir un pagament parcial serveix per combinar diversos mètodes dins del mateix cobrament. Utilitza-la si vols afegir un altre mètode abans de confirmar, com explica el [pagament mixt](pagament-mixt.md). Confirma directament si avui la clienta només paga 20 €.
+Sense permís de devolució, la llista de peces no apareix, però es pot cobrar segons els permisos del perfil. Per revisar un tiquet original o fer una devolució fora d'aquest flux, consulta [devolucions i correccions](devolucio-o-edicio.md).
 
 ## Retornar més valor del deute pendent
 
-La reducció del deute no pot generar un saldo negatiu a favor de la clienta. L'excés s'ha de retornar per separat.
+El compte no pot quedar negatiu a favor de la clienta. Si les peces marcades superen el deute, **Paga ara** queda a zero i s'ofereix retornar l'excés amb **Val** —opció inicial—, efectiu o targeta, segons els permisos.
 
-1. Inicia la devolució i escull **Reduir deute**.
-2. Revisa l'import que reduirà el deute i el saldo resultant de zero.
-3. Prem l'acció que aplica aquesta reducció i retorna la resta.
-4. El selector torna als mètodes habituals, amb **Val** preseleccionat. Comprova **Restant**; escull efectiu o targeta si és el mètode acordat amb la clienta.
-5. Prem **Confirma pagament**. Si retornes amb val, entrega el rebut amb el codi del nou val.
+**Exemple:** Deute de 30 € i peces retornades per valor de 50 €: el compte queda a zero i es retornen 20 € pel mitjà triat. Entrega el rebut; si has emès un val regal, hi trobaràs el codi.
 
-**Exemple:** La clienta deu 30 € i retorna articles per valor de 50 €. Aplica 30 € al compte i retorna els 20 € restants amb un val. El compte queda a zero.
+## Després de confirmar
 
-![Després d'aplicar els 30 € al compte, queden 20 € per retornar amb val](../../assets/credit-account/voucher-remainder.png)
+El TPV torna al compte amb el saldo i els moviments actualitzats. **‹ Compte de [nom]** permet tornar enrere sense desar abans de confirmar. Si el compte o les peces han canviat en una altra caixa, torna a obrir l'operació i revisa els imports.
 
-![Rebut amb la reducció de 30 €, el codi del val de 20 € i el deute a zero](../../assets/credit-account/refund-voucher.png)
-
-**Desfés l'últim pagament** queda disponible després d'aplicar la primera part si has de corregir el repartiment. Si una altra caixa modifica el compte abans de desar la devolució, torna a obrir el selector i revisa el deute actual i el repartiment.
+Si la impressió falla després de desar, no repeteixis el cobrament ni la devolució. Comprova els moviments i reimprimeix el rebut des de l'historial.
 
 ## Comprovar l'efecte a la caixa
 
@@ -91,4 +69,4 @@ La reducció del deute no pot generar un saldo negatiu a favor de la clienta. L'
 | Devolució de 150 € al compte | 50 € | 0 € |
 | Cobrament de 50 € en efectiu | 0 € | 50 € |
 
-Una devolució al compte no és una sortida d'efectiu. Emetre un val per l'excés tampoc ho és. Els cobraments en efectiu i les devolucions acordades en efectiu sí que modifiquen el saldo real del calaix. Consulta [el tancament i la consulta de caixa](tancament-de-caixa.md).
+Una devolució al compte o un val per l'excés no és una sortida d'efectiu. Els cobraments i les devolucions en efectiu sí que modifiquen el calaix. Consulta [el tancament i la consulta de caixa](tancament-de-caixa.md).

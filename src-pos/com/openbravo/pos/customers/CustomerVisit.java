@@ -6,6 +6,7 @@ import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.CashSession;
 import com.openbravo.pos.forms.DataLogicSales;
 import com.openbravo.pos.payment.PaymentInfoCash;
+import com.openbravo.pos.payment.PaymentInfoExternalVoucher;
 import com.openbravo.pos.payment.PaymentInfoTicket;
 import com.openbravo.pos.sales.TaxesLogic;
 import com.openbravo.pos.sales.TaxesException;
@@ -125,9 +126,20 @@ public final class CustomerVisit {
 	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
 			BigDecimal collect, String tender, String excessTender, UserInfo user, String cashId, String location,
 			String terminal) throws BasicException {
+		return settle(customerId, expected, returns, quotedReturn, collect, tender, excessTender, collect,
+				com.openbravo.pos.payment.ExternalVoucher.name(null), user, cashId, location, terminal);
+	}
+
+	public Result settle(String customerId, Snapshot expected, List<Return> returns, BigDecimal quotedReturn,
+			BigDecimal collect, String tender, String excessTender, BigDecimal cashReceived, String voucherLabel,
+			UserInfo user, String cashId, String location, String terminal) throws BasicException {
 		if (quotedReturn == null || quotedReturn.signum() < 0 || quotedReturn.scale() > 2 || collect == null
-				|| collect.signum() < 0 || collect.scale() > 2 || !List.of("cash", "magcard").contains(tender)
+				|| collect.signum() < 0 || collect.scale() > 2
+				|| !List.of("cash", "magcard", com.openbravo.pos.payment.ExternalVoucher.PAYMENT).contains(tender)
 				|| !List.of("paperout", "cashrefund", "magcardrefund").contains(excessTender))
+			throw changed();
+		if ("cash".equals(tender)
+				&& (cashReceived == null || cashReceived.compareTo(collect) < 0 || cashReceived.scale() > 2))
 			throw changed();
 		return new Transaction<Result>(session) {
 			@Override
@@ -182,8 +194,10 @@ public final class CustomerVisit {
 					collection = receipt(TicketInfo.RECEIPT_PAYMENT, sales.loadCustomerExt(customerId), user, cashId);
 					collection.getPayments()
 							.add("cash".equals(tender)
-									? new PaymentInfoCash(collect.doubleValue(), collect.doubleValue())
-									: new PaymentInfoTicket(collect.doubleValue(), tender));
+									? new PaymentInfoCash(collect.doubleValue(), cashReceived.doubleValue())
+									: com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(tender)
+											? new PaymentInfoExternalVoucher(collect.doubleValue(), voucherLabel)
+											: new PaymentInfoTicket(collect.doubleValue(), tender));
 					collection.getPayments().add(new PaymentInfoTicket(-collect.doubleValue(), "debtpaid"));
 					cash = sales.saveTicket(collection, location, terminal);
 					applyCash(collection, cash);

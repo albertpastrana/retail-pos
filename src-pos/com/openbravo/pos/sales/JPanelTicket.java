@@ -44,7 +44,7 @@ import com.openbravo.data.loader.Transaction;
 import com.openbravo.pos.customers.CustomerInfoExt;
 import com.openbravo.pos.customers.DataLogicCustomers;
 import com.openbravo.pos.customers.JCustomerFinder;
-import com.openbravo.pos.customers.CustomerSheet;
+import com.openbravo.pos.customers.CustomersPanel;
 import com.openbravo.pos.scripting.ScriptEngine;
 import com.openbravo.pos.scripting.ScriptException;
 import com.openbravo.pos.scripting.ScriptFactory;
@@ -336,6 +336,14 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 	public TicketInfo getActiveTicket() {
 		return m_oTicket;
+	}
+
+	public String getSharedTicketId() {
+		return m_ticketsbag instanceof JTicketsBagShared shared ? shared.getCurrentTicketId() : null;
+	}
+
+	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
+		return m_ticketsbag.restoreTicket(sharedId, snapshot);
 	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible
@@ -1928,14 +1936,29 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		try {
 			boolean openFinder = m_oTicket.getCustomer() == null;
 			if (m_oTicket.getCustomer() != null) {
-				int action = CustomerSheet.showDialog(this, m_App, m_oTicket.getCustomer());
-				if (action == CustomerSheet.REMOVE) {
+				boolean canOpenAccount = m_App.getAppUserView().getUser().hasPermission(CustomersPanel.class.getName());
+				String[] actions = canOpenAccount
+						? new String[]{AppLocal.getIntString("customer.openaccount"),
+								AppLocal.getIntString("customer.change"), AppLocal.getIntString("customer.remove")}
+						: new String[]{AppLocal.getIntString("customer.change"),
+								AppLocal.getIntString("customer.remove")};
+				int action = javax.swing.JOptionPane.showOptionDialog(this,
+						AppLocal.getIntString("customer.title") + ": " + m_oTicket.getCustomer().getName(),
+						AppLocal.getIntString("customer.title"), javax.swing.JOptionPane.DEFAULT_OPTION,
+						javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
+				if (canOpenAccount && action == 0) {
+					String sharedId = m_oTicket.getLinesCount() == 0 ? null : getSharedTicketId();
+					JPanelTicketSales.requestCustomerAccount(m_oTicket.getCustomer().getId(), sharedId,
+							m_oTicket.copyTicket());
+					m_App.getAppUserView().showTask(CustomersPanel.class.getName(), CustomersPanel.class);
+					return;
+				} else if (action == (canOpenAccount ? 2 : 1)) {
 					m_oTicket.setCustomer(null);
 					openFinder = false;
-				} else if (action != CustomerSheet.CHANGE) {
-					return;
-				} else {
+				} else if (action == (canOpenAccount ? 1 : 0)) {
 					openFinder = true;
+				} else {
+					return;
 				}
 			}
 			if (openFinder) {

@@ -102,6 +102,7 @@ class CustomerVisitIT {
 				customerLockSurvivesCursorClose(fixture, sales);
 				quotedAmountMustMatch(session, sales, visit);
 				collectionDoesNotDependOnItems(session, sales, visit);
+				externalVoucherCollection(session, sales, visit);
 				failedCommitBoundary(fixture);
 				DatabaseMigrator.migrate(fixture.url, user, password);
 				assertThat(sales.loadCustomerExt(fixture.legacyCustomer)).isNotNull();
@@ -117,6 +118,25 @@ class CustomerVisitIT {
 				}
 			}
 		}
+	}
+	private void externalVoucherCollection(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String customer = customer(session);
+		sale(sales, customer, 1, 50);
+		double cashBefore = sales.getCashTotal("visit-cash");
+		var snapshot = visit.load(customer);
+		var result = visit.settle(customer, snapshot, List.of(), BigDecimal.ZERO, new BigDecimal("20.00"),
+				com.openbravo.pos.payment.ExternalVoucher.PAYMENT, "paperout", new BigDecimal("20.00"), "Test voucher",
+				new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isEqualByComparingTo("30");
+		assertThat(result.collection().getPayments())
+				.filteredOn(payment -> com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(payment.getName()))
+				.singleElement().satisfies(payment -> {
+					assertThat(payment.getName()).isEqualTo(com.openbravo.pos.payment.ExternalVoucher.PAYMENT);
+					assertThat(((com.openbravo.pos.payment.PaymentInfoTicket) payment).getLabel())
+							.isEqualTo("Test voucher");
+				});
+		assertThat(sales.getCashTotal("visit-cash")).isEqualTo(cashBefore);
 	}
 	private void fractionalReturnsAndOrdinaryExchange(Session session, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {

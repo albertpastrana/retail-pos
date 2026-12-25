@@ -20,7 +20,7 @@ public final class CustomerAccountPrint {
 				+ ("debtpaid".equals(item.payment()) ? "payment" : item.amount().signum() < 0 ? "return" : "sale"));
 	}
 	public static String reference(CustomerAccount.Movement item) {
-		return AppLocal.getIntString("customer.account.receipt." + item.type()) + " " + item.number();
+		return item.type() == TicketInfo.RECEIPT_REFUND ? "R" + item.number() : "#" + item.number();
 	}
 	public static String status(CustomerAccount.Movement item) {
 		return item.pending() == null
