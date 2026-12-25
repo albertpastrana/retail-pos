@@ -36,7 +36,7 @@ Les captures utilitzen només dades fictícies.
 1. Des del compte, prem **Cobrar o retornar**. El cobrament ocupa la pantalla, sense obrir una altra finestra.
 2. No marquis cap peça com **Torna** si només vols cobrar.
 3. A **Paga ara**, deixa l'import complet o escriu directament el que paga avui. El teclat escriu al camp amb la vora fosca; toca el camp per activar-lo.
-4. Tria **Efectiu**, **Targeta** o **Val**, segons els permisos del perfil. **Val** és el val extern o de campanya configurat: valida'l amb l'emissor abans de registrar-lo.
+4. Tria **Efectiu**, **Targeta**, **Val extern** o **Val**, segons els permisos del perfil. Valida **Val extern** amb l'emissor abans de registrar-lo. **Val** és un val regal emès pel TPV i requereix el codi.
 5. Amb efectiu, deixa **Efectiu rebut** buit si paga just o introdueix els diners rebuts i comprova **Canvi a tornar**. Un import rebut inferior al cobrament impedeix confirmar i mostra el motiu.
 6. Revisa **Quedarà a compte** i prem **Cobra [import]**.
 
@@ -49,6 +49,15 @@ Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'i
 Amb un **Val** emès pel TPV, escriu o escaneja el **Codi del val** i posa a **Paga ara** l'import que vols bescanviar. En confirmar es comprova el saldo actual; si és insuficient, es mostra el saldo disponible i no es desa res. El saldo restant del val es pot fer servir més endavant. **Val extern** és un mitjà diferent, que es bescanvia amb l'emissor; no consumeix cap val regal del TPV.
 
 ![Cobrament amb el codi d'un val regal del TPV](../../assets/account-screen/ca-paper-voucher.png)
+
+### Combinar mitjans en un sol rebut
+
+1. Tria el primer mitjà i escriu-ne la part a **Paga ara**, amb el codi del val o l'efectiu rebut quan pertoqui.
+2. Prem **Afegeix pagament**. Només prepares la part: no es modifica el saldo del val ni el deute, ni es demana cap operació al terminal bancari.
+3. Tria el mitjà i l'import següents. Repeteix **Afegeix pagament** per preparar més parts; **Desfés l'últim** torna l'última part preparada a l'editor.
+4. Revisa els totals preparats i la part actual abans de confirmar. Totes les parts i les devolucions es desen en una única transacció. L'autorització i l'operació amb targeta només es demanen en la confirmació final.
+
+![Cobrament mixt preparat amb una sola confirmació final](../../assets/account-screen/ca-mixed.png)
 
 ![Cobrament amb val extern](../../assets/account-screen/ca-voucher.png)
 
@@ -72,6 +81,8 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 Sense permís de devolució, la llista de peces no apareix, però es pot cobrar segons els permisos del perfil. Per revisar un tiquet original o fer una devolució fora d'aquest flux, consulta [devolucions i correccions](devolucio-o-edicio.md).
 
 Un cobrament sense devolucions requereix el permís del mitjà triat i l'aprovació de supervisió en una sessió de caixa, però no el permís de completar vendes. Les devolucions mantenen els permisos addicionals de venda completa i devolució de rebuts.
+
+L'accés directe al compte és de Vendes normals, no de correcció de rebuts. Acaba o cancel·la una correcció pendent abans d'obrir Clients per separat.
 
 ## Retornar més valor del deute pendent
 

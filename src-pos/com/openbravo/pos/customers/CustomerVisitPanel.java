@@ -44,6 +44,10 @@ public final class CustomerVisitPanel extends JPanel {
 	private final JLabel excessValue = new JLabel();
 	private final JLabel cardHandoff = new JLabel();
 	private BigDecimal collectAmount;
+	private final java.util.List<CustomerVisit.CollectionPart> stagedPayments = new ArrayList<>();
+	private final JButton addPart = new JButton(text("addPart"));
+	private final JButton undoPart = new JButton(text("undoPart"));
+	private final JLabel stagedSummary = new JLabel();
 	private BigDecimal cardCollection = BigDecimal.ZERO;
 	private BigDecimal cardRefund = BigDecimal.ZERO;
 	private java.util.List<CustomerVisit.Return> quotedSelections;
@@ -55,6 +59,7 @@ public final class CustomerVisitPanel extends JPanel {
 	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
 	private Runnable back;
 	private final Runnable changed;
+	private final String externalVoucherName;
 	private final JLabel remaining = new JLabel();
 	private final JLabel change = new JLabel();
 	private final JPanel returnedRow = new JPanel(new BorderLayout());
@@ -77,6 +82,8 @@ public final class CustomerVisitPanel extends JPanel {
 		this.customer = customer;
 		this.back = back;
 		this.changed = changed;
+		externalVoucherName = com.openbravo.pos.payment.ExternalVoucher
+				.name(app.getBean(DataLogicSystem.class).getExternalVoucherName());
 		var user = app.getAppUserView().getUser();
 		group(full, nothing, partialChoice);
 		group(cash, card, externalVoucher, paperVoucher);
@@ -259,7 +266,6 @@ public final class CustomerVisitPanel extends JPanel {
 		paymentBody.add(options, BorderLayout.NORTH);
 		paymentArea.add(paymentBody, BorderLayout.CENTER);
 		JPanel footer = new JPanel(new BorderLayout(0, 4));
-		footer.add(summaryRow(text("remainingLabel"), remaining, false), BorderLayout.NORTH);
 		footer.add(error, BorderLayout.CENTER);
 		footer.add(confirm, BorderLayout.SOUTH);
 		paymentArea.add(footer, BorderLayout.SOUTH);
@@ -271,7 +277,7 @@ public final class CustomerVisitPanel extends JPanel {
 			component.setPreferredSize(new Dimension(size.width, Math.max(48, size.height)));
 			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
 		}
-		full.addActionListener(event -> setAmount(balanceAfterReturns()));
+		full.addActionListener(event -> setAmount(balanceAfterReturns().subtract(stagedTotal()).max(BigDecimal.ZERO)));
 		nothing.addActionListener(event -> setAmount(BigDecimal.ZERO));
 		lines.addTableModelListener(event -> update());
 		for (JToggleButton button : new JToggleButton[]{full, nothing, partialChoice, cash, card, externalVoucher,
@@ -314,6 +320,21 @@ public final class CustomerVisitPanel extends JPanel {
 			}
 		});
 		confirm.addActionListener(event -> save());
+		JPanel paymentReview = new JPanel(new BorderLayout(0, 4));
+		paymentReview.add(summaryRow(text("remainingLabel"), remaining, false), BorderLayout.NORTH);
+		paymentReview.add(stagedSummary, BorderLayout.CENTER);
+		JPanel splitActions = new JPanel(new GridLayout(1, 2, 4, 0));
+		for (JButton action : new JButton[]{addPart, undoPart}) {
+			Dimension preferred = action.getPreferredSize();
+			action.setPreferredSize(new Dimension(preferred.width, Math.max(48, preferred.height)));
+			splitActions.add(action);
+		}
+		GridBagConstraints splitPosition = new GridBagConstraints();
+		splitPosition.anchor = GridBagConstraints.EAST;
+		heading.add(splitActions, splitPosition);
+		footer.add(paymentReview, BorderLayout.NORTH);
+		addPart.addActionListener(event -> stagePayment());
+		undoPart.addActionListener(event -> undoPayment());
 		// Enter remains available to table editors; confirmation is always explicit.
 		update();
 		setActiveAmount(partial);
@@ -333,6 +354,89 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 	public String getCompletionMessage() {
 		return completionMessage;
+	}
+
+	private BigDecimal stagedTotal() {
+		return stagedPayments.stream().map(CustomerVisit.CollectionPart::amount).reduce(BigDecimal.ZERO,
+				BigDecimal::add);
+	}
+
+	private CustomerVisit.CollectionPart currentPart() {
+		String tender = cash.isSelected()
+				? "cash"
+				: card.isSelected()
+						? "magcard"
+						: paperVoucher.isSelected() ? "paperin" : com.openbravo.pos.payment.ExternalVoucher.PAYMENT;
+		BigDecimal given = cash.isSelected() && !cashGiven.getText().isBlank()
+				? number(cashGiven.getText())
+				: collectAmount;
+		return new CustomerVisit.CollectionPart(tender, collectAmount, given, externalVoucherName,
+				voucherCode.getText());
+	}
+
+	private java.util.List<CustomerVisit.CollectionPart> collectionParts() {
+		var parts = new ArrayList<>(stagedPayments);
+		if (collectAmount != null && collectAmount.signum() > 0)
+			parts.add(currentPart());
+		return parts;
+	}
+
+	private boolean validateVouchers() {
+		try {
+			var totals = new java.util.TreeMap<String, BigDecimal>();
+			for (var part : collectionParts())
+				if ("paperin".equals(part.tender()))
+					totals.merge(part.voucherCode().trim().toUpperCase(java.util.Locale.ROOT), part.amount(),
+							BigDecimal::add);
+			for (var entry : totals.entrySet()) {
+				var voucher = app.getBean(DataLogicSales.class).findGiftVoucher(entry.getKey());
+				if (voucher == null || CustomerAccount.money(voucher.getBalance()).compareTo(entry.getValue()) < 0) {
+					error.setText("<html>"
+							+ (voucher == null
+									? AppLocal.getIntString("message.vouchernotfound")
+									: AppLocal.getIntString("label.voucherbalance") + ": "
+											+ CustomerAccountPrint.amount(CustomerAccount.money(voucher.getBalance())))
+							+ "</html>");
+					error.setVisible(true);
+					return false;
+				}
+			}
+			return true;
+		} catch (BasicException exception) {
+			error.setText(AppLocal.getIntString("message.voucherreaderror"));
+			error.setVisible(true);
+			return false;
+		}
+	}
+
+	private void stagePayment() {
+		update();
+		if (!confirm.isEnabled() || collectAmount == null || collectAmount.signum() <= 0 || !validateVouchers())
+			return;
+		stagedPayments.add(currentPart());
+		voucherCode.setText("");
+		cashGiven.setText("");
+		var user = app.getAppUserView().getUser();
+		if (user.hasPermission("payment.cash"))
+			cash.setSelected(true);
+		else if (user.hasPermission("payment.magcard"))
+			card.setSelected(true);
+		setAmount(balanceAfterReturns().subtract(stagedTotal()).max(BigDecimal.ZERO));
+	}
+
+	private void undoPayment() {
+		if (reopenRequired || result != null || stagedPayments.isEmpty())
+			return;
+		var part = stagedPayments.remove(stagedPayments.size() - 1);
+		switch (part.tender()) {
+			case "cash" -> cash.setSelected(true);
+			case "magcard" -> card.setSelected(true);
+			case "paperin" -> paperVoucher.setSelected(true);
+			default -> externalVoucher.setSelected(true);
+		}
+		voucherCode.setText(part.voucherCode());
+		cashGiven.setText("cash".equals(part.tender()) ? part.cashReceived().toPlainString() : "");
+		setAmount(part.amount());
 	}
 
 	private static void addPaymentRow(JPanel panel, Component component, int row) {
@@ -650,6 +754,8 @@ public final class CustomerVisitPanel extends JPanel {
 		return selected;
 	}
 	private void update() {
+		addPart.setEnabled(false);
+		undoPart.setEnabled(!reopenRequired && result == null && !stagedPayments.isEmpty());
 		if (reopenRequired) {
 			confirm.setEnabled(false);
 			error.setText("<html>" + text("changed") + "</html>");
@@ -668,6 +774,7 @@ public final class CustomerVisitPanel extends JPanel {
 			}
 			BigDecimal value = quotedValue;
 			BigDecimal after = snapshot.debt().subtract(value).max(BigDecimal.ZERO);
+			BigDecimal available = after.subtract(stagedTotal()).max(BigDecimal.ZERO);
 			returned.setText(CustomerAccountPrint.amount(value));
 			balance.setText(CustomerAccountPrint.amount(after));
 			returnedRow.setVisible(canReturn() && value.signum() > 0);
@@ -677,14 +784,16 @@ public final class CustomerVisitPanel extends JPanel {
 			excessValue.setText(CustomerAccountPrint.amount(value.subtract(snapshot.debt()).max(BigDecimal.ZERO)));
 			if (previousBalance == null || !previousBalance.equals(after)) {
 				changingAmount = true;
-				partial.setText(after.setScale(2).toPlainString().replace('.',
+				partial.setText(available.setScale(2).toPlainString().replace('.',
 						java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
 				changingAmount = false;
 				previousBalance = after;
 			}
 			collectAmount = number(partial.getText());
-			if (collectAmount.signum() < 0 || collectAmount.scale() > 2 || collectAmount.compareTo(after) > 0)
+			if (collectAmount.signum() < 0 || collectAmount.scale() > 2 || collectAmount.compareTo(available) > 0
+					|| stagedTotal().compareTo(after) > 0)
 				throw new IllegalArgumentException();
+			BigDecimal totalCollection = stagedTotal().add(collectAmount);
 			collect.setText(text("collect") + ": " + CustomerAccountPrint.amount(collectAmount));
 			BigDecimal given = collectAmount.signum() == 0
 					? BigDecimal.ZERO
@@ -702,19 +811,42 @@ public final class CustomerVisitPanel extends JPanel {
 				nothing.setSelected(true);
 			else
 				partialChoice.setSelected(true);
-			cardCollection = card.isSelected() ? collectAmount : BigDecimal.ZERO;
+			cardCollection = stagedPayments.stream().filter(part -> "magcard".equals(part.tender()))
+					.map(CustomerVisit.CollectionPart::amount)
+					.reduce(card.isSelected() ? collectAmount : BigDecimal.ZERO, BigDecimal::add);
 			cardRefund = cardRefundChoice.isSelected()
 					? value.subtract(snapshot.debt()).max(BigDecimal.ZERO)
 					: BigDecimal.ZERO;
 			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
-			cardHandoff.setText("<html>" + java.text.MessageFormat.format(text("cardpending"),
+			cardHandoff.setText("<html>"
+					+ java.text.MessageFormat.format(text("cardpending").split("<br>", 2)[0],
+							CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund))
+					+ "</html>");
+			cardHandoff.setToolTipText("<html>" + java.text.MessageFormat.format(text("cardpending"),
 					CustomerAccountPrint.amount(cardCollection), CustomerAccountPrint.amount(cardRefund)) + "</html>");
-			remaining.setText(CustomerAccountPrint.amount(after.subtract(collectAmount)));
+			remaining.setText(CustomerAccountPrint.amount(after.subtract(totalCollection)));
+			var grouped = new java.util.LinkedHashMap<String, BigDecimal>();
+			for (var part : stagedPayments)
+				grouped.merge(part.tender(), part.amount(), BigDecimal::add);
+			StringBuilder summary = new StringBuilder("<html>");
+			int column = 0;
+			for (var entry : grouped.entrySet()) {
+				if (column++ > 0)
+					summary.append(column % 2 == 0 ? "&nbsp;&nbsp;" : "<br>");
+				summary.append(switch (entry.getKey()) {
+					case "cash" -> text("cash");
+					case "magcard" -> text("card");
+					case "paperin" -> AppLocal.getIntString("tab.paper");
+					default -> AppLocal.getIntString("tab.externalvoucher");
+				}).append(": ").append(CustomerAccountPrint.amount(entry.getValue()));
+			}
+			stagedSummary.setText(summary.append("</html>").toString());
+			stagedSummary.setVisible(!stagedPayments.isEmpty());
 			confirm.setText(selected.isEmpty()
-					? text("collectAction", CustomerAccountPrint.amount(collectAmount))
-					: collectAmount.signum() == 0
+					? text("collectAction", CustomerAccountPrint.amount(totalCollection))
+					: totalCollection.signum() == 0
 							? text("returnAction")
-							: text("confirmAction", CustomerAccountPrint.amount(collectAmount)));
+							: text("confirmAction", CustomerAccountPrint.amount(totalCollection)));
 			String blocked = blockReason();
 			if (blocked == null && insufficientCash)
 				blocked = text("cashShort");
@@ -722,13 +854,14 @@ public final class CustomerVisitPanel extends JPanel {
 				blocked = text("blockedTender");
 			if (blocked == null && !selected.isEmpty() && !canReturn())
 				blocked = text("collectonly");
-			if (blocked == null && selected.isEmpty() && collectAmount.signum() == 0)
+			if (blocked == null && selected.isEmpty() && totalCollection.signum() == 0)
 				blocked = text("blockedEmpty");
 			voucherEntry.setVisible(paperVoucher.isSelected() && collectAmount.signum() > 0);
 			if (blocked == null && paperVoucher.isSelected() && collectAmount.signum() > 0
 					&& voucherCode.getText().isBlank())
 				blocked = AppLocal.getIntString("message.voucherentercode");
 			confirm.setEnabled(blocked == null);
+			addPart.setEnabled(blocked == null && collectAmount.signum() > 0);
 			error.setText(blocked == null ? " " : "<html>" + blocked + "</html>");
 			error.setVisible(blocked != null);
 		} catch (IllegalArgumentException | BasicException exception) {
@@ -752,26 +885,8 @@ public final class CustomerVisitPanel extends JPanel {
 			return;
 		if (!canCollect() || !allowedTenders() || (!selections().isEmpty() && !canReturn()))
 			return;
-		if (paperVoucher.isSelected() && collectAmount.signum() > 0) {
-			try {
-				var voucher = app.getBean(DataLogicSales.class)
-						.findGiftVoucher(voucherCode.getText().trim().toUpperCase(java.util.Locale.ROOT));
-				if (voucher == null || CustomerAccount.money(voucher.getBalance()).compareTo(collectAmount) < 0) {
-					error.setText("<html>"
-							+ (voucher == null
-									? AppLocal.getIntString("message.vouchernotfound")
-									: AppLocal.getIntString("label.voucherbalance") + ": "
-											+ CustomerAccountPrint.amount(CustomerAccount.money(voucher.getBalance())))
-							+ "</html>");
-					error.setVisible(true);
-					return;
-				}
-			} catch (BasicException exception) {
-				error.setText(AppLocal.getIntString("message.voucherreaderror"));
-				error.setVisible(true);
-				return;
-			}
-		}
+		if (!validateVouchers())
+			return;
 		if (!SupervisorAuthorization.authorize(this, app, text("authorize")))
 			return;
 		if (cardCollection.signum() > 0 || cardRefund.signum() > 0) {
@@ -794,22 +909,11 @@ public final class CustomerVisitPanel extends JPanel {
 			UserInfo user = app.getAppUserView().getUser().getTicketUserInfo();
 			if (user == null)
 				user = app.getAppUserView().getUser().getSelectedTicketUser();
-			String selectedTender = cash.isSelected()
-					? "cash"
-					: card.isSelected()
-							? "magcard"
-							: paperVoucher.isSelected() ? "paperin" : com.openbravo.pos.payment.ExternalVoucher.PAYMENT;
-			BigDecimal given = collectAmount.signum() == 0
-					? BigDecimal.ZERO
-					: cash.isSelected() && !cashGiven.getText().isBlank() ? number(cashGiven.getText()) : collectAmount;
 			String excessTender = voucherRefund.isSelected()
 					? "paperout"
 					: cashRefund.isSelected() ? "cashrefund" : "magcardrefund";
-			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectAmount, selectedTender,
-					excessTender, given,
-					com.openbravo.pos.payment.ExternalVoucher
-							.name(app.getBean(DataLogicSystem.class).getExternalVoucherName()),
-					voucherCode.getText(), user, app.getActiveCashIndex(), app.getInventoryLocation(),
+			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectionParts(),
+					excessTender, user, app.getActiveCashIndex(), app.getInventoryLocation(),
 					app.getProperties().getHost());
 			confirm.setEnabled(false);
 			completionMessage = text("saved");
@@ -822,6 +926,8 @@ public final class CustomerVisitPanel extends JPanel {
 			if (result == null) {
 				reopenRequired = true;
 				confirm.setEnabled(false);
+				addPart.setEnabled(false);
+				undoPart.setEnabled(false);
 				com.openbravo.pos.payment.CardPaymentRecovery.cleanFailedSession(app.getSession());
 			}
 			java.util.logging.Logger.getLogger(CustomerVisitPanel.class.getName()).log(java.util.logging.Level.WARNING,
@@ -888,16 +994,15 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 	private boolean allowedTenders() {
 		var user = app.getAppUserView().getUser();
-		String permission = cash.isSelected()
-				? "payment.cash"
-				: card.isSelected()
-						? "payment.magcard"
-						: paperVoucher.isSelected() ? "payment.paper" : "payment.externalvoucher";
 		String refundPermission = voucherRefund.isSelected()
 				? "refund.paper"
 				: cashRefund.isSelected() ? "refund.cash" : "refund.magcard";
-		return (collectAmount.signum() == 0 || user.hasPermission(permission))
-				&& (quotedValue.compareTo(snapshot.debt()) <= 0 || user.hasPermission(refundPermission));
+		return collectionParts().stream().allMatch(part -> user.hasPermission(switch (part.tender()) {
+			case "cash" -> "payment.cash";
+			case "magcard" -> "payment.magcard";
+			case "paperin" -> "payment.paper";
+			default -> "payment.externalvoucher";
+		})) && (quotedValue.compareTo(snapshot.debt()) <= 0 || user.hasPermission(refundPermission));
 	}
 	private static void group(JToggleButton... buttons) {
 		ButtonGroup group = new ButtonGroup();
