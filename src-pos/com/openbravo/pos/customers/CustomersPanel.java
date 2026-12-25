@@ -1004,12 +1004,15 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		}
 		resetFilters();
 		var owner = app == null ? null : app.getAppUserView();
-		if (returnRequest != null && returnRequest.owner() != owner)
+		if (returnRequest != null && returnRequest.owner() != owner) {
 			returnRequest = null;
+			requestedCustomerId = null;
+		}
 		var incoming = JPanelTicketSales.consumeCustomerAccountRequest(owner);
-		if (incoming != null)
+		if (incoming != null) {
 			returnRequest = incoming;
-		requestedCustomerId = incoming == null ? null : incoming.customerId();
+			requestedCustomerId = incoming.customerId();
+		}
 		backBar.setVisible(returnRequest != null);
 		if (returnRequest != null && returnRequest.ticket() != null) {
 			TicketInfo ticket = returnRequest.ticket();
@@ -1122,7 +1125,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 					totalDebt.setText(MONEY.format(total) + " €");
 					totalDebt.setForeground(total > 0 ? RetailPOSColors.dangerText() : RetailPOSColors.ink());
 					listCount.setText(text("listCount", result.size(), all.size()));
-					if (requestedCustomerId != null) {
+					if (requestedCustomerId != null && (creating || isDirty())) {
+						table.clearSelection();
+					} else if (requestedCustomerId != null) {
 						String requested = requestedCustomerId;
 						requestedCustomerId = null;
 						CustomerInfoExt customer = all.stream().filter(c -> requested.equals(c.getId())).findFirst()
