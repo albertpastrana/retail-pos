@@ -31,7 +31,8 @@ Allow products such as carrier bags to be excluded from product sales statistics
 - Automated product-editor checks cover translated labels, light/dark themes,
   keyboard activation/focus, resizing and scaled fonts, with rendered evidence.
 - The new migration works on Derby, MySQL and PostgreSQL for fresh databases,
-  existing products and a second migration run; checksums and ciCheck pass.
+  existing products and a second migration run; checksums and the ciCheck lanes
+  pass in CI. Document any local platform-only full-suite failures separately.
 
 ## Implementation and verification
 
@@ -56,7 +57,31 @@ Allow products such as carrier bags to be excluded from product sales statistics
   `origin/main` at `f5070ae6` with
   `./gradlew derbyTest --tests '*ReleaseNotesUiTest.keyboard*'`.
   This pre-existing macOS desktop failure is not changed or suppressed here.
-- Full verification is being repeated with `--continue` to exercise every lane.
-  External tests use isolated disposable Compose project `product-statistics`,
-  ports 23306/25432, and a temporary Gradle init script overriding only test URLs.
-  The existing `retail-pos` containers and their data are not used or removed.
+- Full local `ciCheck --continue` ran every lane: formatting/checksums, `check`,
+  fast tests and lane coverage passed. Derby's 133 tests had the baseline
+  release-notes focus failure and one replenishment viewport assertion that
+  passed unchanged on isolated rerun (and on clean origin/main).
+- The first temporary test-URL override ran too early and was overwritten by
+  Gradle project configuration: those runs used the existing local disposable
+  `retail-pos` test databases on 13306/15432, applying V66 and test fixtures there.
+  This was detected from JDBC URLs in the test logs. They were not reset or
+  removed; no production database or private connection properties were used.
+- Corrected the override to run after project evaluation, then reran the entire
+  external lane against a fresh isolated Compose project `product-statistics`,
+  ports 23306/25432. Confirmed those JDBC URLs in the logs: all 19 external
+  database tests passed. Removed only that temporary Compose project with
+  `down -v` afterwards.
+- PR #230 implementation commit `2aa27533`: GitHub push and pull-request runs
+  both passed spotless, fast-tests, derby-tests, external-database-tests and
+  check. The documentation build also passed. Local desktop issues are not
+  delivery blockers; nothing was disabled or suppressed to get green checks.
+
+## Shipped
+
+- Implemented in `ProductsEditor`, `DataLogicSales` and `ProductSalesRepository`,
+  with `V66__exclude_product_statistics` and migration checksum.
+- Added three-engine persistence/migration/stock regression tests, translated
+  editor interaction/rendering tests, historical report/share/tax/refund/manual
+  and empty-state coverage, and user-guide instructions.
+- Pull request: https://github.com/albertpastrana/retail-pos/pull/230
+- Ready for review; not merged or released.
