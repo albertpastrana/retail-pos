@@ -189,6 +189,12 @@ class CustomerOrderPickupIT {
 				sql.setString(1, order.id);
 				sql.executeUpdate();
 			}
+			try (var sql = f.session.getConnection()
+					.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET UPDATED_AT=? WHERE ID=?")) {
+				sql.setTimestamp(1, java.sql.Timestamp.valueOf("2026-12-26 12:34:56.123456"));
+				sql.setString(2, order.id);
+				sql.executeUpdate();
+			}
 			TicketInfo original = f.ticket();
 			assertTrue(f.receipts.parkSharedTicket("sale", original, "till"));
 			assertNotNull(f.receipts.claimSharedTicket("sale", "other-till"));
@@ -338,6 +344,15 @@ class CustomerOrderPickupIT {
 
 		public void close() throws Exception {
 			session.close();
+			// Closing the last connection does not release a Derby memory DB.
+			// Do not retain our fully migrated fixtures for the entire test lane.
+			try {
+				java.sql.DriverManager.getConnection(url.replace(";create=true", ";drop=true")).close();
+				fail("Derby reports successful database drop with SQLState 08006");
+			} catch (java.sql.SQLException ex) {
+				if (!"08006".equals(ex.getSQLState()))
+					throw ex;
+			}
 		}
 	}
 }

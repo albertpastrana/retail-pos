@@ -56,13 +56,18 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   content-derived width, 48 px minimum height, focusability and Space activation.
   Screenshots: `build/screenshots/customer-order-pickup/`. Physical touch,
   scanner and keyboard testing has not been performed.
-- Full `./gradlew ciCheck` initially exceeded the runner's 120-second limit.
-  It also reported the unchanged
+- Full `./gradlew ciCheck --continue` is not green locally. `check`, `fastTest`
+  and `verifyTestLaneCoverage` pass. The Derby lane reports the unchanged
   `ReleaseNotesUiTest.keyboardReachesBothActionsAndHistoryAndEscapeClosesIt`
-  timing out waiting for physical keyboard focus. The same test fails when
-  rerun alone. A full `./gradlew ciCheck --continue` with a longer limit is
-  running to collect the other lane results; GitHub's Linux/Xvfb checks will
-  verify the branch independently.
+  keyboard/focus timeout (also reproduced alone), then runs out of heap.
+  External tests report four failures in unchanged migration/configuration
+  tests: empty-database assertions find 18/30 existing terminals in the shared
+  PostgreSQL/MySQL fixtures, and backup-lease assertions return null.
+- Follow-up: each new pickup test fixture now drops its own random Derby memory
+  database after closing, rather than retaining it for the whole lane. Targeted
+  pickup/layout/shared-ticket checks pass again. The pickup timestamp guard also
+  preserves JDBC fractional-second precision, covered by a microsecond fixture.
+  A full Derby rerun and GitHub's Linux/Xvfb checks are pending.
 - No migration or production database change is involved. Existing local test
   database containers were already running and are not task-owned.
 
