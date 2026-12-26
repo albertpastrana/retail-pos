@@ -52,6 +52,8 @@ Follow the same collection steps, replacing **Pay now** with what the customer p
 
 For a POS-issued **Voucher**, enter or scan its **Voucher code** and set **Pay now** to the amount to redeem. Confirmation checks its current balance; if it is insufficient, the available balance is shown and nothing is saved. The remaining voucher balance stays available. **External voucher** is a separate tender redeemed with its issuer; it does not consume a POS gift voucher.
 
+**External-voucher reconciliation:** the POS does not contact the issuer, store its redemption reference or reverse it automatically. Before any issuer redemption, retain its reference/receipt outside the POS with the customer, amount, date/time and till. After a successful save, add the POS receipt number. If saving fails, is cancelled or is interrupted, **stop: do not redeem again or blindly reopen and retry**. With a supervisor, compare that reference in the issuer's records with the customer's POS movements and receipts. If the POS receipt exists, do not collect again. Otherwise confirm the issuer's status: reverse only if the issuer supports and confirms it, or use the existing redemption once only after the supervisor establishes it has not already been recorded. If either side is uncertain, leave the operation pending for reconciliation. Reopening does not reconcile the issuer transaction.
+
 ![Collection using a POS gift voucher code](../../assets/account-screen/en-paper-voucher.png)
 
 ### Combine payment methods in one receipt
@@ -87,6 +89,8 @@ Without return permission, the item list is hidden but authorised collections re
 Plain collections require the selected tender's permission and supervisor approval in seller sessions, not full-sale permission. Item returns retain their additional full-sale and receipt-return permissions.
 
 Collecting or returning also requires permission to open Sales or receipt correction. Access to Customers alone still allows viewing the account and printing its statement, but does not grant collection authority.
+
+That task permission is the collection gate in Customers: a receipt-correction-authorised collector does not also need an eligible correction receipt open. Collection still checks the current account and cash session transactionally and retains tender, seller and supervisor controls; it does not correct a receipt.
 
 The account shortcut belongs to ordinary Sales, not receipt correction. Finish or cancel an unfinished correction before opening Customers separately.
 

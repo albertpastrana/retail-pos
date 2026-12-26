@@ -651,6 +651,26 @@ class CustomerVisitUiTest {
 							.satisfies(payment -> assertThat(
 									((com.openbravo.pos.payment.PaymentInfoTicket) payment).getLabel())
 									.isEqualTo("Fictional shared campaign"));
+					String interruptedCustomer = CustomerVisitIT.customer(session);
+					CustomerVisitIT.sale(sales, interruptedCustomer, 1, 50);
+					var refusedExternal = new CustomerVisitPanel(app, sales.loadCustomerExt(interruptedCustomer),
+							() -> {
+							}, () -> {
+							});
+					try (var sql = session.getConnection()
+							.prepareStatement("UPDATE CUSTOMERS SET CURDEBT = 49 WHERE ID = ?")) {
+						sql.setString(1, interruptedCustomer);
+						sql.executeUpdate();
+					}
+					field(refusedExternal, "confirm", JButton.class).doClick(0);
+					assertThat(refusedExternal.getResult()).isNull();
+					assertThat(field(refusedExternal, "error", javax.swing.JLabel.class).getText())
+							.contains(AppLocal.getIntString("customer.visit.externalReconcile"));
+					field(refusedExternal, "partial", javax.swing.JTextField.class).setText("1");
+					assertThat(field(refusedExternal, "confirm", JButton.class).isEnabled()).isFalse();
+					assertThat(field(refusedExternal, "error", javax.swing.JLabel.class).getText())
+							.contains(AppLocal.getIntString("customer.visit.externalReconcile"));
+					assertThat(sales.loadCustomerExt(interruptedCustomer).getCurdebt()).isEqualTo(49);
 				} catch (Exception exception) {
 					throw new AssertionError(exception);
 				}
