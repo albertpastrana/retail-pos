@@ -20,3 +20,7 @@ The XML printer parser already supports barcode tags. Existing installations mus
 - Product and weighted-product scanning remains unchanged, including when a product code is numeric.
 - Existing installations can apply the default template change without a database schema migration or unconditional replacement of customized templates.
 - Focused automated checks cover barcode template output and receipt lookup routing.
+
+## Shipped
+
+Implemented and merged in `79b555ff` (Add receipt ID barcodes and documentation): default sale, preview, and gift templates print prefixed receipt barcodes; receipt scans route to the existing receipt options flow; numeric product scanning remains separate. The remaining template/routing and physical-printer verification was accepted as follow-up validation and was not run as part of this status change.
