@@ -781,10 +781,14 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 			String logCode = code.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n")
 					.replace("\t", "\\t");
 			LOGGER.log(Level.INFO, "event=unknown_barcode code=\"{0}\"", logCode);
-			// HTML so the notice wraps to the keypad width instead of being cut off.
-			m_jScanStatus.setText("<html><div align=\"center\">"
-					+ AppLocal.getIntString("message.unknownbarcode.logged", htmlEscape(code)) + "</div></html>");
+			m_jScanStatus.setText(unknownBarcodeNotice(code));
 		}
+	}
+
+	private static String unknownBarcodeNotice(String code) {
+		// HTML so the notice wraps to the keypad width instead of being cut off.
+		return "<html><div align=\"center\">" + AppLocal.getIntString("message.unknownbarcode.logged", htmlEscape(code))
+				+ "</div></html>";
 	}
 
 	private static String htmlEscape(String text) {
@@ -1755,7 +1759,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		m_jPanEntries.add(m_jPanCode);
 
 		// Keep scan feedback beside Code, before the keypad, even on compact tills.
-		// Reserve two text lines so showing or clearing it never moves the keys.
+		// Reserve at least two lines so showing or clearing it never moves the keys.
 		m_jPanScanStatus.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 5, 4, 5));
 		m_jPanScanStatus.setLayout(new java.awt.BorderLayout());
 
@@ -1767,7 +1771,12 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		m_jPanScanStatus.add(m_jScanStatus, java.awt.BorderLayout.CENTER);
 
 		java.awt.Insets scanInsets = m_jPanScanStatus.getInsets();
-		int scanHeight = 2 * m_jScanStatus.getFontMetrics(m_jScanStatus.getFont()).getHeight() + scanInsets.top
+		// Platform fonts can wrap an EAN-length translated notice onto a third line.
+		javax.swing.text.View scanView = javax.swing.plaf.basic.BasicHTML.createHTMLView(m_jScanStatus,
+				unknownBarcodeNotice("00000000000000"));
+		scanView.setSize(m_jNumberKeys.getPreferredSize().width - scanInsets.left - scanInsets.right, 0);
+		int scanHeight = Math.max(2 * m_jScanStatus.getFontMetrics(m_jScanStatus.getFont()).getHeight(),
+				(int) Math.ceil(scanView.getPreferredSpan(javax.swing.text.View.Y_AXIS))) + scanInsets.top
 				+ scanInsets.bottom;
 		m_jPanScanStatus.setMinimumSize(new java.awt.Dimension(100, scanHeight));
 		m_jPanScanStatus.setPreferredSize(new java.awt.Dimension(100, scanHeight));
