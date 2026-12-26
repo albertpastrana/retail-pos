@@ -104,6 +104,39 @@ Each test lane uploads JUnit XML and Gradle HTML reports, including on failure. 
 
 Dependency-update proposals are configured for Gradle, GitHub Actions and Docker Compose in [Dependabot](../.github/dependabot.yml). They still require review and passing checks.
 
+### CodeRabbit reviews (manual only)
+
+[`.coderabbit.yaml`](../.coderabbit.yaml) disables automatic reviews on PR
+creation and subsequent pushes, including after a manually requested review.
+Labels and description keywords do not opt PRs in. Chat requires an explicit
+mention; automatic Verify runs and issue planning are disabled too.
+
+When the changes are ready, post a PR comment:
+
+- `@coderabbitai review` — review changes since the previous review (also works
+  for the first review).
+- `@coderabbitai full review` — review the entire PR again from scratch.
+
+Prefer incremental reviews to keep cost and repeated feedback down. Request a
+full review after major rework when a fresh pass is useful. Neither command
+enables automatic reviews for later commits.
+
+Reviews use English, balanced feedback and repository guidelines, with focused
+Java/Swing and database-migration checks. Summaries stay in the bot's collapsed
+walkthrough instead of modifying the PR description. Static-analysis defaults
+remain enabled; no extra path exclusions hide runtime resources or lockfiles.
+
+Merge the configuration into the default branch to establish the repository
+policy; the CodeRabbit app must already be installed with repository access.
+This is trigger control, not a per-user allowlist: other users permitted by
+CodeRabbit can still request reviews. Existing reviews already running are not
+cancelled by this file; use `@coderabbitai pause` on existing PRs as needed.
+GitHub CI and branch-protection requirements are unchanged.
+
+The manual-only setup follows CodeRabbit's
+[budget guidance](https://docs.coderabbit.ai/management/guides/use-coderabbit-budget-efficiently)
+and [automatic review controls](https://docs.coderabbit.ai/pr-reviews/when-reviews-run).
+
 ## Database migrations
 
 Versioned migrations live in `src-pos/db/migration/`. Flyway runs them at startup. `V1__baseline.sql` is shared by Derby, MySQL and PostgreSQL; the migrator supplies database-specific types, boolean literals and ticket-number definitions through the existing dialect handling and placeholders. Versioned Java migrations handle resources and other changes that need application code.

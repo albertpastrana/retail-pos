@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# Manual commands: @coderabbitai review / @coderabbitai full review
+language: en-US
+inheritance: false
+early_access: false
+tone_instructions: >-
+  Be concise and actionable. Prioritize correctness, security, data integrity
+  and regressions. Explain concrete impact; avoid cosmetic nitpicks and
+  speculative refactors. Do not repeat issues already reported or enforced by CI.
+
+reviews:
+  profile: chill
+  auto_review:
+    enabled: false
+    auto_incremental_review: false
+    # Labels and keywords can opt PRs in even when enabled is false.
+    labels: []
+    description_keyword: ""
+    drafts: false
+  auto_approvals:
+    enabled: false
+  slop_detection:
+    enabled: false
+  # Keep the summary in the bot comment, not in the author's PR description.
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  collapse_walkthrough: true
+  review_status: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  assess_linked_issues: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  in_progress_fortune: false
+  poem: false
+  # Do not exclude runtime resources, migration SQL, scripts or lockfiles.
+  path_instructions:
+    - path: "**/*.java"
+      instructions: |
+        Follow AGENTS.md and the relevant Markdown ticket under tickets/.
+        Prioritize transaction boundaries, monetary precision, permissions,
+        resource cleanup and regressions in sales, refunds and stock.
+        For Swing changes, check EDT safety, keyboard/scanner input, focus,
+        resizing, shared design tokens, light/dark themes and visible English,
+        Spanish and Catalan labels. Prefer content-driven standard layouts.
+        Do not infer dead code solely from missing static callers: reflection,
+        database-backed resources, XML and optional hardware are runtime users.
+        Ask for targeted automated regression coverage, not unrelated cleanup.
+    - path: "src-pos/db/migration/**"
+      instructions: |
+        Never modify a committed or released migration; add the next version.
+        Check Derby, MySQL and PostgreSQL compatibility, existing placeholders
+        or explicit dialect branches, and migration-checksums.sha256 updates.
+        Keep schema and data changes self-contained. Require fresh-database,
+        applicable upgrade-path and repeat-run coverage. Do not assert a fixed
+        number of Flyway history rows. Expect the documented Compose/ciCheck
+        verification for migration changes.
+
+chat:
+  auto_reply: false
+  art: false
+
+verify:
+  auto_verify:
+    enabled: false
+    labels: []
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+  learnings:
+    scope: local
+  pull_requests:
+    scope: local
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
+    enabled: false
+    auto_planning:
+      enabled: false
