@@ -151,6 +151,16 @@ public class DataLogicReceipts extends BeanFactoryDataSingle {
 		return claimed == 0 ? null : getSharedTicket(id);
 	}
 
+	/** Resume our exact parked sale without taking it away from another till. */
+	public final TicketInfo resumeParkedTicket(String id, String host) throws BasicException {
+		Object[] values = new Object[]{id, host};
+		Datas[] datas = new Datas[]{Datas.STRING, Datas.STRING};
+		int claimed = new PreparedSentence(s,
+				"UPDATE SHAREDTICKETS SET HOST=? WHERE ID=? AND PAYING=FALSE AND (HOST IS NULL OR HOST=?)",
+				new SerializerWriteBasicExt(datas, new int[]{1, 0, 1})).exec(values);
+		return claimed == 0 ? null : getSharedTicket(id);
+	}
+
 	public final boolean saveSharedTicket(final String id, final TicketInfo ticket, final String host)
 			throws BasicException {
 		return saveSharedTicket(id, ticket, host, true);

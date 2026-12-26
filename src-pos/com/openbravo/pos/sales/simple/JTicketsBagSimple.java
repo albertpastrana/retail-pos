@@ -26,6 +26,7 @@ import com.openbravo.pos.sales.*;
 import com.openbravo.pos.ticket.TicketInfo;
 
 public class JTicketsBagSimple extends JTicketsBag {
+	private TicketInfo suspendedTicket;
 
 	/** Creates new form JTicketsBagSimple */
 	public JTicketsBagSimple(AppView app, TicketsEditor panelticket) {
@@ -45,12 +46,23 @@ public class JTicketsBagSimple extends JTicketsBag {
 
 	}
 	public boolean deactivate() {
+		suspendedTicket = m_panelticket.getActiveTicket();
 		m_panelticket.setActiveTicket(null, null);
 		return true;
 	}
 
 	public void deleteTicket() {
 		m_panelticket.setActiveTicket(new TicketInfo(), null);
+	}
+
+	@Override
+	public void pickupCustomerOrders(String customerId, java.util.List<String> ids)
+			throws com.openbravo.basic.BasicException {
+		TicketInfo current = m_panelticket.getActiveTicket();
+		if (current != null && current.getLinesCount() == 0 && current.getCustomer() == null && suspendedTicket != null)
+			current = suspendedTicket;
+		pickupCustomerOrders(customerId, ids, current, java.util.UUID.randomUUID().toString(), false, false);
+		suspendedTicket = null;
 	}
 
 	protected JComponent getBagComponent() {
