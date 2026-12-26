@@ -1754,6 +1754,26 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 		m_jPanEntries.add(m_jPanCode);
 
+		// Keep scan feedback beside Code, before the keypad, even on compact tills.
+		// Reserve two text lines so showing or clearing it never moves the keys.
+		m_jPanScanStatus.setBorder(javax.swing.BorderFactory.createEmptyBorder(4, 5, 4, 5));
+		m_jPanScanStatus.setLayout(new java.awt.BorderLayout());
+
+		m_jScanStatus.setFont(new java.awt.Font("Dialog", 1, 13));
+		m_jScanStatus.setForeground(new java.awt.Color(166, 51, 0));
+		m_jScanStatus.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+		m_jScanStatus.setVerticalAlignment(javax.swing.SwingConstants.TOP);
+		m_jScanStatus.setRequestFocusEnabled(false);
+		m_jPanScanStatus.add(m_jScanStatus, java.awt.BorderLayout.CENTER);
+
+		java.awt.Insets scanInsets = m_jPanScanStatus.getInsets();
+		int scanHeight = 2 * m_jScanStatus.getFontMetrics(m_jScanStatus.getFont()).getHeight() + scanInsets.top
+				+ scanInsets.bottom;
+		m_jPanScanStatus.setMinimumSize(new java.awt.Dimension(100, scanHeight));
+		m_jPanScanStatus.setPreferredSize(new java.awt.Dimension(100, scanHeight));
+		m_jPanScanStatus.setMaximumSize(new java.awt.Dimension(32767, scanHeight));
+		m_jPanEntries.add(m_jPanScanStatus);
+
 		m_jNumberKeys.addJNumberEventListener(new com.openbravo.beans.JNumberEventListener() {
 			public void keyPerformed(com.openbravo.beans.JNumberEvent evt) {
 				m_jNumberKeysKeyPerformed(evt);
@@ -1793,22 +1813,6 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		m_jPanLoyalty.add(m_jLoyalty, java.awt.BorderLayout.CENTER);
 
 		m_jPanEntries.add(m_jPanLoyalty);
-
-		// What happened to the last scan, on its own row below the keys so it is not
-		// read as part of them. Like the code and readout rows, the row spans the
-		// column and keeps its height, so the notice is centred and nothing jumps.
-		m_jPanScanStatus.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 5, 8, 5));
-		m_jPanScanStatus.setLayout(new java.awt.BorderLayout());
-		m_jPanScanStatus.setPreferredSize(new java.awt.Dimension(100, 60));
-		m_jPanScanStatus.setMaximumSize(new java.awt.Dimension(32767, 60));
-
-		m_jScanStatus.setFont(new java.awt.Font("Dialog", 1, 13));
-		m_jScanStatus.setForeground(new java.awt.Color(166, 51, 0));
-		m_jScanStatus.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
-		m_jScanStatus.setRequestFocusEnabled(false);
-		m_jPanScanStatus.add(m_jScanStatus, java.awt.BorderLayout.CENTER);
-
-		m_jPanEntries.add(m_jPanScanStatus);
 
 		m_jContEntries.add(m_jPanEntries, java.awt.BorderLayout.NORTH);
 

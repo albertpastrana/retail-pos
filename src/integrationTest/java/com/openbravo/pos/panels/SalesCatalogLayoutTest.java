@@ -12,6 +12,10 @@ import com.openbravo.format.Formats;
 import com.openbravo.pos.customers.CustomerInfoExt;
 import com.openbravo.pos.sales.JPanelTicket;
 import com.openbravo.pos.sales.JPanelTicketSales;
+import com.openbravo.pos.sales.JPanelTicketEdits;
+import com.openbravo.pos.theme.RetailPOSTheme;
+import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.FlatDarkLaf;
 import com.openbravo.pos.ticket.CategoryInfo;
 import com.openbravo.pos.ticket.LoyaltyStamps;
 import com.openbravo.pos.ticket.ProductInfoExt;
@@ -22,6 +26,10 @@ import com.openbravo.data.loader.Session;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
 import java.lang.reflect.Field;
@@ -39,9 +47,146 @@ import javax.swing.JPanel;
 import javax.swing.JList;
 import javax.swing.DefaultListModel;
 import javax.swing.SwingUtilities;
+import javax.swing.JTextField;
+import javax.swing.UIManager;
+import javax.swing.plaf.basic.BasicHTML;
+import javax.swing.text.View;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class SalesCatalogLayoutTest {
+	@Test
+	void unknownBarcodeNoticeStaysBelowCodeAndAboveKeypadWithoutMovingInput() throws Exception {
+		Locale originalLocale = Locale.getDefault();
+		String originalScale = System.getProperty("flatlaf.uiScale");
+		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		Method resetScale = com.formdev.flatlaf.util.UIScale.class.getDeclaredMethod("tests_uninitialize");
+		resetScale.setAccessible(true);
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					RetailPOSTheme.registerDefaultsSource();
+					for (String scale : new String[]{"1", "1.25", "1.5", "2"}) {
+						System.setProperty("flatlaf.uiScale", scale);
+						resetScale.invoke(null);
+						for (boolean dark : new boolean[]{false, true}) {
+							UIManager.setLookAndFeel(dark ? new FlatDarkLaf() : new FlatLightLaf());
+							RetailPOSTheme.applyFonts();
+							for (String language : new String[]{"en", "es", "ca"}) {
+								AppLocal.setLocale(Locale.forLanguageTag(language));
+								for (JPanelTicket panel : new JPanelTicket[]{new JPanelTicketSales(),
+										new JPanelTicketEdits()}) {
+									assertBarcodeNoticeLayout(panel, scale, dark, language);
+								}
+							}
+						}
+					}
+				} catch (Exception ex) {
+					throw new AssertionError(ex);
+				}
+			});
+		} finally {
+			if (originalScale == null)
+				System.clearProperty("flatlaf.uiScale");
+			else
+				System.setProperty("flatlaf.uiScale", originalScale);
+			resetScale.invoke(null);
+			AppLocal.setLocale(originalLocale);
+			UIManager.setLookAndFeel(originalTheme);
+		}
+	}
+
+	private void assertBarcodeNoticeLayout(JPanelTicket panel, String scale, boolean dark, String language)
+			throws Exception {
+		JPanel code = (JPanel) field(panel, "m_jPanCode");
+		JPanel notice = (JPanel) field(panel, "m_jPanScanStatus");
+		Container keys = (Container) field(panel, "m_jNumberKeys");
+		JLabel status = (JLabel) field(panel, "m_jScanStatus");
+		JTextField input = (JTextField) field(panel, "m_jKeyFactory");
+		Field unknown = JPanelTicket.class.getDeclaredField("m_bProductImportUnknown");
+		unknown.setAccessible(true);
+		unknown.set(panel, true);
+		Method missing = JPanelTicket.class.getDeclaredMethod("productNotFound", String.class);
+		missing.setAccessible(true);
+		Method clear = JPanelTicket.class.getDeclaredMethod("stateToZero");
+		clear.setAccessible(true);
+		for (int height : new int[]{650, 780}) {
+			panel.setSize(1024, height);
+			clear.invoke(panel);
+			layoutTree(panel);
+			Rectangle codeBounds = code.getBounds();
+			Rectangle keyBounds = keys.getBounds();
+			for (String barcode : new String[]{"344444", "1234567890123"}) {
+				missing.invoke(panel, barcode);
+				layoutTree(panel);
+				assertTrue(status.getText().contains(barcode));
+				assertEquals(codeBounds, code.getBounds());
+				assertEquals(keyBounds, keys.getBounds(), "Feedback must not move the keypad");
+				assertTrue(notice.getY() >= code.getY() + code.getHeight());
+				assertTrue(notice.getY() + notice.getHeight() <= keys.getY(),
+						"Unknown barcode feedback must appear before the keypad");
+				Rectangle visible = SwingUtilities.convertRectangle(status.getParent(), status.getBounds(), panel);
+				assertTrue(panel.getBounds().contains(visible));
+				for (Container parent = status.getParent(); parent != panel; parent = parent.getParent()) {
+					Rectangle within = SwingUtilities.convertRectangle(status.getParent(), status.getBounds(), parent);
+					assertTrue(parent.getWidth() > 0 && parent.getHeight() > 0);
+					assertTrue(new Rectangle(0, 0, parent.getWidth(), parent.getHeight()).contains(within),
+							"An ancestor must not clip the notice");
+				}
+				View html = (View) status.getClientProperty(BasicHTML.propertyKey);
+				Rectangle textArea = new Rectangle(0, 0, status.getWidth(), status.getHeight());
+				Rectangle textBounds = new Rectangle();
+				SwingUtilities.layoutCompoundLabel(status, status.getFontMetrics(status.getFont()), status.getText(),
+						null, status.getVerticalAlignment(), status.getHorizontalAlignment(),
+						status.getVerticalTextPosition(), status.getHorizontalTextPosition(), textArea, new Rectangle(),
+						textBounds, status.getIconTextGap());
+				html.setSize(status.getWidth(), status.getHeight());
+				assertTrue(textBounds.y + html.getPreferredSpan(View.Y_AXIS) <= status.getHeight(),
+						"The translated notice must fit without clipping");
+			}
+			assertFalse(status.isRequestFocusEnabled());
+			assertTrue(input.isFocusable());
+			Rectangle noticeBounds = notice.getBounds();
+			clear.invoke(panel);
+			layoutTree(panel);
+			assertEquals(" ", status.getText());
+			assertEquals(noticeBounds, notice.getBounds());
+			assertEquals(keyBounds, keys.getBounds());
+			KeyEvent typed = new KeyEvent(input, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0,
+					KeyEvent.VK_UNDEFINED, '7');
+			for (java.awt.event.KeyListener listener : input.getKeyListeners())
+				listener.keyTyped(typed);
+			assertFalse(typed.isConsumed(), "Scanner and keyboard digits must still reach the code field");
+			for (Component key : keys.getComponents()) {
+				if (key instanceof JButton button && "7".equals(button.getText()))
+					button.doClick(0);
+			}
+			assertEquals("7", input.getText(), "The touch keypad must still type into Code");
+			missing.invoke(panel, "344444");
+			layoutTree(panel);
+			if (panel instanceof JPanelTicketSales) {
+				BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(),
+						BufferedImage.TYPE_INT_RGB);
+				java.awt.Graphics2D graphics = image.createGraphics();
+				panel.printAll(graphics);
+				graphics.dispose();
+				Path output = Path.of("build", "reports", "barcode-notice");
+				Files.createDirectories(output);
+				ImageIO.write(image, "png",
+						output.resolve(language + "-" + (dark ? "dark" : "light") + "-" + scale + "-" + height + ".png")
+								.toFile());
+			}
+		}
+	}
+
+	private static void layoutTree(Container parent) {
+		parent.doLayout();
+		for (Component child : parent.getComponents()) {
+			if (child instanceof Container container)
+				layoutTree(container);
+		}
+	}
+
 	@Test
 	void compactScreensGiveTheKeypadPriorityOverTheConfiguredCatalogHeight() throws Exception {
 		Method catalogHeight = JPanelTicketSales.class.getDeclaredMethod("catalogHeight", int.class, int.class);
