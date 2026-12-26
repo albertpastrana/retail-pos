@@ -55,11 +55,13 @@ class CustomerAccountNavigationTest {
 			assertThat(((com.openbravo.pos.customers.CustomerAccount) field(account, "account")).storedBalance())
 					.isEqualByComparingTo("50");
 			var otherSession = new Session(fixture.dropUrl.replace(";drop=true", ""), null, null);
+			TicketInfo collected;
 			try {
 				var otherSales = new DataLogicSales();
 				otherSales.init(otherSession);
 				var visit = new com.openbravo.pos.customers.CustomerVisit(otherSession, otherSales);
-				CustomerVisitIT.settle(visit, customer, visit.load(customer), java.util.List.of(), 20);
+				collected = CustomerVisitIT.settle(visit, customer, visit.load(customer), java.util.List.of(), 20)
+						.collection();
 				try (var sql = otherSession.getConnection()
 						.prepareStatement("UPDATE CUSTOMERS SET MAXDEBT = 725 WHERE ID = ?")) {
 					sql.setString(1, customer);
@@ -111,6 +113,20 @@ class CustomerAccountNavigationTest {
 				});
 			}
 			int accessesBeforeFailure = printerAccess.get();
+			edt(() -> {
+				var latest = (com.openbravo.pos.customers.CustomerAccount) field(account, "account");
+				var staleCustomer = new CustomerInfoExt(customer);
+				staleCustomer.setName("Fictional collection customer");
+				staleCustomer.setMaxdebt(1.0);
+				String receipt = com.openbravo.pos.customers.CustomerAccountPrint.document(staleCustomer, latest,
+						collected);
+				assertThat(receipt).contains(AppLocal.getIntString("customer.account.limit") + " "
+						+ com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal("725")));
+				assertThat(receipt).contains(AppLocal.getIntString("customer.debt") + " "
+						+ com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal("30")));
+				assertThat(latest.storedBalance()).isEqualByComparingTo("12");
+				return null;
+			});
 			var physical = fixture.session.getConnection();
 			var connection = Session.class.getDeclaredField("m_c");
 			connection.setAccessible(true);
