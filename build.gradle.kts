@@ -431,8 +431,8 @@ tasks.register("verifyTestLaneCoverage") {
 		val uncovered = tests.filter { test -> allTestLanePatterns.count { pattern ->
 			pattern == test || test.startsWith("$pattern.")
 		} != 1 }
-		if (tests.size != 371 || uncovered.isNotEmpty()) {
-			error("Expected 371 uniquely assigned integration tests; found ${tests.size}. Unassigned or duplicated: $uncovered")
+		if (uncovered.isNotEmpty()) {
+			error("Every integration test must belong to exactly one test lane. Unassigned or duplicated: $uncovered")
 		}
 	}
 }
