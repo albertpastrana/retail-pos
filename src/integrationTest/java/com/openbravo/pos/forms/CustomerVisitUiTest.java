@@ -602,6 +602,9 @@ class CustomerVisitUiTest {
 					Field appField = customersScreen.getClass().getDeclaredField("app");
 					appField.setAccessible(true);
 					appField.set(customersScreen, app);
+					Field selectedField = customersScreen.getClass().getDeclaredField("selected");
+					selectedField.setAccessible(true);
+					selectedField.set(customersScreen, customer);
 					var refresh = customersScreen.getClass().getDeclaredMethod("refreshAccountTab",
 							CustomerInfoExt.class);
 					refresh.setAccessible(true);

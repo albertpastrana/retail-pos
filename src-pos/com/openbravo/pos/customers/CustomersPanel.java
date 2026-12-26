@@ -545,7 +545,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 
 	private void refreshAccountTab(CustomerInfoExt customer) {
 		accountTab.removeAll();
-		if (app == null || app.getSession() == null) {
+		if (requestedCustomerId != null) {
+			accountTab.add(new JLabel("<html>" + text("requestedAccountPending") + "</html>"), BorderLayout.NORTH);
+		} else if (app == null || app.getSession() == null) {
 			accountTab.add(new JLabel(text("account")), BorderLayout.NORTH);
 		} else {
 			CustomerAccountPanel account = new CustomerAccountPanel(app, customer, () -> {
@@ -553,6 +555,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 				loadCustomers();
 			});
 			account.setStatus(accountStatus);
+			account.setActionGuard(
+					() -> activeVisit == null && requestedCustomerId == null && selected != null && customer != null
+							&& selected.getId().equals(customer.getId()) && accountTab.isAncestorOf(account));
 			account.setVisitHost(panel -> {
 				// A visit owns the visible customer until it returns. Pending list
 				// completions must not switch the hidden detail behind it.
@@ -1037,6 +1042,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		if (incoming != null) {
 			returnRequest = incoming;
 			requestedCustomerId = incoming.customerId();
+			refreshAccountTab(null);
 		}
 		backBar.setVisible(returnRequest != null);
 		recoverSale.setVisible(false);

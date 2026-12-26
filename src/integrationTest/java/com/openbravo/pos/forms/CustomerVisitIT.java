@@ -196,6 +196,7 @@ class CustomerVisitIT {
 
 	private void serializedMixedCollection(Fixture fixture, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {
+		missingVoucherCodesFailBeforeReceiptWrites(fixture.session, sales);
 		replacementAndSaleUseOneVoucherStockOrder(fixture, sales);
 		voucherWriteLockSurvivesLookupClose(fixture, sales);
 		String code = issueAccountVoucher(fixture.session, sales);
@@ -271,6 +272,39 @@ class CustomerVisitIT {
 		assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
 	}
 
+	private void missingVoucherCodesFailBeforeReceiptWrites(Session session, DataLogicSales sales) throws Exception {
+		String code = issueAccountVoucher(session, sales);
+		var original = voucherStockSale(code, 1);
+		sales.saveTicket(original, "0");
+		long receipts = count(session, "RECEIPTS");
+		double inventory = stock(session);
+		for (String missing : new String[]{null, " "}) {
+			var invalid = voucherStockSale(missing, 1);
+			assertThatThrownBy(() -> sales.saveTicket(invalid, "0")).isInstanceOf(BasicException.class)
+					.hasMessage(com.openbravo.pos.forms.AppLocal.getIntString("message.vouchercoderequired"));
+			var replacement = original.copyTicket();
+			replacement.getPayments().clear();
+			replacement.getPayments().add(new PaymentInfoTicket(1, "paperin", missing, 0));
+			assertThatThrownBy(() -> sales.replaceTicket(replacement, original, "0", null))
+					.isInstanceOf(BasicException.class)
+					.hasMessage(com.openbravo.pos.forms.AppLocal.getIntString("message.vouchercoderequired"));
+			assertThat(session.getConnection().getAutoCommit()).isTrue();
+			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+			assertThat(stock(session)).isEqualTo(inventory);
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(29);
+		}
+		// An unidentified legacy tender must not insert null into the lock set.
+		try (var sql = session.getConnection()
+				.prepareStatement("UPDATE PAYMENTS SET TRANSID = NULL WHERE RECEIPT = ? AND PAYMENT = 'paperin'")) {
+			sql.setString(1, original.getId());
+			assertThat(sql.executeUpdate()).isEqualTo(1);
+		}
+		sales.replaceTicket(original.copyTicket(), original, "0", null);
+		assertThat(session.getConnection().getAutoCommit()).isTrue();
+		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+		assertThat(stock(session)).isEqualTo(inventory);
+	}
+
 	private void replacementAndSaleUseOneVoucherStockOrder(Fixture fixture, DataLogicSales sales) throws Exception {
 		String code = issueAccountVoucher(fixture.session, sales);
 		var original = voucherStockSale(code, 10);
@@ -316,6 +350,8 @@ class CustomerVisitIT {
 				return concurrent;
 			});
 			assertThat(saleRequestedVoucher.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> sale.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+					.isInstanceOf(java.util.concurrent.TimeoutException.class);
 			// A correction holds V before its stock write. The ordinary sale must
 			// wait for V without first taking P, rather than forming P -> V -> P.
 			assertThat(saleTouchedStock.get()).isFalse();
