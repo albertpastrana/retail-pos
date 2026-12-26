@@ -496,7 +496,7 @@ public class JTicketsBagShared extends JTicketsBag {
 			List<String> ids) throws BasicException {
 		TicketInfo source = m_panelticket.getActiveTicket();
 		String sourceId = m_sCurrentTicket;
-		boolean reclaim = false;
+		boolean reclaim = currentTicketPersisted;
 		// Activation creates an empty sale. Recover the exact sale we left,
 		// including an empty one with a customer, rather than choosing a seller's
 		// arbitrary parked sale.

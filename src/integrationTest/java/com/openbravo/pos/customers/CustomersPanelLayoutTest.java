@@ -81,6 +81,15 @@ class CustomersPanelLayoutTest {
 					}
 				};
 				com.openbravo.pos.sales.JPanelTicketSales.requestOrderPickup("anna", List.of("order"));
+				assertTrue(com.openbravo.pos.sales.JPanelTicketSales.hasCustomerRequest());
+				CustomersPanel account = new CustomersPanel();
+				Field returnRequest = CustomersPanel.class.getDeclaredField("returnRequest");
+				returnRequest.setAccessible(true);
+				returnRequest.set(account, new com.openbravo.pos.sales.JPanelTicketSales.CustomerAccountRequest(view,
+						"other-customer", null, new com.openbravo.pos.ticket.TicketInfo()));
+				account.prepareSaleRestore(view);
+				assertFalse(com.openbravo.pos.sales.JPanelTicketSales.hasRestoreRequest(view),
+						"An explicit pickup must not be replaced by an old account-return draft");
 				consumer.applyPendingCustomer();
 				consumer.applyPendingCustomer();
 				assertEquals(List.of(List.of("Manual dress (12345)", "Manual scarf")), warnings);
@@ -93,6 +102,7 @@ class CustomersPanelLayoutTest {
 				throw new RuntimeException(ex);
 			} finally {
 				com.openbravo.pos.sales.JPanelTicketSales.requestCustomer(null);
+				com.openbravo.pos.sales.JPanelTicketSales.clearRestoreRequest();
 			}
 		});
 	}
@@ -119,6 +129,7 @@ class CustomersPanelLayoutTest {
 								assertTrue(button.getPreferredSize().width > before);
 							}
 							String[] task = {null};
+							var sales = new java.util.concurrent.atomic.AtomicReference<com.openbravo.pos.sales.JPanelTicketSales>();
 							AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null) {
 								@Override
 								public boolean hasPermission(String permission) {
@@ -131,6 +142,8 @@ class CustomersPanelLayoutTest {
 										case "getUser" -> user;
 										case "showTask" -> {
 											task[0] = (String) args[0];
+											assertTrue(com.openbravo.pos.sales.JPanelTicketSales.hasCustomerRequest());
+											sales.get().applyPendingCustomer();
 											yield null;
 										}
 										default -> null;
@@ -158,7 +171,8 @@ class CustomersPanelLayoutTest {
 							JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
 							for (int width : new int[]{900, 1024, 1600}) {
 								panel.setSize(width, 800);
-								for (int tab : new int[]{0, 2}) {
+								for (int tab : new int[]{0,
+										tabs.indexOfTab(AppLocal.getIntString("customers.screen.orders"))}) {
 									tabs.setSelectedIndex(tab);
 									layoutTree(panel);
 									JButton pickup = field(panel, tab == 0 ? "pickupSummary" : "pickupOrders",
@@ -187,12 +201,6 @@ class CustomersPanelLayoutTest {
 													+ "-tab" + tab + ".png").toFile());
 								}
 							}
-							JButton pickup = field(panel, "pickupOrders", JButton.class);
-							pickup.getActionMap().get("pressed")
-									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "pressed"));
-							pickup.getActionMap().get("released")
-									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "released"));
-							assertEquals(com.openbravo.pos.sales.JPanelTicketSales.class.getName(), task[0]);
 							List<String> transferred = new java.util.ArrayList<>();
 							var consumer = new com.openbravo.pos.sales.JPanelTicketSales() {
 								{
@@ -205,6 +213,13 @@ class CustomersPanelLayoutTest {
 									return List.of();
 								}
 							};
+							sales.set(consumer);
+							JButton pickup = field(panel, "pickupOrders", JButton.class);
+							pickup.getActionMap().get("pressed")
+									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "pressed"));
+							pickup.getActionMap().get("released")
+									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "released"));
+							assertEquals(com.openbravo.pos.sales.JPanelTicketSales.class.getName(), task[0]);
 							consumer.applyPendingCustomer();
 							consumer.applyPendingCustomer();
 							assertEquals(List.of("received"), transferred, "A navigation request is consumed once");

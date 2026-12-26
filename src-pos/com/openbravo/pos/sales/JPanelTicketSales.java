@@ -61,7 +61,7 @@ public class JPanelTicketSales extends JPanelTicket {
 	}
 
 	public static synchronized boolean hasCustomerRequest() {
-		return pendingCustomerId != null;
+		return pendingCustomerId != null || pendingPickup != null;
 	}
 
 	public static synchronized void requestCustomerAccount(com.openbravo.pos.forms.AppUserView owner, String customerId,
