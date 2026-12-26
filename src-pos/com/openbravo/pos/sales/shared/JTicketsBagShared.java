@@ -109,7 +109,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 	public void deleteTicket() {
 		TicketInfo ticket = m_panelticket.getActiveTicket();
-		if (currentTicketPersisted && m_sCurrentTicket != null && ticket != null && ticket.getLinesCount() > 0) {
+		if (currentTicketPersisted && m_sCurrentTicket != null && ticket != null) {
 			try {
 				if (!dlReceipts.deleteSharedTicket(m_sCurrentTicket, host)) {
 					showTicketTaken();
@@ -177,7 +177,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		// save current ticket, if exists,
 		TicketInfo ticket = m_panelticket.getActiveTicket();
-		if (m_sCurrentTicket != null && ticket != null && ticket.getLinesCount() > 0) {
+		if (m_sCurrentTicket != null && ticket != null && (ticket.getLinesCount() > 0 || currentTicketPersisted)) {
 			try {
 				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host, !currentTicketPersisted)) {
 					currentTicketPersisted = true;
@@ -492,7 +492,8 @@ public class JTicketsBagShared extends JTicketsBag {
 	}
 
 	@Override
-	public void pickupCustomerOrders(String customerId, List<String> ids) throws BasicException {
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			List<String> ids) throws BasicException {
 		TicketInfo source = m_panelticket.getActiveTicket();
 		String sourceId = m_sCurrentTicket;
 		boolean reclaim = false;
@@ -512,6 +513,7 @@ public class JTicketsBagShared extends JTicketsBag {
 		suspendedTicketId = null;
 		pickupFromSuspended = false;
 		syncSellerSelection();
+		return result;
 	}
 
 	/**

@@ -36,7 +36,7 @@ Crear un encàrrec no crea una venda ni reserva estoc. Les reposicions obertes d
 
 Els encàrrecs es marquen com a **Lliurats** en passar-los al tiquet. Treure un producte o cancel·lar la venda **no els reobre**. Els encàrrecs pendents o encara encarregats no es passen al tiquet.
 
-Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, primer dona'l d'alta amb el preu. Si el traspàs falla, no es lliura cap encàrrec.
+Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, els altres productes es passen igualment. Un avís mostra els que has d'afegir manualment al tiquet; no se n'inventa el preu. Tots els encàrrecs rebuts queden **Lliurats**, també els que has d'afegir manualment. Si tots són manuals, s'obre el tiquet amb la clienta perquè els hi afegeixis. Si falla el desament del traspàs, no es lliura cap encàrrec.
 
 ## Entrada de mercaderia
 

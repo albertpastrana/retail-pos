@@ -91,10 +91,10 @@ public abstract class JTicketsBag extends JPanel {
 		m_panelticket.validateAccountRestore(ticket);
 	}
 
-	public void pickupCustomerOrders(String customerId, java.util.List<String> ids)
-			throws com.openbravo.basic.BasicException {
-		pickupCustomerOrders(customerId, ids, m_panelticket.getActiveTicket(), java.util.UUID.randomUUID().toString(),
-				false, false);
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids) throws com.openbravo.basic.BasicException {
+		return pickupCustomerOrders(customerId, ids, m_panelticket.getActiveTicket(),
+				java.util.UUID.randomUUID().toString(), false, false);
 	}
 
 	protected com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
