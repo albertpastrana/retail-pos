@@ -10,6 +10,17 @@ public class ReplenishmentEntry {
 	public String brand, family;
 	public Date createdAt, updatedAt, receivedAt;
 
+	public boolean matchesStatusFilter(String filter) {
+		return switch (filter) {
+			case "OPEN" -> "PENDING".equals(status) || "ORDERED".equals(status)
+					|| ("RECEIVED".equals(status) && customerId != null);
+			case "AWAITING_PICKUP" -> "RECEIVED".equals(status) && customerId != null;
+			case "HISTORY" -> "DELIVERED".equals(status) || ("RECEIVED".equals(status) && customerId == null);
+			case "ALL" -> true;
+			default -> filter.equals(status);
+		};
+	}
+
 	public String displayName() {
 		if (productId == null)
 			return "Manual: " + (manualDescription == null ? "" : manualDescription);

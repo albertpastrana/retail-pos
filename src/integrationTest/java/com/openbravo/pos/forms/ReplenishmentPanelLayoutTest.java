@@ -208,6 +208,9 @@ class ReplenishmentPanelLayoutTest {
 							assertTrue(cancelNew.isEnabled(), "Scanner input enables Cancel");
 							cancelNew.doClick();
 							assertFalse(cancelNew.isEnabled());
+							assertTrue(
+									toggle(panel, AppLocal.getIntString("Replenishment.Active") + " (9)").isSelected());
+							toggle(panel, AppLocal.getIntString("Replenishment.Pending") + " (9)").doClick();
 							assertEquals(9, table.getRowCount());
 							assertEquals(5, table.getColumnCount(), "A single status hides the Status column");
 							assertEquals(5, table.getColumnModel().getColumn(2).getModelIndex(),
@@ -268,10 +271,11 @@ class ReplenishmentPanelLayoutTest {
 													- SwingUtilities.convertPoint(searchField, 0,
 															searchField.getHeight() / 2, panel).y) <= 2,
 											"Status and search share a vertically centered toolbar row");
-								for (String key : new String[]{"Replenishment.Pending", "Replenishment.Ordered",
-										"Replenishment.Received", "Replenishment.Delivered", "Replenishment.All"}) {
+								for (String key : new String[]{"Replenishment.Active", "Replenishment.Pending",
+										"Replenishment.Ordered", "Replenishment.AwaitingPickup",
+										"Replenishment.History"}) {
 									JToggleButton segment = toggle(panel, AppLocal.getIntString(key)
-											+ ("Replenishment.Pending".equals(key) || "Replenishment.All".equals(key)
+											+ ("Replenishment.Pending".equals(key) || "Replenishment.Active".equals(key)
 													? " (9)"
 													: " (0)"));
 									int needed = segment.getFontMetrics(segment.getFont()).stringWidth(
@@ -324,7 +328,7 @@ class ReplenishmentPanelLayoutTest {
 									.getTableCellRendererComponent(table, "", false, false, -1, 0);
 							assertTrue(fullHeader.isSelected());
 							button(panel, AppLocal.getIntString("Replenishment.ClearSelection")).doClick();
-							toggle(panel, AppLocal.getIntString("Replenishment.All") + " (9)").doClick();
+							toggle(panel, AppLocal.getIntString("Replenishment.Active") + " (9)").doClick();
 							assertEquals(6, table.getColumnCount(), "All statuses restores the Status column");
 							assertEquals(5, table.getColumnModel().getColumn(2).getModelIndex());
 							assertEquals(2, table.getColumnModel().getColumn(3).getModelIndex());
@@ -427,19 +431,20 @@ class ReplenishmentPanelLayoutTest {
 									.isSelected());
 							assertEquals("0", sidebarCount(panel, AppLocal.getIntString("Replenishment.AllSuppliers")));
 							assertEquals("0", sidebarCount(panel, supplier.name));
-							toggle(panel, AppLocal.getIntString("Replenishment.Received") + " (1)").doClick();
+							toggle(panel, AppLocal.getIntString("Replenishment.History") + " (1)").doClick();
 							table.setRowSelectionInterval(1, 1);
-							assertTrue(
+							assertFalse(
 									button((Container) cards.getComponent(1),
 											AppLocal.getIntString("Replenishment.Customer")).isVisible(),
-									"A received request without a customer offers Choose customer");
-							assertEquals(AppLocal.getIntString("Replenishment.NeedCustomerForDelivery"),
+									"A completed store replenishment needs no delivery action");
+							assertEquals(AppLocal.getIntString("Replenishment.CompletedReplenishment"),
 									areaContaining((Container) cards.getComponent(1),
-											AppLocal.getIntString("Replenishment.NeedCustomerForDelivery")).getText());
+											AppLocal.getIntString("Replenishment.CompletedReplenishment")).getText());
 							checkContext(panel, cards, table, 1, "detail-received-blocked", theme, locale);
+							namedButton(panel, "replenishment.closeDetail").doClick();
 							data.updateDetails(grouped.get(0), "", "customer", "Customer", "2");
 							panel.activate();
-							toggle(panel, AppLocal.getIntString("Replenishment.Received") + " (1)").doClick();
+							toggle(panel, AppLocal.getIntString("Replenishment.AwaitingPickup") + " (1)").doClick();
 							selectSupplier(filter, supplier.id);
 							table.setRowSelectionInterval(1, 1);
 							button(cards, AppLocal.getIntString("Replenishment.MarkDelivered")).doClick();
@@ -472,6 +477,7 @@ class ReplenishmentPanelLayoutTest {
 								textDialog.dispose();
 							}
 							panel.activate();
+							toggle(panel, AppLocal.getIntString("Replenishment.Pending") + " (9)").doClick();
 							selectSupplier(filter, supplier.id);
 							table.setRowSelectionInterval(1, 1);
 							Method correction = ReplenishmentPanel.class.getDeclaredMethod("applyDetailStep",

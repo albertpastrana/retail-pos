@@ -48,6 +48,22 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 
 	private List<ReplenishmentEntry> list(String search, String type, String status, boolean exportOrder,
 			String supplierId) throws BasicException {
+		return list(search, type, status, exportOrder, supplierId, null);
+	}
+
+	public List<ReplenishmentEntry> list(String search, String type, String status, String supplierId,
+			Date updatedSince) throws BasicException {
+		return list(search, type, status, supplierId != null && !"ALL".equals(supplierId) && !"NONE".equals(supplierId),
+				supplierId, updatedSince);
+	}
+
+	public List<ReplenishmentEntry> listForExport(String search, String type, String status, String supplierId,
+			Date updatedSince) throws BasicException {
+		return list(search, type, status, true, supplierId, updatedSince);
+	}
+
+	private List<ReplenishmentEntry> list(String search, String type, String status, boolean exportOrder,
+			String supplierId, Date updatedSince) throws BasicException {
 		List<ReplenishmentEntry> result = new ArrayList<ReplenishmentEntry>();
 		String term = search == null ? "" : search.trim();
 		String pattern = "%" + term + "%";
@@ -70,21 +86,28 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 				+ (supplierId == null || "ALL".equals(supplierId)
 						? ""
 						: "NONE".equals(supplierId) ? "AND R.SUPPLIER_ID IS NULL " : "AND R.SUPPLIER_ID = ? ")
-				+ ("OPEN".equals(status)
-						? "AND STATUS NOT IN ('RECEIVED', 'DELIVERED') "
-						: "PENDING".equals(status) || "ORDERED".equals(status) || "RECEIVED".equals(status)
-								|| "DELIVERED".equals(status) ? "AND STATUS = '" + status + "' " : "")
+				+ switch (status) {
+					case "OPEN" ->
+						"AND (STATUS IN ('PENDING', 'ORDERED') OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL)) ";
+					case "AWAITING_PICKUP" -> "AND STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL ";
+					case "HISTORY" -> "AND (STATUS='DELIVERED' OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NULL)) ";
+					case "PENDING", "ORDERED", "RECEIVED", "DELIVERED" -> "AND STATUS = '" + status + "' ";
+					default -> "";
+				} + (updatedSince == null ? "" : "AND R.UPDATED_AT >= ? ")
 				+ (exportOrder
 						? "ORDER BY CASE WHEN C.BRAND IS NULL OR TRIM(C.BRAND) = '' THEN 1 ELSE 0 END, "
 								+ "UPPER(C.BRAND), CASE WHEN C.FAMILY IS NULL OR TRIM(C.FAMILY) = '' THEN 1 ELSE 0 END, "
 								+ "UPPER(C.FAMILY), R.CREATED_AT DESC, R.ID"
-						: "ORDER BY R.CREATED_AT DESC");
+						: "HISTORY".equals(status) ? "ORDER BY R.UPDATED_AT DESC, R.ID" : "ORDER BY R.CREATED_AT DESC");
 		try (PreparedStatement ps = connection().prepareStatement(sql)) {
 			for (int i = 1; i <= 9; i++)
 				ps.setString(i, pattern);
 			ps.setString(10, phonePattern);
+			int param = 11;
 			if (supplierId != null && !"ALL".equals(supplierId) && !"NONE".equals(supplierId))
-				ps.setString(11, supplierId);
+				ps.setString(param++, supplierId);
+			if (updatedSince != null)
+				ps.setTimestamp(param, new Timestamp(updatedSince.getTime()));
 			try (ResultSet rs = ps.executeQuery()) {
 				while (rs.next())
 					result.add(read(rs, true));

@@ -83,7 +83,7 @@ class StockWelcomeRepositoryTest {
 			queue = repository.queue();
 			assertEquals(2, queue.pending);
 			assertEquals(2, queue.ordered);
-			assertEquals(2, queue.customers);
+			assertEquals(3, queue.customers);
 			sql.executeUpdate("DELETE FROM REPLENISHMENT_ENTRIES");
 			assertEquals(0, repository.queue().pending + repository.queue().ordered + repository.queue().customers);
 			sql.executeUpdate("DELETE FROM PRODUCTS");

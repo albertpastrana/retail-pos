@@ -252,13 +252,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JLabel selectedCustomerPhone;
 	private JScrollPane manualDescriptionScroll;
 	private JToggleButton formPending, formOrdered, formReceived, formDelivered;
-	private JToggleButton pendingStatus;
+	private JToggleButton activeStatus;
+	private JComboBox<String> historyPeriod;
+	private JPanel historyFilters;
 	private JTextField search;
 	private CustomerInfo formCustomer;
 	private ProductInfoExt formProduct;
 	private ReplenishmentEntry editingEntry;
 	private String formStatus = "PENDING";
-	private String selectedStatus = "PENDING";
+	private String selectedStatus = "OPEN";
 	private String selectedType = "ALL";
 	private String displayedSearch = "";
 	private javax.swing.Timer filterTimer;
@@ -882,6 +884,16 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		JPanel filters = new JPanel(new BorderLayout(0, 4));
 		statusToggles = new JPanel(new GridBagLayout()) {
 			@Override
+			public void doLayout() {
+				super.doLayout();
+				for (Component child : getComponents()) {
+					if (child instanceof JToggleButton button && button.isSelected()) {
+						scrollRectToVisible(button.getBounds());
+						break;
+					}
+				}
+			}
+			@Override
 			protected void paintComponent(java.awt.Graphics graphics) {
 				java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
 				g.setColor(RetailPOSColors.surface200());
@@ -893,12 +905,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		statusToggles.setName("replenishment.statusSegments");
 		statusToggles.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
 		ButtonGroup group = new ButtonGroup();
-		String[] statuses = {"PENDING", "ORDERED", "RECEIVED", "DELIVERED", "ALL"};
-		String[] labels = {"Replenishment.Pending", "Replenishment.Ordered", "Replenishment.Received",
-				"Replenishment.Delivered", "Replenishment.All"};
+		String[] statuses = {"OPEN", "PENDING", "ORDERED", "AWAITING_PICKUP", "HISTORY"};
 		for (int i = 0; i < statuses.length; i++) {
 			final String status = statuses[i];
-			JToggleButton button = new JToggleButton(AppLocal.getIntString(labels[i])) {
+			JToggleButton button = new JToggleButton(filterLabel(status)) {
 				@Override
 				public Dimension getPreferredSize() {
 					Dimension size = super.getPreferredSize();
@@ -929,8 +939,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			};
 			styleSegmentToggle(button);
 			button.setSelected(i == 0);
-			if ("PENDING".equals(status))
-				pendingStatus = button;
+			button.setName("replenishment.filter." + status);
+			if ("OPEN".equals(status))
+				activeStatus = button;
 			statusButtons.put(status, button);
 			group.add(button);
 			GridBagConstraints segment = new GridBagConstraints();
@@ -941,13 +952,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			statusToggles.add(button, segment);
 			button.addActionListener(e -> {
 				selectedStatus = status;
+				historyFilters.setVisible("HISTORY".equals(status));
 				updateStatusSegmentStyles();
 				selectedType = "ALL";
 				queueFilterLabel.setText(" ");
 				queueFilterLabel.setVisible(false);
 				clearSelectionForFilter();
 				creatingRequest = false;
-				load("", false);
+				load(search.getText(), false);
 			});
 		}
 		updateStatusSegmentStyles();
@@ -1002,6 +1014,31 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		toolbar.add(searchRow, top);
 		toolbarStacked = true;
 		filters.add(toolbar, BorderLayout.NORTH);
+		historyFilters = new JPanel(new BorderLayout());
+		historyFilters.setName("replenishment.historyFilters");
+		historyFilters.setVisible(false);
+		historyPeriod = new JComboBox<>(new String[]{AppLocal.getIntString("Replenishment.AllDates"),
+				AppLocal.getIntString("Replenishment.Last30Days"), AppLocal.getIntString("Replenishment.Last90Days"),
+				AppLocal.getIntString("Replenishment.Last365Days")}) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				size.height = Math.max(size.height, com.formdev.flatlaf.util.UIScale.scale(44));
+				return size;
+			}
+		};
+		historyPeriod.setName("replenishment.historyPeriod");
+		historyPeriod.getAccessibleContext().setAccessibleName(AppLocal.getIntString("Replenishment.UpdatedPeriod"));
+		RetailPOSTheme.touchHeight(historyPeriod, 44);
+		JLabel periodLabel = new JLabel(AppLocal.getIntString("Replenishment.UpdatedPeriod"));
+		periodLabel.setLabelFor(historyPeriod);
+		historyFilters.add(periodLabel, BorderLayout.NORTH);
+		historyFilters.add(historyPeriod, BorderLayout.CENTER);
+		historyPeriod.addActionListener(e -> {
+			clearSelectionForFilter();
+			creatingRequest = false;
+			load(search.getText(), false);
+		});
 		JPanel supplierRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
 		supplierRow.add(new JLabel(AppLocal.getIntString("Replenishment.Supplier")));
 		supplierFilter = new JComboBox<>();
@@ -1010,6 +1047,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		supplierRow.add(supplierFilter);
 		supplierComboRow = supplierRow;
 		filters.add(supplierRow, BorderLayout.SOUTH);
+		filters.add(historyFilters, BorderLayout.CENTER);
 		supplierFilter.addActionListener(e -> {
 			if (refreshingSuppliers || supplierFilter.getSelectedItem() == null)
 				return;
@@ -1434,7 +1472,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		}
 		try {
 			List<ReplenishmentEntry> exported = data.listForExport(displayedSearch, selectedType, selectedStatus,
-					selectedSupplier);
+					selectedSupplier, historySince());
 			exported = ReplenishmentOrderText.scope(exported, entries, new HashSet<>(selectedIds()), onlySelected);
 			if (exported.isEmpty()) {
 				JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.NothingToExport"));
@@ -2904,10 +2942,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			formCustomer = selected;
 			showDetailCustomer(customerDisplayName(selected), selected.getPhone());
 			String next = nextStatus();
-			nextStep.setVisible(next != null || "RECEIVED".equals(editingEntry.status));
+			nextStep.setVisible(next != null);
 			nextStep.setText(next == null ? AppLocal.getIntString("Replenishment.Customer") : nextStepLabel(next));
 			detailHint.setText(next == null && "RECEIVED".equals(editingEntry.status)
-					? AppLocal.getIntString("Replenishment.NeedCustomerForDelivery")
+					? AppLocal.getIntString("Replenishment.CompletedReplenishment")
 					: "");
 			detailHint.setVisible(!detailHint.getText().isBlank());
 			updateDetailSaveState();
@@ -3083,7 +3121,12 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				ReplenishmentEntry saved = data.add(e);
 				if (!"PENDING".equals(formStatus))
 					data.updateStatus(saved.id, formStatus, app.getAppUserView().getUser().getId());
-				selectedStatus = formStatus;
+				selectedStatus = switch (formStatus) {
+					case "RECEIVED" -> customerId == null ? "HISTORY" : "AWAITING_PICKUP";
+					case "DELIVERED" -> "HISTORY";
+					default -> formStatus;
+				};
+				historyFilters.setVisible("HISTORY".equals(selectedStatus));
 				selectedType = "ALL";
 				selectedSupplier = "ALL";
 				statusButtons.get(selectedStatus).setSelected(true);
@@ -3127,7 +3170,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailProduct.setToolTipText(entry.displayName());
 		String created = String.format(AppLocal.getIntString("Replenishment.DetailAddedBy"),
 				new SimpleDateFormat("dd/MM/yy").format(entry.createdAt), creatorName(entry));
-		detailCreated.setText("RECEIVED".equals(entry.status) && entry.receivedAt != null
+		detailCreated.setText("RECEIVED".equals(entry.status) && entry.customerId != null && entry.receivedAt != null
 				? created + " · " + pickupWait(entry.receivedAt)
 				: created);
 		detailStatus.setText(statusLabel(entry.status));
@@ -3199,10 +3242,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		selectFormStatus();
 		updateFormDeliveredEnabled();
 		String next = nextStatus();
-		nextStep.setVisible(next != null || "RECEIVED".equals(entry.status));
+		nextStep.setVisible(next != null);
 		nextStep.setText(next == null ? AppLocal.getIntString("Replenishment.Customer") : nextStepLabel(next));
 		detailHint.setText("RECEIVED".equals(entry.status) && next == null
-				? AppLocal.getIntString("Replenishment.NeedCustomerForDelivery")
+				? AppLocal.getIntString("Replenishment.CompletedReplenishment")
 				: "");
 		detailHint.setVisible(!detailHint.getText().isBlank());
 		updateSaveState();
@@ -3265,21 +3308,24 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	}
 	private boolean load(String search, boolean received, String selectId, boolean reloadForm) {
 		try {
-			List<ReplenishmentEntry> refreshed = data.list(search, selectedType, selectedStatus, selectedSupplier);
+			Date since = historySince();
+			Date historyStart = historyPeriodSince();
+			List<ReplenishmentEntry> refreshed = data.list(search, selectedType, selectedStatus, selectedSupplier,
+					since);
+			table.getColumnModel().getColumn(table.convertColumnIndexToView(4)).setHeaderValue(AppLocal.getIntString(
+					"HISTORY".equals(selectedStatus) ? "Replenishment.UpdatedDate" : "Replenishment.AddedOrWaiting"));
+			table.getTableHeader().repaint();
 			updateTableColumnWidths(refreshed);
-			List<ReplenishmentEntry> all = "ALL".equals(selectedStatus)
-					? refreshed
-					: data.list(search, selectedType, "ALL", selectedSupplier);
+			List<ReplenishmentEntry> all = data.list(search, selectedType, "ALL", selectedSupplier);
 			List<ReplenishmentEntry> supplierCounts = "ALL".equals(selectedSupplier)
 					? refreshed
-					: data.list(search, selectedType, selectedStatus, "ALL");
+					: data.list(search, selectedType, selectedStatus, "ALL", since);
 			for (Map.Entry<String, JToggleButton> filter : statusButtons.entrySet()) {
 				String key = filter.getKey();
-				String labelKey = "ALL".equals(key)
-						? "Replenishment.All"
-						: "Replenishment." + key.charAt(0) + key.substring(1).toLowerCase(java.util.Locale.ROOT);
-				long count = all.stream().filter(e -> "ALL".equals(key) || key.equals(e.status)).count();
-				filter.getValue().setText(AppLocal.getIntString(labelKey) + " (" + count + ")");
+				long count = all.stream().filter(e -> e.matchesStatusFilter(key)).filter(
+						e -> !"HISTORY".equals(key) || historyStart == null || !e.updatedAt.before(historyStart))
+						.count();
+				filter.getValue().setText(filterLabel(key) + " (" + count + ")");
 			}
 			updateStatusSegmentStyles();
 			refreshSidebar(supplierCounts);
@@ -3301,7 +3347,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			if ((!administrationMode || compactList || !"ALL".equals(selectedSupplier))
 					&& table.convertColumnIndexToView(5) >= 0)
 				table.removeColumn(supplierColumn);
-			boolean mixedStatuses = "ALL".equals(selectedStatus) || "OPEN".equals(selectedStatus);
+			boolean mixedStatuses = "ALL".equals(selectedStatus) || "OPEN".equals(selectedStatus)
+					|| "HISTORY".equals(selectedStatus);
 			if (mixedStatuses && table.convertColumnIndexToView(3) < 0)
 				table.addColumn(statusColumn);
 			if (!mixedStatuses && table.convertColumnIndexToView(3) >= 0)
@@ -3335,7 +3382,11 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 					selectedRow = model.getRowCount();
 				visibleRows.add(e);
 				model.addRow(new Object[]{false, e.displayName(), valueOrEmpty(e.customerName), statusLabel(e.status),
-						"RECEIVED".equals(e.status) ? pickupWait(e.receivedAt) : f.format(e.createdAt),
+						"HISTORY".equals(selectedStatus)
+								? f.format(e.updatedAt)
+								: "RECEIVED".equals(e.status) && e.customerId != null
+										? pickupWait(e.receivedAt)
+										: f.format(e.createdAt),
 						supplierName(e.supplierId)});
 			}
 			resizeRows();
@@ -3363,6 +3414,32 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			return false;
 		}
 	}
+	private static String filterLabel(String filter) {
+		return AppLocal.getIntString(switch (filter) {
+			case "OPEN" -> "Replenishment.Active";
+			case "AWAITING_PICKUP" -> "Replenishment.AwaitingPickup";
+			case "HISTORY" -> "Replenishment.History";
+			default -> "Replenishment." + filter.charAt(0) + filter.substring(1).toLowerCase(java.util.Locale.ROOT);
+		});
+	}
+
+	private Date historyPeriodSince() {
+		int days = switch (historyPeriod.getSelectedIndex()) {
+			case 1 -> 30;
+			case 2 -> 90;
+			case 3 -> 365;
+			default -> 0;
+		};
+		return days == 0
+				? null
+				: Date.from(java.time.LocalDate.now().minusDays(days).atStartOfDay(java.time.ZoneId.systemDefault())
+						.toInstant());
+	}
+
+	private Date historySince() {
+		return "HISTORY".equals(selectedStatus) ? historyPeriodSince() : null;
+	}
+
 	private void updateTableColumnWidths(List<ReplenishmentEntry> refreshed) {
 		java.awt.FontMetrics metrics = table.getFontMetrics(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(15f));
 		int supplierWidth = metrics.stringWidth(AppLocal.getIntString("Replenishment.NoSupplier")) + 24;
@@ -3934,14 +4011,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		refreshSupplierFilter();
 		search.setText("");
 		filterTimer.stop();
-		selectedStatus = "PENDING";
+		selectedStatus = "OPEN";
+		historyFilters.setVisible(false);
 		selectedType = "ALL";
 		selectedSupplier = "ALL";
 		creatingRequest = unfinishedDraft;
 		supplierFilter.setSelectedIndex(0);
 		queueFilterLabel.setText(" ");
 		queueFilterLabel.setVisible(false);
-		pendingStatus.setSelected(true);
+		activeStatus.setSelected(true);
 		updateStatusSegmentStyles();
 		if (!hasDraftContent())
 			creatorLabel.setText(AppLocal.getIntString("Replenishment.CreatedBy") + ": " + selectedSellerName());
@@ -3973,8 +4051,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	/** Open the list for one of the landing screen's waiting-work figures. */
 	public void showQueue(String filter) {
 		selectedType = "ENCARGO".equals(filter) ? "ENCARGO" : "ALL";
-		selectedStatus = "ENCARGO".equals(filter) ? "OPEN" : filter;
-		statusButtons.get("ENCARGO".equals(filter) ? "ALL" : filter).setSelected(true);
+		selectedStatus = switch (filter) {
+			case "ENCARGO", "ALL" -> "OPEN";
+			case "RECEIVED" -> "AWAITING_PICKUP";
+			case "DELIVERED" -> "HISTORY";
+			default -> filter;
+		};
+		historyFilters.setVisible("HISTORY".equals(selectedStatus));
+		statusButtons.get(selectedStatus).setSelected(true);
 		updateStatusSegmentStyles();
 		queueFilterLabel.setText("ENCARGO".equals(filter) ? AppLocal.getIntString("stock.welcome.customers") : " ");
 		queueFilterLabel.setVisible("ENCARGO".equals(filter));

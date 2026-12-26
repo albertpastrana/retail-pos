@@ -41,8 +41,8 @@ class ReplenishmentExportOrderTest {
 					+ "('received', 'beta', 'Received', 'c', 'Ana', 'RECEIVED', '2026-10-24 12:12:00')");
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
-			assertEquals("manual", data.list("", "ENCARGO", "OPEN").get(0).id);
-			assertEquals(List.of("alpha1", "alpha1b", "alpha2", "noFamily", "beta", "manual", "noBrand"),
+			assertEquals("received", data.list("", "ENCARGO", "OPEN").get(0).id);
+			assertEquals(List.of("alpha1", "alpha1b", "alpha2", "noFamily", "received", "beta", "manual", "noBrand"),
 					data.listForExport("", "ENCARGO", "OPEN").stream().map(e -> e.id).toList());
 			assertEquals(List.of("alpha1", "alpha1b"),
 					data.listForExport("Alpha One", "ENCARGO", "PENDING").stream().map(e -> e.id).toList());
