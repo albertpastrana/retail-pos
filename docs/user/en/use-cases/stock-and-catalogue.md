@@ -25,7 +25,18 @@ The shared `PENDING_BARCODES` queue is not available yet. Do not assume that ano
 4. Save the request. No quantity is entered: each open entry means that the product or variant needs replenishing.
 5. In the list, move the entry from **Pending** to **Ordered** when it has been requested from the supplier and to **Received** when it arrives. Reopen it if the order is cancelled or does not arrive.
 
-An entry with a customer is an informational customer order or reservation. It does not create a sale, reserve stock, or create a receipt. Open entries for the same matched product are reused to avoid duplicates.
+Creating a customer order does not create a sale or reserve stock. Open store replenishment entries for the same product are reused to avoid duplicates; customer orders remain separate entries.
+
+### Add an order to a ticket
+
+1. In **Customers**, select the customer. In **Summary** or **Orders**, press **Add to ticket** when there are orders awaiting pickup.
+2. Sales opens with all of that customer's received orders: one unit per entry, at the current catalogue price.
+3. If the current ticket had no customer, the products are added to it and this customer is assigned. If it already had any customer, even the same one, it is preserved as a parked ticket and a new sale is created.
+4. Continue the sale and take payment normally.
+
+Orders are marked **Delivered** as soon as they are transferred. Removing a product or cancelling the sale **does not reopen them**. Pending orders and orders still with the supplier are not transferred.
+
+If a manual product cannot be identified by its barcode or no longer exists in the catalogue, register it with its price first. A failed transfer does not deliver any orders.
 
 ## Receiving stock
 

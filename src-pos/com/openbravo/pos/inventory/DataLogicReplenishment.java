@@ -23,6 +23,48 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		session = s;
 	}
 
+	public List<ReplenishmentEntry> awaitingPickup(String customerId) throws BasicException {
+		List<ReplenishmentEntry> result = new ArrayList<>();
+		try (PreparedStatement ps = connection()
+				.prepareStatement("SELECT R.*, P.NAME AS CREATOR_NAME, CU.PHONE AS CUSTOMER_PHONE "
+						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN PEOPLE P ON P.ID=R.CREATED_BY "
+						+ "LEFT JOIN CUSTOMERS CU ON CU.ID=R.CUSTOMER_ID "
+						+ "WHERE R.CUSTOMER_ID=? AND R.STATUS='RECEIVED' ORDER BY R.ID")) {
+			ps.setString(1, customerId);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next())
+					result.add(read(rs, false));
+			}
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+		return result;
+	}
+
+	/** Must participate in the pickup transaction, including ticket persistence. */
+	public void deliverPickup(List<ReplenishmentEntry> entries, String user) throws BasicException {
+		if (!session.isTransaction())
+			throw new BasicException("Pickup delivery requires a transaction");
+		try (PreparedStatement ps = connection()
+				.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET STATUS='DELIVERED', OPEN_PRODUCT_ID=NULL, "
+						+ "OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? "
+						+ "WHERE ID=? AND CUSTOMER_ID=? AND STATUS='RECEIVED' AND UPDATED_AT=?")) {
+			Timestamp now = new Timestamp(System.currentTimeMillis());
+			for (ReplenishmentEntry entry : entries) {
+				ps.setString(1, "I:" + entry.id);
+				ps.setTimestamp(2, now);
+				ps.setString(3, user);
+				ps.setString(4, entry.id);
+				ps.setString(5, entry.customerId);
+				ps.setTimestamp(6, new Timestamp(entry.updatedAt.getTime()));
+				if (ps.executeUpdate() != 1)
+					throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customers.pickup.changed"));
+			}
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+	}
+
 	public List<ReplenishmentEntry> list(String search, boolean received) throws BasicException {
 		return list(search, "ALL", received ? "ALL" : "OPEN");
 	}

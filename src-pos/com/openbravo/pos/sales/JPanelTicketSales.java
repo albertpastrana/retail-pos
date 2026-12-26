@@ -46,9 +46,18 @@ public class JPanelTicketSales extends JPanelTicket {
 	}
 	private static CustomerAccountRequest pendingAccountRequest;
 	private static CustomerAccountRequest pendingRestore;
+	private static PickupRequest pendingPickup;
+	private record PickupRequest(String customerId, java.util.List<String> ids) {
+	}
 
 	public static synchronized void requestCustomer(String id) {
 		pendingCustomerId = id;
+		pendingPickup = null;
+	}
+
+	public static synchronized void requestOrderPickup(String customerId, java.util.List<String> ids) {
+		pendingCustomerId = null;
+		pendingPickup = new PickupRequest(customerId, java.util.List.copyOf(ids));
 	}
 
 	public static synchronized boolean hasCustomerRequest() {
@@ -154,7 +163,13 @@ public class JPanelTicketSales extends JPanelTicket {
 		super.activate();
 		m_cat.loadCatalog();
 		restorePendingAccount();
-		applyPendingCustomer();
+		// Pickup is applied by the originating customer screen after navigation
+		// succeeds, so failures remain visible there and cannot be swallowed by
+		// the generic task-activation error handler.
+		synchronized (JPanelTicketSales.class) {
+			if (pendingPickup == null)
+				applyPendingCustomer();
+		}
 		clearRestoreRequest();
 	}
 
@@ -174,9 +189,18 @@ public class JPanelTicketSales extends JPanelTicket {
 	 */
 	public void applyPendingCustomer() throws BasicException {
 		String id;
+		PickupRequest pickup;
 		synchronized (JPanelTicketSales.class) {
 			id = pendingCustomerId;
 			pendingCustomerId = null;
+			pickup = pendingPickup;
+			pendingPickup = null;
+		}
+		if (pickup != null) {
+			if (!m_App.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName()))
+				throw new BasicException(AppLocal.getIntString("customers.pickup.error"));
+			pickupCustomerOrders(pickup.customerId(), pickup.ids());
+			return;
 		}
 		if (id != null) {
 			if (getActiveTicket() == null)

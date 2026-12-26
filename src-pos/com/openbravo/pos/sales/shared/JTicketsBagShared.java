@@ -42,6 +42,10 @@ public class JTicketsBagShared extends JTicketsBag {
 
 	private String m_sCurrentTicket = null;
 	private boolean currentTicketPersisted;
+	private TicketInfo suspendedTicket;
+	private String suspendedTicketId;
+	private boolean suspendedTicketPersisted;
+	private boolean pickupFromSuspended;
 	private DataLogicReceipts dlReceipts = null;
 	private ButtonGroup m_sellerGroup = new ButtonGroup();
 	private Map<String, JToggleButton> m_sellerButtons = new HashMap<String, JToggleButton>();
@@ -71,6 +75,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		m_sCurrentTicket = null;
 		createTicket(m_lastSeller);
+		pickupFromSuspended = true;
 		ownershipTimer.start();
 
 		// Authorization
@@ -89,6 +94,9 @@ public class JTicketsBagShared extends JTicketsBag {
 		if (!saveCurrentTicket()) {
 			return false;
 		}
+		suspendedTicket = m_panelticket.getActiveTicket();
+		suspendedTicketId = m_sCurrentTicket;
+		suspendedTicketPersisted = currentTicketPersisted;
 
 		m_sCurrentTicket = null;
 		m_panelticket.setActiveTicket(null, null);
@@ -188,6 +196,7 @@ public class JTicketsBagShared extends JTicketsBag {
 	}
 
 	private void saveActiveTicket() {
+		pickupFromSuspended = false;
 		TicketInfo ticket = m_panelticket.getActiveTicket();
 		if (m_sCurrentTicket == null || ticket == null) {
 			return;
@@ -291,6 +300,7 @@ public class JTicketsBagShared extends JTicketsBag {
 	}
 
 	private void createTicket(UserInfo seller) {
+		pickupFromSuspended = false;
 		TicketInfo ticket = new TicketInfo();
 		UserInfo selectedSeller = seller == null ? (m_lastSeller == null ? m_firstSeller : m_lastSeller) : seller;
 		ticket.setUser(selectedSeller);
@@ -479,6 +489,29 @@ public class JTicketsBagShared extends JTicketsBag {
 				return m_sellers.get(entry.getKey());
 		}
 		return m_firstSeller;
+	}
+
+	@Override
+	public void pickupCustomerOrders(String customerId, List<String> ids) throws BasicException {
+		TicketInfo source = m_panelticket.getActiveTicket();
+		String sourceId = m_sCurrentTicket;
+		boolean reclaim = false;
+		// Activation creates an empty sale. Recover the exact sale we left,
+		// including an empty one with a customer, rather than choosing a seller's
+		// arbitrary parked sale.
+		if (pickupFromSuspended && source != null && source.getLinesCount() == 0 && source.getCustomer() == null
+				&& suspendedTicket != null) {
+			source = suspendedTicket;
+			sourceId = suspendedTicketId;
+			reclaim = suspendedTicketPersisted;
+		}
+		var result = pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, true);
+		m_sCurrentTicket = result.sharedId();
+		currentTicketPersisted = true;
+		suspendedTicket = null;
+		suspendedTicketId = null;
+		pickupFromSuspended = false;
+		syncSellerSelection();
 	}
 
 	/**

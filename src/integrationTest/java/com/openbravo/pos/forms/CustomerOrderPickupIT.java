@@ -1,0 +1,343 @@
+package com.openbravo.pos.forms;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.openbravo.basic.BasicException;
+import com.openbravo.data.loader.Session;
+import com.openbravo.pos.customers.CustomerOrderPickup;
+import com.openbravo.pos.inventory.DataLogicReplenishment;
+import com.openbravo.pos.inventory.ReplenishmentEntry;
+import com.openbravo.pos.sales.*;
+import com.openbravo.pos.sales.shared.JTicketsBagShared;
+import com.openbravo.pos.sales.simple.JTicketsBagSimple;
+import com.openbravo.pos.ticket.*;
+import java.lang.reflect.Proxy;
+import java.util.*;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+
+class CustomerOrderPickupIT {
+	@Test
+	void appendsAllReceivedRequestsAndNeverReopensThem() throws Exception {
+		try (Fixture f = new Fixture()) {
+			ReplenishmentEntry first = f.order("customer", "RECEIVED", "product");
+			ReplenishmentEntry second = f.order("customer", "RECEIVED", "product");
+			ReplenishmentEntry pending = f.order("customer", "PENDING", "product");
+			ReplenishmentEntry ordered = f.order("customer", "ORDERED", "product");
+			ReplenishmentEntry other = f.order("other", "RECEIVED", "product");
+			ReplenishmentEntry store = f.order(null, "RECEIVED", "product");
+			TicketInfo original = f.ticket();
+			assertTrue(f.receipts.saveSharedTicket("sale", original, "till"));
+			var result = f.pickup.transfer("customer", List.of(first.id, second.id), original, "sale", false, true,
+					"till", "0");
+			assertEquals("sale", result.sharedId());
+			assertEquals(1, original.getLinesCount(), "The live ticket is not mutated while preparing the draft");
+			TicketInfo saved = f.receipts.getSharedTicket("sale");
+			assertEquals("customer", saved.getCustomerId());
+			assertEquals(3, saved.getLinesCount());
+			for (int i = 1; i < 3; i++) {
+				assertEquals("product", saved.getLine(i).getProductID());
+				assertEquals(1, saved.getLine(i).getMultiply());
+				assertEquals(10, saved.getLine(i).getPrice());
+				assertEquals(0.21, saved.getLine(i).getTaxRate(), 0.00001);
+			}
+			assertEquals("DELIVERED", f.status(first));
+			assertEquals("DELIVERED", f.status(second));
+			assertEquals("PENDING", f.status(pending));
+			assertEquals("ORDERED", f.status(ordered));
+			assertEquals("RECEIVED", f.status(other));
+			assertEquals("RECEIVED", f.status(store));
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(first.id, second.id), saved,
+					"sale", false, true, "till", "0"));
+			assertEquals(3, f.receipts.getSharedTicket("sale").getLinesCount());
+			saved.removeLine(2);
+			assertTrue(f.receipts.saveSharedTicket("sale", saved, "till"));
+			assertTrue(f.receipts.deleteSharedTicket("sale", "till"));
+			assertEquals("DELIVERED", f.status(first));
+			assertEquals("DELIVERED", f.status(second));
+		}
+	}
+
+	@Test
+	void anyAssignedCustomerStartsANewSaleIncludingTheSameCustomer() throws Exception {
+		for (String assigned : List.of("customer", "other")) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", "product");
+				TicketInfo original = f.ticket();
+				original.setCustomer(f.sales.loadCustomerExt(assigned));
+				assertTrue(f.receipts.saveSharedTicket("original", original, "till"));
+				var result = f.pickup.transfer("customer", List.of(order.id), original, "original", false, true, "till",
+						"0");
+				assertNotEquals("original", result.sharedId());
+				assertEquals(assigned, f.receipts.getSharedTicket("original").getCustomerId());
+				assertEquals(1, f.receipts.getSharedTicket("original").getLinesCount());
+				assertFalse(f.receipts.isSharedTicketOwned("original", "till"), "The old sale is parked");
+				assertEquals("customer", result.ticket().getCustomerId());
+				assertEquals(1, result.ticket().getLinesCount());
+				assertEquals("0", result.ticket().getUser().getId());
+				assertEquals(2, f.receipts.getSharedTicketList().size());
+			}
+		}
+	}
+
+	@Test
+	void missingProductsAndStaleSnapshotsChangeNothing() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var known = f.order("customer", "RECEIVED", "product");
+			var manual = f.order("customer", "RECEIVED", null);
+			TicketInfo original = f.ticket();
+			assertTrue(f.receipts.saveSharedTicket("sale", original, "till"));
+			BasicException missing = assertThrows(CustomerOrderPickup.PickupException.class, () -> f.pickup
+					.transfer("customer", List.of(known.id, manual.id), original, "sale", false, true, "till", "0"));
+			assertTrue(missing.getMessage().contains("Manual request"));
+			assertEquals("RECEIVED", f.status(known));
+			assertEquals("RECEIVED", f.status(manual));
+			assertEquals(1, f.receipts.getSharedTicket("sale").getLinesCount());
+			assertThrows(BasicException.class,
+					() -> f.pickup.transfer("customer", List.of(known.id), original, "sale", false, true, "till", "0"),
+					"Do not silently skip an order from a stale screen");
+			assertEquals("RECEIVED", f.status(known));
+			assertFalse(f.session.isTransaction());
+		}
+	}
+
+	@Test
+	void failedTicketPersistenceRollsBackEveryDelivery() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var first = f.order("customer", "RECEIVED", "product");
+			var second = f.order("customer", "RECEIVED", "product");
+			TicketInfo original = f.ticket();
+			assertTrue(f.receipts.saveSharedTicket("sale", original, "other-till"));
+			// Delivery updates run before the rejected save, exercising rollback
+			// rather than merely failing product validation before any writes.
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(first.id, second.id),
+					original, "sale", false, true, "till", "0"));
+			assertEquals("RECEIVED", f.status(first));
+			assertEquals("RECEIVED", f.status(second));
+			assertEquals(1, f.receipts.getSharedTicket("sale").getLinesCount());
+			assertTrue(f.receipts.isSharedTicketOwned("sale", "other-till"));
+			assertFalse(f.session.isTransaction());
+		}
+	}
+
+	@Test
+	void concurrentTillsCannotTransferTheSameRequestsTwice() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var first = f.order("customer", "RECEIVED", "product");
+			var second = f.order("customer", "RECEIVED", "product");
+			List<String> ids = List.of(first.id, second.id);
+			TicketInfo original = f.ticket();
+			Session other = new Session(f.url, null, null);
+			var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+			var ready = new java.util.concurrent.CountDownLatch(2);
+			try {
+				List<java.util.concurrent.Future<Boolean>> results = new ArrayList<>();
+				for (Session session : List.of(f.session, other)) {
+					results.add(executor.submit(() -> {
+						DataLogicSales sales = new DataLogicSales();
+						sales.init(session);
+						DataLogicReceipts receipts = new DataLogicReceipts();
+						receipts.init(session);
+						DataLogicReplenishment orders = new DataLogicReplenishment() {
+							@Override
+							public List<ReplenishmentEntry> awaitingPickup(String customerId) throws BasicException {
+								List<ReplenishmentEntry> found = super.awaitingPickup(customerId);
+								ready.countDown();
+								try {
+									if (!ready.await(10, java.util.concurrent.TimeUnit.SECONDS))
+										throw new BasicException("Both tills must read before either writes");
+								} catch (InterruptedException ex) {
+									Thread.currentThread().interrupt();
+									throw new BasicException(ex);
+								}
+								return found;
+							}
+						};
+						orders.init(session);
+						try {
+							new CustomerOrderPickup(session, sales, receipts, orders).transfer("customer", ids,
+									original, UUID.randomUUID().toString(), false, true, "till", "0");
+							return true;
+						} catch (BasicException expected) {
+							return false;
+						}
+					}));
+				}
+				int successes = 0;
+				for (var result : results)
+					if (result.get(45, java.util.concurrent.TimeUnit.SECONDS))
+						successes++;
+				assertEquals(1, successes);
+				assertEquals(1, f.receipts.getSharedTicketList().size());
+				assertEquals("DELIVERED", f.status(first));
+				assertEquals("DELIVERED", f.status(second));
+				assertFalse(f.session.isTransaction());
+				assertFalse(other.isTransaction());
+			} finally {
+				executor.shutdownNow();
+				other.close();
+			}
+		}
+	}
+
+	@Test
+	void resumedSaleMustStillBeAvailableAndManualBarcodeCanResolve() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", null);
+			try (var sql = f.session.getConnection()
+					.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET MANUAL_EAN='pickup-code' WHERE ID=?")) {
+				sql.setString(1, order.id);
+				sql.executeUpdate();
+			}
+			TicketInfo original = f.ticket();
+			assertTrue(f.receipts.parkSharedTicket("sale", original, "till"));
+			assertNotNull(f.receipts.claimSharedTicket("sale", "other-till"));
+			assertThrows(BasicException.class,
+					() -> f.pickup.transfer("customer", List.of(order.id), original, "sale", true, true, "till", "0"));
+			assertTrue(f.receipts.isSharedTicketOwned("sale", "other-till"));
+			assertEquals("RECEIVED", f.status(order));
+			assertTrue(f.receipts.parkSharedTicket("sale", original, "other-till"));
+			var result = f.pickup.transfer("customer", List.of(order.id), original, "sale", true, true, "till", "0");
+			assertEquals(2, result.ticket().getLinesCount());
+			assertEquals("product", result.ticket().getLine(1).getProductID());
+			assertTrue(f.receipts.isSharedTicketOwned("sale", "till"));
+		}
+	}
+
+	@Test
+	void salesNavigationRecoversTheExactAnonymousTicketInBothBagModes() throws Exception {
+		for (boolean shared : new boolean[]{true, false}) {
+			for (boolean assigned : new boolean[]{true, false}) {
+				try (Fixture f = new Fixture()) {
+					var order = f.order("customer", "RECEIVED", "product");
+					SwingUtilities.invokeAndWait(() -> {
+						Editor editor = new Editor();
+						JTicketsBag bag = shared
+								? new JTicketsBagShared(f.app(), editor)
+								: new JTicketsBagSimple(f.app(), editor);
+						try {
+							bag.activate();
+							editor.ticket.setUser(new UserInfo("0", "Cashier"));
+							editor.ticket.addLine(f.ticket().getLine(0));
+							if (assigned)
+								editor.ticket.setCustomer(f.sales.loadCustomerExt("customer"));
+							assertTrue(bag.deactivate());
+							bag.activate();
+							assertEquals(0, editor.ticket.getLinesCount());
+							bag.pickupCustomerOrders("customer", List.of(order.id));
+							assertEquals(assigned ? 1 : 2, editor.ticket.getLinesCount());
+							assertEquals("customer", editor.ticket.getCustomerId());
+							assertEquals(shared ? assigned ? 2 : 1 : assigned ? 1 : 0,
+									f.receipts.getSharedTicketList().size());
+							assertEquals("DELIVERED", f.status(order));
+						} catch (Exception ex) {
+							throw new RuntimeException(ex);
+						} finally {
+							bag.deactivate(); // Stops the shared bag's ownership timer.
+						}
+					});
+				}
+			}
+		}
+	}
+
+	private static final class Editor implements TicketsEditor {
+		TicketInfo ticket;
+		public TicketInfo getActiveTicket() {
+			return ticket;
+		}
+		public void setActiveTicket(TicketInfo ticket, Object extension) {
+			this.ticket = ticket;
+		}
+		public void setTicketChangeListener(Runnable listener) {
+		}
+	}
+
+	private static final class Fixture implements AutoCloseable {
+		final String url;
+		final Session session;
+		final DataLogicSales sales = new DataLogicSales();
+		final DataLogicReceipts receipts = new DataLogicReceipts();
+		final DataLogicReplenishment orders = new DataLogicReplenishment();
+		final CustomerOrderPickup pickup;
+
+		Fixture() throws Exception {
+			url = "jdbc:derby:memory:pickup" + UUID.randomUUID() + ";create=true";
+			DatabaseMigrator.migrate(url, null, null);
+			session = new Session(url, null, null);
+			sales.init(session);
+			receipts.init(session);
+			orders.init(session);
+			pickup = new CustomerOrderPickup(session, sales, receipts, orders);
+			try (var sql = session.getConnection().createStatement()) {
+				sql.executeUpdate("INSERT INTO CUSTOMERS (ID, SEARCHKEY, NAME, VISIBLE, CURDEBT) "
+						+ "VALUES ('customer','pickup-customer','Anna',1,0), ('other','pickup-other','Joana',1,0)");
+				sql.executeUpdate("INSERT INTO TAXCATEGORIES (ID, NAME) VALUES ('pickup-tax','Pickup tax')");
+				sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, RATE) "
+						+ "VALUES ('pickup-tax','Pickup tax','pickup-tax',0.21)");
+				sql.executeUpdate(
+						"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, PRICEBUY, PRICESELL, CATEGORY, TAXCAT) "
+								+ "VALUES ('product','pickup-ref','pickup-code','Requested product',5,10,'gift-vouchers','pickup-tax')");
+			}
+		}
+
+		ReplenishmentEntry order(String customer, String status, String product) throws Exception {
+			ReplenishmentEntry entry = new ReplenishmentEntry();
+			entry.productId = product;
+			entry.name = "Requested product";
+			entry.customerId = customer;
+			entry.customerName = "Anna";
+			entry.manualDescription = product == null ? "Manual request" : null;
+			entry.createdBy = "0";
+			orders.add(entry);
+			if (!"PENDING".equals(status))
+				orders.updateStatus(entry.id, status, "0");
+			return entry;
+		}
+
+		String status(ReplenishmentEntry entry) throws Exception {
+			return orders.list("", "ALL", "ALL").stream().filter(e -> e.id.equals(entry.id)).findFirst()
+					.orElseThrow().status;
+		}
+
+		TicketInfo ticket() throws Exception {
+			TicketInfo ticket = new TicketInfo();
+			ticket.setUser(new UserInfo("0", "Cashier"));
+			ticket.addLine(new TicketLineInfo("Existing purchase", "pickup-tax", 1, 7,
+					new TaxesLogic(sales.getTaxList().list()).getTaxInfo("pickup-tax", ticket.getDate(), null)));
+			return ticket;
+		}
+
+		AppView app() {
+			AppConfig config = new AppConfig();
+			config.setProperty("terminal.id", "pickup-till");
+			AppUser user = new AppUser("0", "Cashier", null, null, AppUser.ROLE_SELLER, null) {
+				@Override
+				public boolean hasPermission(String permission) {
+					return true;
+				}
+			};
+			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{AppUserView.class},
+					(proxy, method, args) -> method.getName().equals("getUser") ? user : null);
+			DataLogicSystem system = new DataLogicSystem();
+			system.init(session);
+			return (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+					(proxy, method, args) -> switch (method.getName()) {
+						case "getSession" -> session;
+						case "getAppUserView" -> view;
+						case "getProperties" -> config;
+						case "getBean" -> args[0] == DataLogicSales.class
+								? sales
+								: args[0] == DataLogicReceipts.class
+										? receipts
+										: args[0] == DataLogicReplenishment.class ? orders : system;
+						default -> null;
+					});
+		}
+
+		public void close() throws Exception {
+			session.close();
+		}
+	}
+}

@@ -411,6 +411,10 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		ticket.setProperty(ACCOUNT_TAX_BREAKDOWN, actual);
 		ticket.setDate(editionDate);
 	}
+
+	protected void pickupCustomerOrders(String customerId, java.util.List<String> ids) throws BasicException {
+		m_ticketsbag.pickupCustomerOrders(customerId, ids);
+	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible
 	 * totals in sync.

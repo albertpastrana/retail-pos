@@ -1,0 +1,104 @@
+package com.openbravo.pos.customers;
+
+import com.openbravo.basic.BasicException;
+import com.openbravo.data.loader.Session;
+import com.openbravo.data.loader.Transaction;
+import com.openbravo.pos.forms.AppLocal;
+import com.openbravo.pos.forms.DataLogicSales;
+import com.openbravo.pos.inventory.DataLogicReplenishment;
+import com.openbravo.pos.inventory.ReplenishmentEntry;
+import com.openbravo.pos.sales.DataLogicReceipts;
+import com.openbravo.pos.ticket.LineDiscount;
+import com.openbravo.pos.sales.TaxesLogic;
+import com.openbravo.pos.ticket.ProductInfoExt;
+import com.openbravo.pos.ticket.TicketInfo;
+import com.openbravo.pos.ticket.TicketLineInfo;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
+
+/**
+ * Delivery ends the request immediately, not when the resulting sale is paid.
+ */
+public final class CustomerOrderPickup {
+	public static final class PickupException extends BasicException {
+		private PickupException(String message) {
+			super(message);
+		}
+	}
+	public record Result(String sharedId, TicketInfo ticket) {
+	}
+
+	private final Session session;
+	private final DataLogicSales sales;
+	private final DataLogicReceipts receipts;
+	private final DataLogicReplenishment orders;
+
+	public CustomerOrderPickup(Session session, DataLogicSales sales, DataLogicReceipts receipts,
+			DataLogicReplenishment orders) {
+		this.session = session;
+		this.sales = sales;
+		this.receipts = receipts;
+		this.orders = orders;
+	}
+
+	public Result transfer(String customerId, List<String> expectedIds, TicketInfo current, String currentId,
+			boolean reclaim, boolean shared, String host, String user) throws BasicException {
+		return new Transaction<Result>(session) {
+			@Override
+			protected Result transact() throws BasicException {
+				List<ReplenishmentEntry> received = orders.awaitingPickup(customerId);
+				if (expectedIds.isEmpty() || !received.stream().map(e -> e.id).sorted().toList()
+						.equals(expectedIds.stream().distinct().sorted().toList()))
+					throw changed();
+				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
+				if (customer == null || !customer.isVisible())
+					throw changed();
+				TicketInfo source = reclaim ? receipts.resumeParkedTicket(currentId, host) : current;
+				if (source == null || source.getTicketType() != TicketInfo.RECEIPT_NORMAL)
+					throw changed();
+				boolean newSale = source.getCustomer() != null;
+				TicketInfo draft = newSale ? new TicketInfo() : source.copyTicket();
+				if (newSale) {
+					draft.setUser(source.getUser());
+					draft.setActiveCash(source.getActiveCash());
+				}
+				draft.setCustomer(customer);
+				TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
+				for (ReplenishmentEntry entry : received) {
+					ProductInfoExt product = entry.productId == null
+							? entry.manualEan == null || entry.manualEan.isBlank()
+									? null
+									: sales.getProductInfoByCode(entry.manualEan)
+							: sales.getProductInfo(entry.productId);
+					if (product == null || product.isCom())
+						throw new PickupException(AppLocal.getIntString("customers.pickup.missingProduct",
+								entry.productId == null ? entry.manualDescription : entry.name));
+					var tax = taxes.getTaxInfo(product.getTaxCategoryID(), draft.getDate(), customer);
+					if (tax == null)
+						throw new PickupException(
+								AppLocal.getIntString("customers.pickup.missingProduct", product.getName()));
+					TicketLineInfo line = new TicketLineInfo(product, 1, product.getPriceSell(), tax,
+							(Properties) product.getProperties().clone());
+					if (LineDiscount.shouldApplyCatalogSale(product.getPriceSell(), product.getPriceSell(),
+							product.getSalePercent()))
+						LineDiscount.applyPercent(line, product.getSalePercent());
+					draft.addLine(line);
+				}
+				String targetId = newSale ? UUID.randomUUID().toString() : currentId;
+				// Neither publish a partial draft nor commit delivery separately from
+				// the shared sale. Conditional updates also reject concurrent pickups.
+				orders.deliverPickup(received, user);
+				if (newSale && !receipts.parkSharedTicket(currentId, source, host))
+					throw changed();
+				if (shared && !receipts.saveSharedTicket(targetId, draft, host))
+					throw changed();
+				return new Result(targetId, draft);
+			}
+		}.execute();
+	}
+
+	private static BasicException changed() {
+		return new PickupException(AppLocal.getIntString("customers.pickup.changed"));
+	}
+}

@@ -25,7 +25,18 @@ La cua compartida `PENDING_BARCODES` encara no està disponible. No assumeixis q
 4. Desa la sol·licitud. No cal introduir una quantitat: cada entrada oberta representa que cal reposar aquell producte o variant.
 5. Des de la llista, passa l'estat de **Pendent** a **Encarregat** quan s'hagi demanat al proveïdor i a **Rebut** quan arribi. Pots reobrir una entrada si l'encàrrec es cancel·la o no arriba.
 
-Una entrada amb clienta és un encàrrec o reserva informativa. No crea una venda, no reserva estoc i no crea un tiquet. Les entrades obertes del mateix producte es reutilitzen per evitar duplicats.
+Crear un encàrrec no crea una venda ni reserva estoc. Les reposicions obertes del mateix producte es reutilitzen per evitar duplicats; els encàrrecs de clienta són entrades separades.
+
+### Passar un encàrrec al tiquet
+
+1. A **Clientes**, selecciona la clienta. Al **Resum** o a **Encàrrecs**, prem **Passar al tiquet** quan hi hagi productes **Per recollir**.
+2. S'obre Vendes amb tots els encàrrecs rebuts d'aquesta clienta: una unitat per entrada, amb el preu actual del catàleg.
+3. Si el tiquet actual no tenia clienta, s'hi afegeixen els productes i s'hi assigna aquesta clienta. Si ja en tenia una, encara que sigui la mateixa, es conserva aparcat i se'n crea un de nou.
+4. Continua la venda i cobra amb normalitat.
+
+Els encàrrecs es marquen com a **Lliurats** en passar-los al tiquet. Treure un producte o cancel·lar la venda **no els reobre**. Els encàrrecs pendents o encara encarregats no es passen al tiquet.
+
+Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, primer dona'l d'alta amb el preu. Si el traspàs falla, no es lliura cap encàrrec.
 
 ## Entrada de mercaderia
 
