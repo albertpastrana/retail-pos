@@ -303,6 +303,11 @@ public class JTicketsBagShared extends JTicketsBag {
 		return m_sCurrentTicket;
 	}
 
+	public String getAccountTicketId() {
+		TicketInfo ticket = m_panelticket.getActiveTicket();
+		return currentTicketPersisted || ticket != null && ticket.getLinesCount() > 0 ? m_sCurrentTicket : null;
+	}
+
 	private void newTicket() {
 
 		if (saveCurrentTicket()) {

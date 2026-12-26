@@ -291,6 +291,7 @@ class ReplenishmentStatusTest {
 		assertThrows(com.openbravo.basic.BasicException.class,
 				() -> data.updateStatus(replenishment.id, "DELIVERED", "user"));
 
+		replenishment.updatedAt = data.list("", "ALL", "RECEIVED").get(0).updatedAt;
 		replenishment.customerId = "customer-1";
 		replenishment.customerName = "Customer";
 		replenishment.status = "RECEIVED";
