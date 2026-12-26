@@ -20,6 +20,11 @@ barcode recording, input handling or loyalty behaviour.
 Reserve two text lines using font metrics so showing and clearing feedback does
 not move the keypad. Preserve existing translations and theme behaviour.
 
+CI follow-up approved by the user: the new regression increases the test
+inventory from 369 to 370. Remove the hard-coded total from
+`verifyTestLaneCoverage`, retaining the requirement that every discovered test
+belongs to exactly one execution lane. Do not change lane membership.
+
 ## Done when
 
 - Unknown-barcode feedback appears between Code and the keypad and is not clipped.
@@ -49,3 +54,8 @@ not move the keypad. Preserve existing translations and theme behaviour.
   `build/reports/barcode-notice/`; inspected compact Catalan light and Spanish
   dark examples. These are isolated Swing layout renders, not a live database
   till session. Physical terminal checks were not performed.
+- CI follow-up: removed only the fixed inventory total from
+  `verifyTestLaneCoverage`; missing and duplicate lane assignments still fail.
+  `./gradlew verifyTestLaneCoverage fastTest check` passes. Isolated temporary
+  project probes confirm that an additional correctly assigned test is accepted
+  (371 methods) and that unassigned and duplicate assignments are both rejected.
