@@ -150,6 +150,21 @@ class CustomerOrderPickupIT {
 	}
 
 	@Test
+	void aDeletedPersistedSourceCannotBeRecreatedByPickup() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", "product");
+			TicketInfo original = f.ticket();
+			assertTrue(f.receipts.saveSharedTicket("sale", original, "till"));
+			assertTrue(f.receipts.deleteSharedTicket("sale", "till"));
+			assertThrows(BasicException.class,
+					() -> f.pickup.transfer("customer", List.of(order.id), original, "sale", true, true, "till", "0"));
+			assertTrue(f.receipts.getSharedTicketList().isEmpty());
+			assertEquals("RECEIVED", f.status(order));
+			assertFalse(f.session.isTransaction());
+		}
+	}
+
+	@Test
 	void concurrentTillsCannotTransferTheSameRequestsTwice() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var first = f.order("customer", "RECEIVED", "product");

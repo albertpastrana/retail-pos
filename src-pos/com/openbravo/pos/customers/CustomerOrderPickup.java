@@ -58,7 +58,7 @@ public final class CustomerOrderPickup {
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 				if (customer == null || !customer.isVisible())
 					throw changed();
-				TicketInfo source = reclaim ? receipts.resumeParkedTicket(currentId, host) : current;
+				TicketInfo source = reclaim ? receipts.reclaimParkedTicket(currentId, host) : current;
 				if (source == null || source.getTicketType() != TicketInfo.RECEIPT_NORMAL)
 					throw changed();
 				boolean newSale = source.getCustomer() != null;
@@ -102,9 +102,9 @@ public final class CustomerOrderPickup {
 				// Neither publish a partial draft nor commit delivery separately from
 				// the shared sale. Conditional updates also reject concurrent pickups.
 				orders.deliverPickup(received, user);
-				if (newSale && !receipts.parkSharedTicket(currentId, source, host))
+				if (newSale && !receipts.parkSharedTicket(currentId, source, host, !reclaim))
 					throw changed();
-				if (shared && !receipts.saveSharedTicket(targetId, draft, host))
+				if (shared && !receipts.saveSharedTicket(targetId, draft, host, newSale || !reclaim))
 					throw changed();
 				return new Result(targetId, draft, manualProducts);
 			}
