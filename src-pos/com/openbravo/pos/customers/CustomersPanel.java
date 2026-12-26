@@ -166,6 +166,8 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JLabel lastValue = new JLabel();
 	private final JButton newSale = new JButton(text("newSale"));
 	private final JButton newOrder = new JButton();
+	private final JButton pickupSummary = new JButton(text("pickupOrders"));
+	private final JButton pickupOrders = new JButton(text("pickupOrders"));
 	private final JTabbedPane tabs = new JTabbedPane();
 	private final JPanel accountTab = new JPanel(new BorderLayout());
 	private final JPanel summary = new JPanel(new BorderLayout(0, 12));
@@ -327,6 +329,22 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 				}
 			}
 		});
+		for (JButton pickup : List.of(pickupSummary, pickupOrders)) {
+			pickup.setToolTipText(text("pickupOrdersHint"));
+			pickup.setMargin(new Insets(12, 12, 12, 12));
+			Dimension preferred = pickup.getPreferredSize();
+			pickup.setPreferredSize(new Dimension(preferred.width,
+					Math.max(com.formdev.flatlaf.util.UIScale.scale(48), preferred.height)));
+			pickup.addActionListener(e -> {
+				if (selected == null)
+					return;
+				String customerId = selected.getId();
+				List<String> ids = orderHistory.getOrDefault(customerId, Collections.emptyList()).stream()
+						.filter(order -> "RECEIVED".equals(order.status)).map(order -> order.id).toList();
+				openSalesTask(JPanelTicketSales.class, () -> JPanelTicketSales.requestOrderPickup(customerId, ids),
+						"customers.pickup.error");
+			});
+		}
 		installActions();
 		setDetailEnabled(false);
 	}
@@ -788,6 +806,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 				() -> JPanelTicketEdits.requestReceiptBarcode("T" + ticket.getTicketId()));
 	}
 	private void openSalesTask(Class<? extends JPanelView> view, Runnable prepare) {
+		openSalesTask(view, prepare, "customer.loaderror");
+	}
+	private void openSalesTask(Class<? extends JPanelView> view, Runnable prepare, String errorKey) {
 		if (app == null || app.getAppUserView() == null)
 			return;
 		AppUserView current = app.getAppUserView();
@@ -821,8 +842,11 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 						else
 							app.getBean(JPanelTicketEdits.class).openRequestedReceipt();
 					} catch (BasicException | BeanFactoryException ex) {
-						JOptionPane.showMessageDialog(this, AppLocal.getIntString("customer.loaderror"), getTitle(),
-								JOptionPane.WARNING_MESSAGE);
+						JOptionPane.showMessageDialog(this,
+								ex instanceof CustomerOrderPickup.PickupException
+										? ex.getMessage()
+										: AppLocal.getIntString(errorKey),
+								getTitle(), JOptionPane.WARNING_MESSAGE);
 					}
 				}
 			}
@@ -892,7 +916,15 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		c.fill = GridBagConstraints.HORIZONTAL;
 		c.anchor = GridBagConstraints.NORTHWEST;
 		c.insets = new Insets(0, 0, 8, 0);
-		list.add(sectionLabel(pendingOnly ? "pendingOrders" : "orders"), c);
+		JPanel header = new JPanel(new BorderLayout(8, 0));
+		header.add(sectionLabel(pendingOnly ? "pendingOrders" : "orders"), BorderLayout.CENTER);
+		JButton pickup = pendingOnly ? pickupSummary : pickupOrders;
+		pickup.setVisible(orders.stream().anyMatch(order -> "RECEIVED".equals(order.status)));
+		pickup.setEnabled(selected != null && selected.isVisible() && app != null
+				&& (app.getAppUserView().getUser().isAdministrationMode()
+						|| app.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())));
+		header.add(pickup, BorderLayout.EAST);
+		list.add(header, c);
 		int row = 1;
 		for (ReplenishmentEntry order : orders) {
 			if (pendingOnly && "DELIVERED".equals(order.status))

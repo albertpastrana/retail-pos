@@ -47,6 +47,125 @@ import org.junit.jupiter.api.Test;
 
 class CustomersPanelLayoutTest {
 	@Test
+	void pickupActionFitsBothTabsAndKeyboardTransfersOnlyReceivedOrders() throws Exception {
+		RetailPOSTheme.registerDefaultsSource();
+		Locale previous = Locale.getDefault();
+		try {
+			for (boolean dark : new boolean[]{false, true}) {
+				UIManager.setLookAndFeel(dark ? new com.formdev.flatlaf.FlatDarkLaf() : new FlatLightLaf());
+				RetailPOSTheme.applyFonts();
+				for (String language : new String[]{"ca", "es", "en"}) {
+					AppLocal.setLocale(Locale.forLanguageTag(language));
+					SwingUtilities.invokeAndWait(() -> {
+						try {
+							CustomersPanel panel = new CustomersPanel();
+							String[] task = {null};
+							AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null) {
+								@Override
+								public boolean hasPermission(String permission) {
+									return true;
+								}
+							};
+							AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+									new Class<?>[]{AppUserView.class},
+									(proxy, method, args) -> switch (method.getName()) {
+										case "getUser" -> user;
+										case "showTask" -> {
+											task[0] = (String) args[0];
+											yield null;
+										}
+										default -> null;
+									});
+							AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(),
+									new Class<?>[]{AppView.class},
+									(proxy, method, args) -> "getAppUserView".equals(method.getName()) ? view : null);
+							Field appField = CustomersPanel.class.getDeclaredField("app");
+							appField.setAccessible(true);
+							appField.set(panel, app);
+							CustomerInfoExt customer = new CustomerInfoExt("anna");
+							customer.setName("Anna");
+							customer.setVisible(true);
+							ReplenishmentEntry received = order("Ready product");
+							received.id = "received";
+							received.status = "RECEIVED";
+							ReplenishmentEntry pending = order("Pending product");
+							pending.id = "pending";
+							@SuppressWarnings("unchecked")
+							Map<String, List<ReplenishmentEntry>> histories = field(panel, "orderHistory", Map.class);
+							histories.put("anna", List.of(pending, received));
+							Method show = CustomersPanel.class.getDeclaredMethod("showCustomer", CustomerInfoExt.class);
+							show.setAccessible(true);
+							show.invoke(panel, customer);
+							JTabbedPane tabs = field(panel, "tabs", JTabbedPane.class);
+							for (int width : new int[]{900, 1024, 1600}) {
+								panel.setSize(width, 800);
+								for (int tab : new int[]{0, 2}) {
+									tabs.setSelectedIndex(tab);
+									layoutTree(panel);
+									JButton pickup = field(panel, tab == 0 ? "pickupSummary" : "pickupOrders",
+											JButton.class);
+									assertTrue(pickup.isVisible());
+									assertTrue(pickup.isEnabled());
+									assertTrue(pickup.isFocusable());
+									assertEquals(AppLocal.getIntString("customers.screen.pickupOrders"),
+											pickup.getText());
+									assertTrue(pickup.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48));
+									assertTrue(pickup.getWidth() >= pickup.getPreferredSize().width);
+									Rectangle bounds = SwingUtilities.convertRectangle(pickup.getParent(),
+											pickup.getBounds(), panel);
+									assertTrue(bounds.x >= 0 && bounds.x + bounds.width <= width);
+									var image = new java.awt.image.BufferedImage(width, 800,
+											java.awt.image.BufferedImage.TYPE_INT_RGB);
+									var graphics = image.createGraphics();
+									panel.printAll(graphics);
+									graphics.dispose();
+									var directory = java.nio.file.Path.of("build", "screenshots",
+											"customer-order-pickup");
+									java.nio.file.Files.createDirectories(directory);
+									javax.imageio.ImageIO.write(image, "png",
+											directory.resolve(language + "-" + (dark ? "dark" : "light") + "-" + width
+													+ "-tab" + tab + ".png").toFile());
+								}
+							}
+							JButton pickup = field(panel, "pickupOrders", JButton.class);
+							pickup.getActionMap().get("pressed")
+									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "pressed"));
+							pickup.getActionMap().get("released")
+									.actionPerformed(new ActionEvent(pickup, ActionEvent.ACTION_PERFORMED, "released"));
+							assertEquals(com.openbravo.pos.sales.JPanelTicketSales.class.getName(), task[0]);
+							List<String> transferred = new java.util.ArrayList<>();
+							var consumer = new com.openbravo.pos.sales.JPanelTicketSales() {
+								{
+									m_App = app;
+								}
+								@Override
+								protected void pickupCustomerOrders(String customerId, List<String> ids) {
+									assertEquals("anna", customerId);
+									transferred.addAll(ids);
+								}
+							};
+							consumer.applyPendingCustomer();
+							consumer.applyPendingCustomer();
+							assertEquals(List.of("received"), transferred, "A navigation request is consumed once");
+							received.status = "DELIVERED";
+							show.invoke(panel, customer);
+							assertFalse(field(panel, "pickupOrders", JButton.class).isVisible());
+							assertFalse(field(panel, "pickupSummary", JButton.class).isVisible());
+						} catch (Exception ex) {
+							throw new RuntimeException(ex);
+						} finally {
+							com.openbravo.pos.sales.JPanelTicketSales.requestCustomer(null);
+						}
+					});
+				}
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+			UIManager.setLookAndFeel(new FlatLightLaf());
+		}
+	}
+
+	@Test
 	void purchasesOpenExistingTicketViewByKeyboardAndDoubleClick() throws Exception {
 		RetailPOSTheme.registerDefaultsSource();
 		UIManager.setLookAndFeel(new FlatLightLaf());
