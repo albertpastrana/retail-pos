@@ -95,6 +95,8 @@ class CustomerOrderPickupIT {
 			var result = f.pickup.transfer("customer", List.of(known.id, manual.id), original, "sale", false, true,
 					"till", "0");
 			assertEquals(List.of("Manual request"), result.manualProducts());
+			assertEquals(result.manualProducts(),
+					CustomerOrderPickup.manualProducts(f.receipts.getSharedTicket("sale")));
 			assertEquals(2, result.ticket().getLinesCount(),
 					"Do not invent a product line or price for the manual request");
 			assertEquals(2, f.receipts.getSharedTicket("sale").getLinesCount());
@@ -280,10 +282,20 @@ class CustomerOrderPickupIT {
 							resume.invoke(bag, result.sharedId());
 							assertEquals("customer", editor.ticket.getCustomerId());
 							assertEquals(0, editor.ticket.getLinesCount());
+							assertEquals(List.of(List.of("Manual request")), editor.reminders);
 							editor.ticket.addLine(f.ticket().getLine(0));
 							editor.listener.run();
 							assertEquals(1, f.receipts.getSharedTicket(result.sharedId()).getLinesCount(),
 									"The cashier can add and persist the product after the warning");
+							editor.ticket.removeLine(0);
+							editor.listener.run();
+							assertEquals(0, f.receipts.getSharedTicket(result.sharedId()).getLinesCount(),
+									"Removing the last line is not explicit cancellation");
+							assertTrue(bag.deactivate());
+							bag.activate();
+							resume.invoke(bag, result.sharedId());
+							assertEquals(List.of(List.of("Manual request"), List.of("Manual request")),
+									editor.reminders);
 						}
 						bag.deleteTicket();
 						assertTrue(f.receipts.getSharedTicketList().isEmpty(),
@@ -300,7 +312,7 @@ class CustomerOrderPickupIT {
 	}
 
 	@Test
-	void salesNavigationRecoversTheExactAnonymousTicketInBothBagModes() throws Exception {
+	void sharedNavigationRecoversTheExactTicketAndSimplePickupIsRefusedWithoutWrites() throws Exception {
 		for (boolean shared : new boolean[]{true, false}) {
 			for (boolean assigned : new boolean[]{true, false}) {
 				try (Fixture f = new Fixture()) {
@@ -316,14 +328,23 @@ class CustomerOrderPickupIT {
 							editor.ticket.addLine(f.ticket().getLine(0));
 							if (assigned)
 								editor.ticket.setCustomer(f.sales.loadCustomerExt("customer"));
+							if (!shared) {
+								TicketInfo source = editor.ticket;
+								assertThrows(BasicException.class,
+										() -> bag.pickupCustomerOrders("customer", List.of(order.id)));
+								assertSame(source, editor.ticket);
+								assertEquals(1, editor.ticket.getLinesCount());
+								assertTrue(f.receipts.getSharedTicketList().isEmpty());
+								assertEquals("RECEIVED", f.status(order));
+								return;
+							}
 							assertTrue(bag.deactivate());
 							bag.activate();
 							assertEquals(0, editor.ticket.getLinesCount());
 							bag.pickupCustomerOrders("customer", List.of(order.id));
 							assertEquals(assigned ? 1 : 2, editor.ticket.getLinesCount());
 							assertEquals("customer", editor.ticket.getCustomerId());
-							assertEquals(shared ? assigned ? 2 : 1 : assigned ? 1 : 0,
-									f.receipts.getSharedTicketList().size());
+							assertEquals(assigned ? 2 : 1, f.receipts.getSharedTicketList().size());
 							assertEquals("DELIVERED", f.status(order));
 						} catch (Exception ex) {
 							throw new RuntimeException(ex);
@@ -336,9 +357,86 @@ class CustomerOrderPickupIT {
 		}
 	}
 
+	@Test
+	void aFailedPickupRetainsTheSourceAcrossRepeatedNavigationAndRetry() throws Exception {
+		for (boolean assigned : new boolean[]{false, true}) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", "product");
+				SwingUtilities.invokeAndWait(() -> {
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(f.app(), editor);
+					try {
+						bag.activate();
+						editor.ticket.addLine(f.ticket().getLine(0));
+						if (assigned)
+							editor.ticket.setCustomer(f.sales.loadCustomerExt("customer"));
+						String originalId = bag.getCurrentTicketId();
+						for (int attempt = 0; attempt < 2; attempt++) {
+							assertTrue(bag.deactivate());
+							bag.activate();
+							assertThrows(BasicException.class,
+									() -> bag.pickupCustomerOrders("customer", List.of("stale-order")));
+							assertEquals("RECEIVED", f.status(order));
+						}
+						assertTrue(bag.deactivate());
+						bag.activate();
+						var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+						assertEquals(assigned ? 1 : 2, result.ticket().getLinesCount());
+						if (assigned) {
+							assertNotEquals(originalId, result.sharedId());
+							assertEquals(1, f.receipts.getSharedTicket(originalId).getLinesCount());
+						} else
+							assertEquals(originalId, result.sharedId());
+						assertEquals(assigned ? 2 : 1, f.receipts.getSharedTicketList().size());
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					} finally {
+						bag.deactivate();
+					}
+				});
+			}
+		}
+	}
+
+	@Test
+	void retainedLinesUseTheAssignedCustomersTaxBeforePersistence() throws Exception {
+		try (Fixture f = new Fixture()) {
+			try (var sql = f.session.getConnection().createStatement()) {
+				sql.executeUpdate("INSERT INTO TAXCUSTCATEGORIES (ID, NAME) VALUES ('pickup-special','Special')");
+				sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, CUSTCATEGORY, RATE) "
+						+ "VALUES ('pickup-special','Special','pickup-tax','pickup-special',0.10)");
+			}
+			DataLogicSales sales = new DataLogicSales() {
+				@Override
+				public com.openbravo.pos.customers.CustomerInfoExt loadCustomerExt(String id) throws BasicException {
+					var customer = super.loadCustomerExt(id);
+					customer.setTaxCustomerID("pickup-special");
+					return customer;
+				}
+			};
+			sales.init(f.session);
+			var order = f.order("customer", "RECEIVED", "product");
+			TicketInfo original = f.ticket();
+			assertEquals(0.21, original.getLine(0).getTaxRate(), 0.00001);
+			var result = new CustomerOrderPickup(f.session, sales, f.receipts, f.orders).transfer("customer",
+					List.of(order.id), original, "sale", false, true, "till", "0");
+			TicketInfo saved = f.receipts.getSharedTicket("sale");
+			for (int index = 0; index < result.ticket().getLinesCount(); index++) {
+				assertEquals(0.10, result.ticket().getLine(index).getTaxRate(), 0.00001);
+				assertEquals(result.ticket().getLine(index).getTaxRate(), saved.getLine(index).getTaxRate());
+			}
+			assertEquals(18.70, saved.getTotal(), 0.00001);
+			assertEquals(result.ticket().getTotal(), saved.getTotal(), 0.00001);
+		}
+	}
+
 	private static final class Editor implements TicketsEditor {
 		TicketInfo ticket;
 		Runnable listener;
+		final List<List<String>> reminders = new ArrayList<>();
+		public void showPickupReminder(TicketInfo ticket) {
+			reminders.add(CustomerOrderPickup.manualProducts(ticket));
+		}
 		public TicketInfo getActiveTicket() {
 			return ticket;
 		}

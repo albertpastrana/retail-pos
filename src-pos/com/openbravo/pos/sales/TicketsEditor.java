@@ -26,6 +26,9 @@ public interface TicketsEditor {
 	default void validateAccountRestore(TicketInfo ticket) throws com.openbravo.basic.BasicException {
 	}
 
+	default void showPickupReminder(TicketInfo ticket) {
+	}
+
 	public void setActiveTicket(TicketInfo oTicket, Object oTicketExt); // el ticket mas informacion extra...
 	public TicketInfo getActiveTicket();
 	public void setTicketChangeListener(Runnable listener);

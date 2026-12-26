@@ -38,6 +38,10 @@ Els encàrrecs es marquen com a **Lliurats** en passar-los al tiquet. Treure un 
 
 Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, els altres productes es passen igualment. Un avís mostra els que has d'afegir manualment al tiquet; no se n'inventa el preu. Tots els encàrrecs rebuts queden **Lliurats**, també els que has d'afegir manualment. Si tots són manuals, s'obre el tiquet amb la clienta perquè els hi afegeixis. Si falla el desament del traspàs, no es lliura cap encàrrec.
 
+El recordatori dels productes manuals queda desat amb el tiquet i es torna a mostrar quan es recupera o es passa a una altra caixa. Comprova que tots hi són abans de cobrar; el programa no comprova automàticament que els hagis afegit.
+
+Aquesta acció requereix el mode de tiquets **Standard**, amb desament i recuperació de tiquets compartits; no està disponible en mode **Simple**. Actualitza totes les caixes que comparteixen tiquets abans d'utilitzar-la. Abans de tornar a una versió anterior, resol o cancel·la explícitament els tiquets buits d'encàrrecs amb la versió nova.
+
 ## Entrada de mercaderia
 
 L'entrada de mercaderia es registra des de **Estoc → Diari d'estoc**. Marcar una reposició com a **Rebuda** no actualitza l'estoc. Una comanda és una intenció de compra; una entrada al diari és el moviment que omple l'estoc.

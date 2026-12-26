@@ -148,9 +148,18 @@ class CustomersPanelLayoutTest {
 										}
 										default -> null;
 									});
+							String[] bagMode = {"standard"};
+							var properties = (com.openbravo.pos.forms.AppProperties) Proxy.newProxyInstance(
+									getClass().getClassLoader(),
+									new Class<?>[]{com.openbravo.pos.forms.AppProperties.class},
+									(proxy, method, args) -> "getProperty".equals(method.getName())
+											&& "machine.ticketsbag".equals(args[0]) ? bagMode[0] : null);
 							AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(),
-									new Class<?>[]{AppView.class},
-									(proxy, method, args) -> "getAppUserView".equals(method.getName()) ? view : null);
+									new Class<?>[]{AppView.class}, (proxy, method, args) -> switch (method.getName()) {
+										case "getAppUserView" -> view;
+										case "getProperties" -> properties;
+										default -> null;
+									});
 							Field appField = CustomersPanel.class.getDeclaredField("app");
 							appField.setAccessible(true);
 							appField.set(panel, app);
@@ -223,6 +232,15 @@ class CustomersPanelLayoutTest {
 							consumer.applyPendingCustomer();
 							consumer.applyPendingCustomer();
 							assertEquals(List.of("received"), transferred, "A navigation request is consumed once");
+							bagMode[0] = "simple";
+							show.invoke(panel, customer);
+							for (String name : List.of("pickupSummary", "pickupOrders")) {
+								JButton disabled = field(panel, name, JButton.class);
+								assertTrue(disabled.isVisible());
+								assertFalse(disabled.isEnabled());
+								assertEquals(AppLocal.getIntString("customers.pickup.requiresShared"),
+										disabled.getToolTipText());
+							}
 							received.status = "DELIVERED";
 							show.invoke(panel, customer);
 							assertFalse(field(panel, "pickupOrders", JButton.class).isVisible());
