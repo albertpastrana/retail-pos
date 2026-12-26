@@ -127,6 +127,17 @@ class CustomerAccountNavigationTest {
 					assertThat(confirm.isEnabled()).isFalse();
 					invoke(panel, "save");
 					assertThat(panel.getResult()).isNull();
+					permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of("payment." + tender,
+							CustomersPanel.class.getName(), "com.openbravo.pos.sales.JPanelTicketEdits")));
+					invoke(panel, "update");
+					assertThat(confirm.isEnabled()).as("receipt history alone cannot collect").isFalse();
+					invoke(panel, "save");
+					assertThat(panel.getResult()).isNull();
+					permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of("payment." + tender,
+							"com.openbravo.pos.sales.JPanelTicketEdits", "sales.EditTicket")));
+					invoke(panel, "update");
+					assertThat(confirm.isEnabled()).as("receipt edit authority can collect without sales.Total")
+							.isTrue();
 					permissions.set(fixture.user, grantedPermissions);
 					invoke(panel, "update");
 					confirm.doClick(0);
@@ -287,16 +298,37 @@ class CustomerAccountNavigationTest {
 						AppLocal.getIntString("customer.account.statement"))).isNull();
 				assertThat(field(panel, "activeVisit")).isNull();
 				// Explicit list selection acknowledges switching away from the request.
+				assertThat(((javax.swing.JTable) field(panel, "table")).getSelectedRow()).isEqualTo(-1);
 				var select = CustomersPanel.class.getDeclaredMethod("selectId", String.class);
 				select.setAccessible(true);
 				select.invoke(panel, previous);
-				invoke(panel, "selectionChanged");
 				assertThat(field(panel, "requestedCustomerId")).isNull();
 				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(previous);
 				assertThat(findButton((JPanel) field(panel, "accountTab"),
 						AppLocal.getIntString("customer.account.statement"))).isNotNull();
 				return null;
 			});
+			try (var sql = fixture.session.getConnection()
+					.prepareStatement("UPDATE CUSTOMERS SET VISIBLE = ? WHERE ID = ?")) {
+				sql.setBoolean(1, false);
+				sql.setString(2, previous);
+				sql.executeUpdate();
+			}
+			for (int refresh = 0; refresh < 2; refresh++) {
+				edt(() -> {
+					invoke(panel, "loadCustomers");
+					return null;
+				});
+				awaitLoaded(panel);
+				edt(() -> {
+					assertThat(((javax.swing.JTable) field(panel, "table")).getRowCount()).isPositive();
+					assertThat(((javax.swing.JTable) field(panel, "table")).getSelectedRow()).isEqualTo(-1);
+					assertThat(field(panel, "selected")).isNull();
+					assertThat(findButton((JPanel) field(panel, "accountTab"),
+							AppLocal.getIntString("customer.account.statement"))).isNull();
+					return null;
+				});
+			}
 		}
 	}
 

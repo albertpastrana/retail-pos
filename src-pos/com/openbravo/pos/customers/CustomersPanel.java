@@ -206,6 +206,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final Timer searchTimer;
 	private JPanelTicketSales.CustomerAccountRequest returnRequest;
 	private String requestedCustomerId;
+	private boolean initialSelectionAllowed = true;
 	private Component normalTop;
 	private Component normalBody;
 	private CustomerVisitPanel activeVisit;
@@ -1222,11 +1223,21 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 						if (selected == null || !selectId(selected.getId()))
 							table.clearSelection();
 					} else {
-						if (selected == null || !selectId(selected.getId()))
-							table.setRowSelectionInterval(0, 0);
-						showCustomer(model.customers.get(table.convertRowIndexToModel(table.getSelectedRow())));
+						if (selected != null && !selectId(selected.getId())) {
+							table.clearSelection();
+							clearDetail();
+						} else if (selected == null && !initialSelectionAllowed) {
+							table.clearSelection();
+							clearDetail();
+						} else {
+							if (selected == null)
+								table.setRowSelectionInterval(0, 0);
+							showCustomer(model.customers.get(table.convertRowIndexToModel(table.getSelectedRow())));
+						}
 					}
 				} catch (Exception e) {
+					if (requestedCustomerId != null)
+						table.clearSelection();
 					state.setForeground(RetailPOSColors.dangerText());
 					state.setText(text("loadError"));
 				} finally {
@@ -1268,6 +1279,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		return false;
 	}
 	private void showCustomer(CustomerInfoExt c) {
+		initialSelectionAllowed = false;
 		if (selected == null || !java.util.Objects.equals(selected.getId(), c.getId()))
 			accountStatus = null;
 		selected = c;

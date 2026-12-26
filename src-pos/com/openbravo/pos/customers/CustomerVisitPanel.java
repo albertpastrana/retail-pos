@@ -1001,7 +1001,8 @@ public final class CustomerVisitPanel extends JPanel {
 	static boolean hasTicketAuthority(AppView app) {
 		var user = app.getAppUserView().getUser();
 		return user.hasPermission(com.openbravo.pos.sales.JPanelTicketSales.class.getName())
-				|| user.hasPermission(com.openbravo.pos.sales.JPanelTicketEdits.class.getName());
+				|| user.hasPermission(com.openbravo.pos.sales.JPanelTicketEdits.class.getName())
+						&& (user.hasPermission("sales.EditTicket") || user.hasPermission("sales.RefundTicket"));
 	}
 	private String blockReason() {
 		var user = app.getAppUserView().getUser();
