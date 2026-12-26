@@ -295,7 +295,7 @@ class ReplenishmentStatusTest {
 		replenishment.customerId = "customer-1";
 		replenishment.customerName = "Customer";
 		replenishment.status = "RECEIVED";
-		data.update(replenishment, "user");
+		data.update(replenishment, "user", "RECEIVED");
 		data.updateStatus(replenishment.id, "DELIVERED", "user");
 		assertEquals("DELIVERED", data.list("", "ALL", "DELIVERED").get(0).status);
 		assertEquals(receivedAt, data.list("", "ALL", "DELIVERED").get(0).receivedAt);

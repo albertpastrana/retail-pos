@@ -530,9 +530,11 @@ public class JTicketsBagShared extends JTicketsBag {
 		try {
 			result = pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, true);
 		} catch (BasicException failure) {
-			suspendedTicket = source;
-			suspendedTicketId = sourceId;
-			suspendedTicketPersisted = reclaim;
+			if (source != null) {
+				suspendedTicket = source;
+				suspendedTicketId = sourceId;
+				suspendedTicketPersisted = reclaim;
+			}
 			pickupRecovery = true;
 			pickupFromSuspended = true;
 			throw failure;
