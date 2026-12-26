@@ -25,6 +25,8 @@ If another till changes and parks that sale again, Back to sale refuses the chan
 
 While the customer requested from Sales is loading, account actions are unavailable; the previous customer's account cannot be printed or collected. If pending customer edits defer the request, save or cancel them. Explicitly selecting a customer from the list switches away from the request.
 
+After a load error, select the customer again in the list. If a refresh or filter removes the selected customer, the detail clears rather than opening another account automatically; select the next customer explicitly.
+
 In Simple ticket mode, opening Sales normally also restores that draft. Starting a new sale or leaving the operator session asks for confirmation before discarding its items; cancel to keep the draft.
 
 If **Back to sale** fails in Simple mode, **Recover items without customer** offers a separate confirmation. It restores the items without using stale customer data and makes no payment or account change. Current taxes without a customer apply: review the total and select a customer again if needed. Cancelling leaves the original draft available for retry. This recovery does not detach shared parked tickets.
@@ -91,6 +93,8 @@ Without return permission, the item list is hidden but authorised collections re
 Plain collections require the selected tender's permission and supervisor approval in seller sessions, not full-sale permission. Item returns retain their additional full-sale and receipt-return permissions.
 
 Collecting or returning also requires permission to open Sales or receipt correction. Access to Customers alone still allows viewing the account and printing its statement, but does not grant collection authority.
+
+Receipt-history access alone does not count as correction authority: that route additionally requires permission to edit or refund a receipt.
 
 That task permission is the collection gate in Customers: a receipt-correction-authorised collector does not also need an eligible correction receipt open. Collection still checks the current account and cash session transactionally and retains tender, seller and supervisor controls; it does not correct a receipt.
 

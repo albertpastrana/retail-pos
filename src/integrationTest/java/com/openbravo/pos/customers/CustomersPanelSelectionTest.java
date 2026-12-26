@@ -47,7 +47,7 @@ class CustomersPanelSelectionTest {
 	}
 
 	@Test
-	void initialSelectionShowsFirstCustomerAndAllowsReselectingIt() throws Exception {
+	void initialSelectionShowsFirstCustomerButFilteringRequiresExplicitSelection() throws Exception {
 		CustomersPanel panel = new CustomersPanel();
 		Field customers = CustomersPanel.class.getDeclaredField("customers");
 		customers.setAccessible(true);
@@ -84,11 +84,14 @@ class CustomersPanelSelectionTest {
 			assertEquals("Aina", title.getText());
 			search.setText("Berta");
 		});
-		awaitTitle(title, "Berta");
+		awaitRows(table, 1);
+		awaitTitle(title, "");
 		assertEquals(2, activityLoads.get(), "Searching reuses the loaded order and ticket snapshot");
 		SwingUtilities.invokeAndWait(() -> {
 			assertEquals(1, table.getRowCount());
-			assertEquals(0, table.getSelectedRow());
+			assertEquals(-1, table.getSelectedRow());
+			table.setRowSelectionInterval(0, 0);
+			assertEquals("Berta", title.getText());
 			search.setText("nobody");
 		});
 		awaitTitle(title, "");
@@ -96,7 +99,13 @@ class CustomersPanelSelectionTest {
 			assertEquals(0, table.getRowCount());
 			search.setText("Berta");
 		});
-		awaitTitle(title, "Berta");
+		awaitRows(table, 1);
+		awaitTitle(title, "");
+		SwingUtilities.invokeAndWait(() -> {
+			assertEquals(-1, table.getSelectedRow());
+			table.setRowSelectionInterval(0, 0);
+			assertEquals("Berta", title.getText());
+		});
 	}
 
 	@Test
