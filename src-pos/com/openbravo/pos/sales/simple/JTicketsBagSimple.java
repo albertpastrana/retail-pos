@@ -56,13 +56,15 @@ public class JTicketsBagSimple extends JTicketsBag {
 	}
 
 	@Override
-	public void pickupCustomerOrders(String customerId, java.util.List<String> ids)
-			throws com.openbravo.basic.BasicException {
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids) throws com.openbravo.basic.BasicException {
 		TicketInfo current = m_panelticket.getActiveTicket();
 		if (current != null && current.getLinesCount() == 0 && current.getCustomer() == null && suspendedTicket != null)
 			current = suspendedTicket;
-		pickupCustomerOrders(customerId, ids, current, java.util.UUID.randomUUID().toString(), false, false);
+		var result = pickupCustomerOrders(customerId, ids, current, java.util.UUID.randomUUID().toString(), false,
+				false);
 		suspendedTicket = null;
+		return result;
 	}
 
 	protected JComponent getBagComponent() {

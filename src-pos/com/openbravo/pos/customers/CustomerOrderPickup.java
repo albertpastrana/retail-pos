@@ -14,6 +14,7 @@ import com.openbravo.pos.ticket.ProductInfoExt;
 import com.openbravo.pos.ticket.TicketInfo;
 import com.openbravo.pos.ticket.TicketLineInfo;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -26,7 +27,10 @@ public final class CustomerOrderPickup {
 			super(message);
 		}
 	}
-	public record Result(String sharedId, TicketInfo ticket) {
+	public record Result(String sharedId, TicketInfo ticket, List<String> manualProducts) {
+		public Result {
+			manualProducts = List.copyOf(manualProducts);
+		}
 	}
 
 	private final Session session;
@@ -65,13 +69,22 @@ public final class CustomerOrderPickup {
 				}
 				draft.setCustomer(customer);
 				TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
+				List<String> manualProducts = new ArrayList<>();
 				for (ReplenishmentEntry entry : received) {
 					ProductInfoExt product = entry.productId == null
 							? entry.manualEan == null || entry.manualEan.isBlank()
 									? null
 									: sales.getProductInfoByCode(entry.manualEan)
 							: sales.getProductInfo(entry.productId);
-					if (product == null || product.isCom())
+					if (product == null) {
+						String name = entry.productId == null ? entry.manualDescription : entry.name;
+						String code = entry.productId == null ? entry.manualEan : entry.ean;
+						if (name == null || name.isBlank())
+							name = AppLocal.getIntString("customers.pickup.unnamedProduct");
+						manualProducts.add(name + (code == null || code.isBlank() ? "" : " (" + code + ")"));
+						continue;
+					}
+					if (product.isCom())
 						throw new PickupException(AppLocal.getIntString("customers.pickup.missingProduct",
 								entry.productId == null ? entry.manualDescription : entry.name));
 					var tax = taxes.getTaxInfo(product.getTaxCategoryID(), draft.getDate(), customer);
@@ -93,7 +106,7 @@ public final class CustomerOrderPickup {
 					throw changed();
 				if (shared && !receipts.saveSharedTicket(targetId, draft, host))
 					throw changed();
-				return new Result(targetId, draft);
+				return new Result(targetId, draft, manualProducts);
 			}
 		}.execute();
 	}

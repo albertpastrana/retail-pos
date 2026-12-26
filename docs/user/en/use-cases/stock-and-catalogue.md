@@ -36,7 +36,7 @@ Creating a customer order does not create a sale or reserve stock. Open store re
 
 Orders are marked **Delivered** as soon as they are transferred. Removing a product or cancelling the sale **does not reopen them**. Pending orders and orders still with the supplier are not transferred.
 
-If a manual product cannot be identified by its barcode or no longer exists in the catalogue, register it with its price first. A failed transfer does not deliver any orders.
+If a manual product cannot be identified by its barcode or no longer exists in the catalogue, the other products are still transferred. A warning lists the products you need to add manually; no price is invented. All received orders become **Delivered**, including those you must add manually. If every product is manual, the customer ticket opens ready for you to add them. A failed transfer save does not deliver any orders.
 
 ## Receiving stock
 

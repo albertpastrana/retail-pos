@@ -21,8 +21,16 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   when appending, rather than silently using the newly activated empty sale.
 - Delivery is final at transfer time. Removing lines or cancelling the sale
   never reopens an order.
-- Prepare every product first; an unresolved manual/deleted product must show
-  an actionable error, not silently disappear or receive an invented price.
+- Manual-review correction (2026-12-26): transfer resolvable products normally.
+  If a manual/deleted product cannot be resolved, show its name in an explicit
+  warning asking the cashier to add it manually. Do not invent a price or block
+  the rest of the transfer. All received requests still become delivered,
+  including the products the cashier must add manually.
+- The all-manual case must open the correct customer sale without inserting
+  artificial product lines. Its empty shared ticket must remain recoverable
+  when parked and must not be orphaned when cancelled.
+- The pickup caption must remain fully visible after font, scale or look-and-feel
+  changes; do not cache its preferred width during construction.
 - Persist shared-ticket contents and delivery together; reject duplicate or
   stale pickup attempts. A failed transfer must not deliver any orders.
 - Preserve existing local work and the separate customer-account redesign.
@@ -39,6 +47,10 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   attempts, and no reopening after later ticket edits.
 - Rendered layout checks cover English, Spanish and Catalan, both themes,
   keyboard activation and touch-sized controls.
+- Mixed and entirely manual pickups produce a named manual-entry warning after
+  a successful transfer; failures produce no success warning and deliver nothing.
+- Rendered button checks assert the actual laid-out caption is not ellipsized,
+  including after a font change, rather than comparing to a cached width.
 
 ## Verification
 
@@ -75,7 +87,18 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   `https://github.com/albertpastrana/retail-pos/actions/runs/51932422426`,
   `https://github.com/albertpastrana/retail-pos/actions/runs/51932428258`.
   PR: `https://github.com/albertpastrana/retail-pos/pull/229`.
-  This final verification-note update changes no implementation or tests.
+  Those CI results apply to the original implementation; the follow-up
+  verification is recorded below.
+- Manual-review follow-up: `spotlessApply`, the targeted pickup/customer-layout/
+  selection/shared-ticket/status suites, `fastTest`, `check` and
+  `verifyTestLaneCoverage` pass after both corrections.
+  Button screenshots now use a font enlarged after construction and assert
+  Swing's actual laid-out caption is unabridged in all three languages/themes
+  and widths. Mixed/all-manual and deleted-product tests verify the named warning
+  result, final delivery, preserving an existing customer sale, and parking,
+  resuming, adding the first line to and cancelling an empty shared sale.
+  The sales-screen warning is tested to occur once after success and never
+  after a failed transfer. Physical manual re-testing remains unperformed.
 - No migration or production database change is involved. Existing local test
   database containers were already running and are not task-owned.
 
@@ -87,3 +110,7 @@ received requests and saves the shared ticket in the same transaction. The
 ticket bags preserve/recover the source sale across navigation and publish the
 draft only after success. No payment or cancellation hooks reopen requests.
 English and Catalan stock/order guides describe the new flow.
+The pickup buttons retain content-derived widths after font changes.
+Unresolvable products are listed in a post-transfer manual-entry warning instead
+of blocking the transfer. Empty all-manual customer sales remain recoverable and
+cancellable; no artificial product lines or prices are inserted.
