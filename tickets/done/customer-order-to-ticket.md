@@ -60,6 +60,14 @@ pickup to a sale, assigns the customer and marks those orders delivered.
 - Keep each manual reminder associated with its original customer after customer
   reassignment or subsequent pickup. Label reminders for other customers with
   their original name, preserving the requested anonymous-sale append contract.
+- Third review: retain a suspended source even if Sales fails before bag
+  activation and pickup is called with no active ticket. Direct entry updates
+  must check expected status as well as timestamp, including second-precision MySQL.
+- Shared Sales operators are fulfillment delegates for the minimum manual-entry
+  handoff attached to a shared sale: product description/code and original customer
+  identity when different from the sale customer. Do not copy request notes,
+  supplier/contact data or order history. Reading that sale handoff does not grant
+  pickup/delivery authority, which still requires Sales and Replenishment.
 
 ## Done when
 
@@ -156,6 +164,14 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   and per-reminder customer provenance across reassignment and another pickup.
   The existing direct-update status fixture now reloads its version after changing
   status. Physical checks remain unperformed; fresh CI/CodeRabbit are merge gates.
+- Third review corrections verified after rebase onto `origin/main` at `a5fb199f`,
+  retaining the new `SaleCustomerActions` dialog and both Derby lane entries.
+  Formatting, pickup/shared/account navigation, `SaleCustomerActionsTest`, all
+  Replenishment integration suites, rendered layout, `fastTest`, `check` and lane
+  coverage pass together. New regressions cover pickup before bag activation,
+  subsequent navigation/retry, and stale direct updates when the stored timestamp
+  is unchanged (whole-second precision). Shared handoff readership and its
+  deliberately minimal fields are documented. Fresh remote CI/review still required.
 
 ## Shipped
 

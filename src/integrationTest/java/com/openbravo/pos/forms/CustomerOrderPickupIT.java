@@ -19,6 +19,46 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void aPickupBeforeBagActivationDoesNotEraseTheSuspendedSale() throws Exception {
+		for (boolean assigned : new boolean[]{false, true}) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", "product");
+				SwingUtilities.invokeAndWait(() -> {
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(f.app(), editor);
+					try {
+						bag.activate();
+						editor.ticket.addLine(f.ticket().getLine(0));
+						if (assigned)
+							editor.ticket.setCustomer(f.sales.loadCustomerExt("customer"));
+						String originalId = bag.getCurrentTicketId();
+						assertTrue(bag.deactivate());
+						assertNull(editor.ticket);
+						// Sales failed before bag.activate(), but navigation still invokes pickup.
+						assertThrows(BasicException.class,
+								() -> bag.pickupCustomerOrders("customer", List.of(order.id)));
+						assertEquals("RECEIVED", f.status(order));
+						assertTrue(bag.deactivate());
+						bag.activate();
+						var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+						assertEquals(assigned ? 1 : 2, result.ticket().getLinesCount());
+						if (assigned) {
+							assertNotEquals(originalId, result.sharedId());
+							assertEquals(1, f.receipts.getSharedTicket(originalId).getLinesCount());
+						} else
+							assertEquals(originalId, result.sharedId());
+						assertEquals(assigned ? 2 : 1, f.receipts.getSharedTicketList().size());
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					} finally {
+						bag.deactivate();
+					}
+				});
+			}
+		}
+	}
+
+	@Test
 	void aStaleOrderEditorCannotUndoCommittedPickup() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var order = f.order("customer", "RECEIVED", "product");
@@ -28,7 +68,14 @@ class CustomerOrderPickupIT {
 					"other", "Joana", null, "RECEIVED", "0", stale.updatedAt, stale.status));
 			assertThrows(BasicException.class, () -> f.orders.updateDetailsAndStatus(stale.id, "Stale form",
 					stale.customerId, stale.customerName, "RECEIVED", "0", stale.updatedAt, stale.status));
-			assertThrows(BasicException.class, () -> f.orders.update(stale, "0"));
+			// Emulate a second-precision database storing the same version on pickup.
+			try (var sql = f.session.getConnection()
+					.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET UPDATED_AT=? WHERE ID=?")) {
+				sql.setTimestamp(1, (java.sql.Timestamp) stale.updatedAt);
+				sql.setString(2, stale.id);
+				sql.executeUpdate();
+			}
+			assertThrows(BasicException.class, () -> f.orders.update(stale, "0", stale.status));
 			assertEquals("DELIVERED", f.status(order));
 			var saved = f.orders.list("", "ALL", "ALL").stream().filter(e -> e.id.equals(order.id)).findFirst()
 					.orElseThrow();
