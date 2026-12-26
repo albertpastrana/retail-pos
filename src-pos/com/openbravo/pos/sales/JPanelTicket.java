@@ -2007,7 +2007,6 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 	private void btnCustomerActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnCustomerActionPerformed
 
 		try {
-			boolean openFinder = m_oTicket.getCustomer() == null;
 			if (m_oTicket.getCustomer() != null) {
 				boolean canOpenAccount = canOpenCustomerAccount();
 				SaleCustomerActions.Action action = SaleCustomerActions.show(this, m_oTicket.getCustomer().getName(),
@@ -2025,18 +2024,14 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 					return;
 				} else if (action == SaleCustomerActions.Action.REMOVE) {
 					m_oTicket.setCustomer(null);
-					openFinder = false;
 				} else {
 					return;
 				}
-			}
-			if (openFinder) {
+			} else {
 				JCustomerFinder finder = JCustomerFinder.getCustomerFinder(this, dlCustomers);
-				finder.search(m_oTicket.getCustomer());
+				finder.search(null);
 				finder.setVisible(true);
-				if (finder.isRemoveRequested()) {
-					m_oTicket.setCustomer(null);
-				} else if (finder.getSelectedCustomer() != null) {
+				if (finder.getSelectedCustomer() != null) {
 					m_oTicket.setCustomer(dlSales.loadCustomerExt(finder.getSelectedCustomer().getId()));
 				}
 			}
