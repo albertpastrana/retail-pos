@@ -19,6 +19,8 @@ The customer has one account balance. A sale on account increases it; an account
 
 Go to **Customers**, select the customer and open **Account**, or press the debt metric. This shows the balance, debt limit, movements and statement-print action.
 
+Printing a statement reloads the account first, including collections or returns saved by another till since you opened it. If that read fails, nothing is printed; reopen the account and retry.
+
 If a sale already has a customer, press the customer button and choose **Open account**. The **Back to sale** bar retains the sale context; use it to recover the same ticket with its items and customer. If another till has taken the ticket, the POS warns you.
 
 If another till changes and parks that sale again, Back to sale refuses the changed version. Open Sales and review it in the parked tickets list before continuing. If the customer cannot be reloaded, the original return context is kept for retry.
