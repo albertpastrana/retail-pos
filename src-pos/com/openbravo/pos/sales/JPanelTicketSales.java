@@ -216,6 +216,24 @@ public class JPanelTicketSales extends JPanelTicket {
 	}
 
 	protected void showManualPickupWarning(java.util.List<String> products) {
+		showManualPickupMessage(products, "customers.pickup.manualProducts");
+	}
+
+	@Override
+	public void showPickupReminder(TicketInfo ticket) {
+		java.util.List<String> products = com.openbravo.pos.customers.CustomerOrderPickup.manualProducts(ticket);
+		if (!products.isEmpty())
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				if (getActiveTicket() == ticket)
+					showManualPickupReminder(products);
+			});
+	}
+
+	protected void showManualPickupReminder(java.util.List<String> products) {
+		showManualPickupMessage(products, "customers.pickup.manualReminder");
+	}
+
+	private void showManualPickupMessage(java.util.List<String> products, String messageKey) {
 		javax.swing.JTextArea list = new javax.swing.JTextArea(String.join("\n", products),
 				Math.max(3, Math.min(8, products.size())), 36);
 		list.setEditable(false);
@@ -223,8 +241,8 @@ public class JPanelTicketSales extends JPanelTicket {
 		list.setWrapStyleWord(true);
 		list.setCaretPosition(0);
 		javax.swing.JOptionPane.showMessageDialog(this,
-				new Object[]{AppLocal.getIntString("customers.pickup.manualProducts"),
-						new javax.swing.JScrollPane(list), AppLocal.getIntString("customers.pickup.manualDelivered")},
+				new Object[]{AppLocal.getIntString(messageKey), new javax.swing.JScrollPane(list),
+						AppLocal.getIntString("customers.pickup.manualDelivered")},
 				AppLocal.getIntString("customers.screen.pickupOrders"), javax.swing.JOptionPane.WARNING_MESSAGE);
 	}
 

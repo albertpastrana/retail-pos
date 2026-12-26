@@ -928,7 +928,11 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		header.add(sectionLabel(pendingOnly ? "pendingOrders" : "orders"), BorderLayout.CENTER);
 		JButton pickup = pendingOnly ? pickupSummary : pickupOrders;
 		pickup.setVisible(orders.stream().anyMatch(order -> "RECEIVED".equals(order.status)));
-		pickup.setEnabled(selected != null && selected.isVisible() && app != null
+		boolean sharedPickup = app == null || app.getProperties() == null
+				|| !"simple".equals(app.getProperties().getProperty("machine.ticketsbag"));
+		pickup.setToolTipText(
+				sharedPickup ? text("pickupOrdersHint") : AppLocal.getIntString("customers.pickup.requiresShared"));
+		pickup.setEnabled(selected != null && selected.isVisible() && app != null && sharedPickup
 				&& (app.getAppUserView().getUser().isAdministrationMode()
 						|| app.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())));
 		header.add(pickup, BorderLayout.EAST);
