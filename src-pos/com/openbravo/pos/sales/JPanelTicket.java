@@ -314,6 +314,20 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 	protected abstract void resetSouthComponent();
 
+	private boolean restoringAccount;
+	private boolean recoveringItems;
+
+	public boolean restoreItemsWithoutCustomer(TicketInfo snapshot) throws BasicException {
+		if (snapshot == null || snapshot.getCustomer() != null)
+			return false;
+		recoveringItems = true;
+		try {
+			return restoreTicket(null, snapshot);
+		} finally {
+			recoveringItems = false;
+		}
+	}
+
 	public void setActiveTicket(TicketInfo oTicket, Object oTicketExt) {
 
 		m_oTicket = oTicket;
@@ -323,7 +337,8 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 			// Asign preeliminary properties to the receipt
 			m_oTicket.setUserIfAbsent(m_App.getAppUserView().getUser().getTicketUserInfo());
 			m_oTicket.setActiveCash(m_App.getActiveCashIndex());
-			m_oTicket.setDate(new Date()); // Set the edition date.
+			if (!restoringAccount)
+				m_oTicket.setDate(new Date()); // Set the edition date.
 			applyLoyaltyConfig(m_oTicket);
 		}
 
@@ -343,7 +358,28 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 	}
 
 	public boolean restoreTicket(String sharedId, TicketInfo snapshot) throws BasicException {
-		return m_ticketsbag.restoreTicket(sharedId, snapshot);
+		restoringAccount = true;
+		try {
+			return m_ticketsbag.restoreTicket(sharedId, snapshot);
+		} finally {
+			restoringAccount = false;
+		}
+	}
+
+	@Override
+	public void validateAccountRestore(TicketInfo ticket) throws BasicException {
+		Date editionDate = new Date();
+		for (TicketLineInfo line : ticket.getLines()) {
+			TaxInfo effective = taxeslogic.getTaxInfo(line.getProductTaxCategoryID(), editionDate,
+					ticket.getCustomer());
+			if (effective == null
+					|| !recoveringItems && (!java.util.Objects.equals(effective.getId(), line.getTaxInfo().getId())
+							|| Double.compare(effective.getRate(), line.getTaxInfo().getRate()) != 0))
+				throw new BasicException(AppLocal.getIntString("customer.account.taxchanged"));
+			if (recoveringItems)
+				line.setTaxInfo(effective);
+		}
+		ticket.setDate(editionDate);
 	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible
@@ -406,6 +442,8 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 			// Refresh ticket taxes
 			for (TicketLineInfo line : m_oTicket.getLines()) {
+				if (restoringAccount)
+					continue; // Already validated before the account restore claim committed.
 				line.setTaxInfo(taxeslogic.getTaxInfo(line.getProductTaxCategoryID(), m_oTicket.getDate(),
 						m_oTicket.getCustomer()));
 			}

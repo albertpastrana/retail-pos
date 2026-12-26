@@ -122,7 +122,8 @@ public final class CustomerAccountPanel extends JPanel {
 		actions.add(print);
 		actions.add(state);
 		content.add(actions, BorderLayout.SOUTH);
-		collect.setEnabled(account != null && account.storedBalance().signum() > 0);
+		collect.setEnabled(
+				account != null && account.storedBalance().signum() > 0 && CustomerVisitPanel.hasTicketAuthority(app));
 		print.setEnabled(account != null);
 		collect.addActionListener(event -> showVisit());
 		print.addActionListener(event -> printStatement());

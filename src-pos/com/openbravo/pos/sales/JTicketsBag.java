@@ -88,6 +88,7 @@ public abstract class JTicketsBag extends JPanel {
 				throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customer.loaderror"));
 			ticket.setCustomer(customer);
 		}
+		m_panelticket.validateAccountRestore(ticket);
 	}
 
 	protected abstract JComponent getBagComponent();
