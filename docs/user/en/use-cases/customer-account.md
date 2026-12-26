@@ -23,6 +23,8 @@ If a sale already has a customer, press the customer button and choose **Open ac
 
 If another till changes and parks that sale again, Back to sale refuses the changed version. Open Sales and review it in the parked tickets list before continuing. If the customer cannot be reloaded, the original return context is kept for retry.
 
+While the customer requested from Sales is loading, account actions are unavailable; the previous customer's account cannot be printed or collected. If pending customer edits defer the request, save or cancel them. Explicitly selecting a customer from the list switches away from the request.
+
 In Simple ticket mode, opening Sales normally also restores that draft. Starting a new sale or leaving the operator session asks for confirmation before discarding its items; cancel to keep the draft.
 
 If **Back to sale** fails in Simple mode, **Recover items without customer** offers a separate confirmation. It restores the items without using stale customer data and makes no payment or account change. Current taxes without a customer apply: review the total and select a customer again if needed. Cancelling leaves the original draft available for retry. This recovery does not detach shared parked tickets.

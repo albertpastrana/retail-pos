@@ -36,6 +36,7 @@ public final class CustomerAccountPanel extends JPanel {
 	private CustomerAccount account;
 	private java.util.function.Consumer<CustomerVisitPanel> visitHost;
 	private CustomerVisitPanel visitPanel;
+	private java.util.function.BooleanSupplier actionGuard = () -> true;
 
 	public CustomerAccountPanel(AppView app, CustomerInfoExt customer, Runnable updated) {
 		this.app = app;
@@ -48,6 +49,9 @@ public final class CustomerAccountPanel extends JPanel {
 
 	public void setVisitHost(java.util.function.Consumer<CustomerVisitPanel> host) {
 		visitHost = host;
+	}
+	public void setActionGuard(java.util.function.BooleanSupplier guard) {
+		actionGuard = guard;
 	}
 	public void setStatus(String message) {
 		state.setText(message == null ? " " : "<html>" + message + "</html>");
@@ -147,6 +151,8 @@ public final class CustomerAccountPanel extends JPanel {
 	}
 
 	private void showVisit() {
+		if (!actionGuard.getAsBoolean())
+			return;
 		try {
 			visitPanel = new CustomerVisitPanel(app, customer, () -> {
 				showAccount();
@@ -168,7 +174,7 @@ public final class CustomerAccountPanel extends JPanel {
 	}
 
 	private void printStatement() {
-		if (account == null)
+		if (account == null || !actionGuard.getAsBoolean())
 			return;
 		try {
 			TicketParser printer = new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class));

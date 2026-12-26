@@ -192,6 +192,8 @@ class CustomerAccountNavigationTest {
 		try (var fixture = new Fixture()) {
 			String previous = CustomerVisitIT.customer(fixture.session);
 			String requested = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, previous, 1, 50);
+			CustomerVisitIT.sale(fixture.sales, requested, 1, 50);
 			CustomersPanel panel = edt(() -> {
 				var screen = new CustomersPanel();
 				screen.init(fixture.app);
@@ -204,8 +206,15 @@ class CustomerAccountNavigationTest {
 				fixture.customers.delayNextLoad();
 				String target = dirty ? previous : requested;
 				edt(() -> {
+					var staleAccount = (com.openbravo.pos.customers.CustomerAccountPanel) ((JPanel) field(panel,
+							"accountTab")).getComponent(0);
 					JPanelTicketSales.requestCustomerAccount(fixture.owner, target, null, new TicketInfo());
 					panel.activate();
+					assertThat(findButton((JPanel) field(panel, "accountTab"),
+							AppLocal.getIntString("customer.account.statement"))).isNull();
+					findButton(staleAccount, AppLocal.getIntString("customer.account.statement")).doClick(0);
+					findButton(staleAccount, AppLocal.getIntString("customer.visit.action")).doClick(0);
+					assertThat(field(panel, "activeVisit")).isNull();
 					return null;
 				});
 				assertThat(fixture.customers.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
@@ -232,6 +241,8 @@ class CustomerAccountNavigationTest {
 							assertThat(((javax.swing.JTextField) field(panel, "name")).getText())
 									.isEqualTo("New edit while account loads");
 							assertThat(field(panel, "requestedCustomerId")).isEqualTo(previous);
+							assertThat(findButton((JPanel) field(panel, "accountTab"),
+									AppLocal.getIntString("customer.account.statement"))).isNull();
 							((javax.swing.JTextField) field(panel, "name"))
 									.setText((String) field(panel, "originalName"));
 							invoke(panel, "loadCustomers");
@@ -261,6 +272,31 @@ class CustomerAccountNavigationTest {
 					return null;
 				});
 			}
+			fixture.customers.delayNextLoad();
+			edt(() -> {
+				JPanelTicketSales.requestCustomerAccount(fixture.owner, requested, null, new TicketInfo());
+				panel.activate();
+				return null;
+			});
+			assertThat(fixture.customers.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			fixture.customers.release.countDown();
+			awaitLoaded(panel);
+			edt(() -> {
+				assertThat(field(panel, "requestedCustomerId")).isEqualTo(requested);
+				assertThat(findButton((JPanel) field(panel, "accountTab"),
+						AppLocal.getIntString("customer.account.statement"))).isNull();
+				assertThat(field(panel, "activeVisit")).isNull();
+				// Explicit list selection acknowledges switching away from the request.
+				var select = CustomersPanel.class.getDeclaredMethod("selectId", String.class);
+				select.setAccessible(true);
+				select.invoke(panel, previous);
+				invoke(panel, "selectionChanged");
+				assertThat(field(panel, "requestedCustomerId")).isNull();
+				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(previous);
+				assertThat(findButton((JPanel) field(panel, "accountTab"),
+						AppLocal.getIntString("customer.account.statement"))).isNotNull();
+				return null;
+			});
 		}
 	}
 
@@ -669,7 +705,8 @@ class CustomerAccountNavigationTest {
 			awaitLoaded(panel);
 			fixture.customers.delayNextLoad();
 			edt(() -> {
-				JPanelTicketSales.requestCustomerAccount(fixture.owner, second, null, new TicketInfo());
+				// An ordinary refresh may retain the bound account; an explicit
+				// Sales request is separately tested to remove all account actions.
 				panel.activate();
 				return null;
 			});
@@ -696,9 +733,9 @@ class CustomerAccountNavigationTest {
 			});
 			awaitLoaded(panel);
 			edt(() -> {
-				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(second);
+				assertThat(((CustomerInfoExt) field(panel, "selected")).getId()).isEqualTo(first);
 				var account = ((JPanel) field(panel, "accountTab")).getComponent(0);
-				assertThat(((CustomerInfoExt) field(account, "customer")).getId()).isEqualTo(second);
+				assertThat(((CustomerInfoExt) field(account, "customer")).getId()).isEqualTo(first);
 				assertThat(((javax.swing.JLabel) field(panel, "detailTitle")).getText())
 						.isEqualTo(((CustomerInfoExt) field(panel, "selected")).getName());
 				return null;

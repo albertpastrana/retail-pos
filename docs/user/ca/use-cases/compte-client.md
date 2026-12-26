@@ -23,6 +23,8 @@ Si ja tens una venda oberta amb la clienta seleccionada, prem el botó de la cli
 
 Si una altra caixa modifica la venda i la torna a aparcar, Torna a la venda rebutja la versió modificada. Entra a Vendes i revisa-la a la llista de tiquets aparcats abans de continuar. Si no es poden recarregar les dades de la clienta, es conserva el context original per reintentar-ho.
 
+Mentre es carrega el client demanat des de Vendes, les accions del compte no estan disponibles: no es pot imprimir ni cobrar el compte anterior. Si hi ha canvis pendents del client que ajornen la petició, desa'ls o cancel·la'ls. Seleccionar explícitament un client de la llista abandona la petició.
+
 En el mode de tiquets Simple, entrar normalment a Vendes també recupera l'esborrany. Si inicies una venda nova o surts de la sessió de l'operador, es demana confirmació abans de descartar-ne els articles; cancel·la per conservar l'esborrany.
 
 Si **Torna a la venda** falla en mode Simple, **Recupera articles sense client** ofereix una confirmació separada. Recupera els articles sense dades antigues del client i no cobra res ni modifica cap compte. S'apliquen els impostos actuals sense client: revisa el total i torna a seleccionar un client si cal. Cancel·lar conserva l'esborrany original per reintentar-ho. Aquesta recuperació no desvincula els tiquets aparcats compartits.

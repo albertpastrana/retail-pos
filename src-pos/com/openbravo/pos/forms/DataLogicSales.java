@@ -177,6 +177,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	 * through redemption.
 	 */
 	public final void lockGiftVouchers(java.util.Collection<String> codes) throws BasicException {
+		if (codes.stream().anyMatch(code -> code == null || code.isBlank()))
+			throw new BasicException(AppLocal.getIntString("message.vouchercoderequired"));
 		for (String code : new java.util.TreeSet<>(codes))
 			new PreparedSentence(s, "UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE CODE = ?",
 					SerializerWriteString.INSTANCE).exec(code);
@@ -1371,6 +1373,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	 */
 	public final CashSession replaceTicket(TicketInfo replacement, TicketInfo previous, String location,
 			String terminal) throws BasicException {
+		validatePaymentTotals(replacement);
 		return new Transaction<CashSession>(s) {
 			@Override
 			protected CashSession transact() throws BasicException {
@@ -1392,8 +1395,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 				var voucherCodes = new java.util.ArrayList<String>(issuedGiftVoucherCodes(current.getId()));
 				java.util.stream.Stream.concat(current.getPayments().stream(), replacement.getPayments().stream())
-						.filter(p -> "paperin".equals(p.getName())).map(PaymentInfo::getTransactionID)
-						.forEach(voucherCodes::add);
+						.filter(p -> "paperin".equals(p.getName()) && p.getTransactionID() != null)
+						.map(PaymentInfo::getTransactionID).forEach(voucherCodes::add);
 				lockGiftVouchers(voucherCodes);
 				deleteTicket(current, location);
 				if (replacement.getCustomerId() != null)
@@ -1562,6 +1565,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	static void validatePaymentTotals(TicketInfo ticket) throws BasicException {
 		double vouchers = 0.0;
 		for (PaymentInfo payment : ticket.getPayments()) {
+			if ("paperin".equals(payment.getName())
+					&& (payment.getTransactionID() == null || payment.getTransactionID().isBlank()))
+				throw new BasicException(AppLocal.getIntString("message.vouchercoderequired"));
 			if (ExternalVoucher.PAYMENT.equals(payment.getName())) {
 				vouchers += payment.getTotal();
 				double remaining = ticket.getTicketType() == TicketInfo.RECEIPT_PAYMENT
