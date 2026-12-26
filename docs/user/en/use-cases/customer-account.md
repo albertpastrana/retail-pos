@@ -74,7 +74,7 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 ## Return items and collect the remainder
 
 1. Press **Collect or return**.
-2. Each item has a **Keeps | Returns** selector. The dark option is selected; **Keeps** is the initial choice. Choose **Returns** only for goods being brought back. This defaults to the whole unit; for a fractional return, edit the quantity that appears below.
+2. Single-unit lines have a **Keeps | Returns** selector. The dark option is selected; **Keeps** is the initial choice. Choose **Returns** only for goods being brought back. This defaults to the whole unit; for a fractional return, edit the quantity that appears below. For multi-unit or fractional lines, use the quantity controls in the next step.
 3. For a line with multiple or fractional units, use **− / +** or touch the quantity and enter it with the keypad. Check **Returns n of total**; decimal quantities such as `0.25` are supported.
 4. Review **Returned value** and **To pay**. **Pay now** updates to the remaining debt.
 5. If debt remains, choose **Pays in full**, **Not paying today**, or enter another amount.
