@@ -208,6 +208,13 @@ public final class CustomerVisit {
 					throw changed();
 				BigDecimal available = current.debt();
 				CashSession cash = null;
+				// Match ordinary saves/replacements: vouchers precede every stock write,
+				// including the returns saved before this visit's collection receipt.
+				Set<String> voucherCodes = new TreeSet<>();
+				for (var part : parts)
+					if ("paperin".equals(part.tender()))
+						voucherCodes.add(voucherCode(part));
+				sales.lockGiftVouchers(voucherCodes);
 				for (TicketInfo refund : refunds) {
 					BigDecimal value = CustomerAccount.money(-refund.getTotal());
 					BigDecimal reduction = value.min(available);

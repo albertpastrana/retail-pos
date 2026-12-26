@@ -181,6 +181,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			new PreparedSentence(s, "UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE CODE = ?",
 					SerializerWriteString.INSTANCE).exec(code);
 	}
+	private java.util.List<String> issuedGiftVoucherCodes(String receiptId) throws BasicException {
+		return new PreparedSentence(s, "SELECT CODE FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?",
+				SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(receiptId);
+	}
 
 	public final GiftVoucherInfo findGiftVoucher(String code) throws BasicException {
 		Object[] voucher = (Object[]) new PreparedSentence(s,
@@ -1063,6 +1067,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
 				validateLinkedReturn(ticket, null);
 				boolean accountReduction = reduceCustomerAccount(ticket);
+				// Every receipt path acquires its complete voucher set before stock.
+				lockGiftVouchers(ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()))
+						.map(PaymentInfo::getTransactionID).toList());
 
 				// Set Receipt Id
 				if (ticket.getTicketId() == 0) {
@@ -1152,8 +1159,6 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				}
 
-				lockGiftVouchers(ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()))
-						.map(PaymentInfo::getTransactionID).toList());
 				SentenceExec paymentinsert = new PreparedSentence(s,
 						"INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL, TRANSID, RETURNMSG, PAYMENTLABEL) VALUES (?, ?, ?, ?, ?, ?, ?)",
 						SerializerWriteParams.INSTANCE);
@@ -1385,9 +1390,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
 				if (!linked.isEmpty())
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
-				lockGiftVouchers(java.util.stream.Stream
-						.concat(current.getPayments().stream(), replacement.getPayments().stream())
-						.filter(p -> "paperin".equals(p.getName())).map(PaymentInfo::getTransactionID).toList());
+				var voucherCodes = new java.util.ArrayList<String>(issuedGiftVoucherCodes(current.getId()));
+				java.util.stream.Stream.concat(current.getPayments().stream(), replacement.getPayments().stream())
+						.filter(p -> "paperin".equals(p.getName())).map(PaymentInfo::getTransactionID)
+						.forEach(voucherCodes::add);
+				lockGiftVouchers(voucherCodes);
 				deleteTicket(current, location);
 				if (replacement.getCustomerId() != null)
 					replacement.setCustomer(loadCustomerExt(replacement.getCustomerId()));
@@ -1478,6 +1485,10 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
+				var voucherCodes = new java.util.ArrayList<String>(issuedGiftVoucherCodes(ticket.getId()));
+				ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()) && p.getTransactionID() != null)
+						.map(PaymentInfo::getTransactionID).forEach(voucherCodes::add);
+				lockGiftVouchers(voucherCodes);
 
 				Integer issuedVouchers = (Integer) new PreparedSentence(s,
 						"SELECT COUNT(*) FROM GIFTVOUCHERS WHERE ISSUEDRECEIPT = ?", SerializerWriteString.INSTANCE,
@@ -1524,9 +1535,6 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				}
 
-				lockGiftVouchers(ticket.getPayments().stream()
-						.filter(p -> "paperin".equals(p.getName()) && p.getTransactionID() != null)
-						.map(PaymentInfo::getTransactionID).toList());
 				for (PaymentInfo p : ticket.getPayments()) {
 					if ("paperin".equals(p.getName()) && p.getTransactionID() != null) {
 						new PreparedSentence(s, "UPDATE GIFTVOUCHERS SET BALANCE = BALANCE + ? WHERE CODE = ?",

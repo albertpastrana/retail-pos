@@ -196,6 +196,7 @@ class CustomerVisitIT {
 
 	private void serializedMixedCollection(Fixture fixture, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {
+		replacementAndSaleUseOneVoucherStockOrder(fixture, sales);
 		voucherWriteLockSurvivesLookupClose(fixture, sales);
 		String code = issueAccountVoucher(fixture.session, sales);
 		String customer = customer(fixture.session);
@@ -268,6 +269,112 @@ class CustomerVisitIT {
 		assertThat(count(fixture.session, "RECEIPTS")).isEqualTo(receipts);
 		assertThat(visit.load(rejected)).isEqualTo(before);
 		assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
+	}
+
+	private void replacementAndSaleUseOneVoucherStockOrder(Fixture fixture, DataLogicSales sales) throws Exception {
+		String code = issueAccountVoucher(fixture.session, sales);
+		var original = voucherStockSale(code, 10);
+		sales.saveTicket(original, "0");
+		var replacement = original.copyTicket();
+		double stockBefore = stock(fixture.session);
+		var contender = new Session(fixture.url, fixture.user, fixture.password);
+		var other = new DataLogicSales();
+		other.init(contender);
+		var voucherHeld = new java.util.concurrent.CountDownLatch(1);
+		var releaseCorrection = new java.util.concurrent.CountDownLatch(1);
+		var saleRequestedVoucher = new java.util.concurrent.CountDownLatch(1);
+		var paused = new java.util.concurrent.atomic.AtomicBoolean();
+		var saleTouchedStock = new java.util.concurrent.atomic.AtomicBoolean();
+		Connection first = observeReceiptLocks(fixture.session, sql -> {
+		}, sql -> {
+			if (sql.startsWith("UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE")
+					&& paused.compareAndSet(false, true)) {
+				voucherHeld.countDown();
+				try {
+					if (!releaseCorrection.await(15, java.util.concurrent.TimeUnit.SECONDS))
+						throw new IllegalStateException("Correction was not released");
+				} catch (InterruptedException exception) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(exception);
+				}
+			}
+		});
+		Connection second = observeReceiptLocks(contender, sql -> {
+			if (sql.startsWith("UPDATE STOCKCURRENT"))
+				saleTouchedStock.set(true);
+			if (sql.startsWith("UPDATE GIFTVOUCHERS"))
+				saleRequestedVoucher.countDown();
+		}, sql -> {
+		});
+		var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+		try {
+			var correction = executor.submit(() -> sales.replaceTicket(replacement, original, "0", null));
+			assertThat(voucherHeld.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			var concurrent = voucherStockSale(code, 5);
+			var sale = executor.submit(() -> {
+				other.saveTicket(concurrent, "0");
+				return concurrent;
+			});
+			assertThat(saleRequestedVoucher.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			// A correction holds V before its stock write. The ordinary sale must
+			// wait for V without first taking P, rather than forming P -> V -> P.
+			assertThat(saleTouchedStock.get()).isFalse();
+			releaseCorrection.countDown();
+			correction.get(20, java.util.concurrent.TimeUnit.SECONDS);
+			assertThat(sale.get(20, java.util.concurrent.TimeUnit.SECONDS)).isSameAs(concurrent);
+			assertThat(saleTouchedStock.get()).isTrue();
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(15);
+			assertThat(stock(fixture.session)).isEqualTo(stockBefore - 1);
+			assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, replacement.getTicketId())).isNotNull();
+			assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, concurrent.getTicketId())).isNotNull();
+		} finally {
+			releaseCorrection.countDown();
+			executor.shutdownNow();
+			executor.awaitTermination(25, java.util.concurrent.TimeUnit.SECONDS);
+			var field = Session.class.getDeclaredField("m_c");
+			field.setAccessible(true);
+			field.set(fixture.session, first);
+			field.set(contender, second);
+			contender.close();
+		}
+	}
+
+	private static TicketInfo voucherStockSale(String code, double amount) {
+		var ticket = new TicketInfo();
+		ticket.setUser(new UserInfo("0", "Administrator"));
+		ticket.setActiveCash("visit-cash");
+		var tax = new TaxInfo("000", "Tax Exempt", "000", new java.util.Date(0), null, null, 0, false, 0);
+		ticket.addLine(new TicketLineInfo("gift-voucher-10", "Fictional stocked item", "000", 1, amount, tax));
+		ticket.getPayments().add(new PaymentInfoTicket(amount, "paperin", code, 0));
+		return ticket;
+	}
+
+	private Connection observeReceiptLocks(Session session, java.util.function.Consumer<String> before,
+			java.util.function.Consumer<String> after) throws Exception {
+		Connection physical = session.getConnection();
+		Connection observed = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+					Object result = invokeJdbc(physical, method, args);
+					if (method.getName().equals("prepareStatement")) {
+						String sql = (String) args[0];
+						PreparedStatement statement = (PreparedStatement) result;
+						return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+								new Class<?>[]{PreparedStatement.class}, (ignored, call, values) -> {
+									boolean execute = call.getName().startsWith("execute");
+									if (execute)
+										before.accept(sql);
+									Object value = invokeJdbc(statement, call, values);
+									if (execute)
+										after.accept(sql);
+									return value;
+								});
+					}
+					return result;
+				});
+		var field = Session.class.getDeclaredField("m_c");
+		field.setAccessible(true);
+		field.set(session, observed);
+		return physical;
 	}
 
 	private void voucherWriteLockSurvivesLookupClose(Fixture fixture, DataLogicSales sales) throws Exception {
