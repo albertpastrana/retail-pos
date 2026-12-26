@@ -86,7 +86,15 @@ Changes to the debt model or the database schema, and correcting existing receip
 - Rendered checks at 900, 1024 and 1600 px wide in English, Spanish and Catalan, light and dark, show no cut labels. Keyboard, focus and 48 px touch targets are checked.
 - The user guides for the customer account describe the new steps in Catalan and English.
 
-## Verification in progress
+## Shipped
+
+- Implemented in PR #225: one integrated account workspace in Customers, atomic mixed-tender collections and linked returns, current statements, and guarded same-sale restoration/recovery. Key paths are `CustomerAccountPanel`, `CustomerVisitPanel`, `CustomerVisit`, `CustomerAccountPrint`, `CustomersPanel`, `JPanelTicket`, `DataLogicSales` and `DataLogicReceipts`.
+- Automated evidence covers the observable account/settlement/restore checks, supervisor/card cancellation, stale reads and permissions, voucher concurrency, and fictional EN/CA/ES light/dark layouts at 900/1024/1600 px, including focus routing and 48 px controls. EN/CA guides and fictional screenshots are updated; complete website/PDF/link/browser build passed.
+- All CI lanes for `1e239ac6` passed. CodeRabbit completed its requested review at 2026-12-26 16:21:14Z (check run `160695166980`); its substantive published summary marks that commit reviewed and reports no new inline corrections. No new nonempty PR-review object was emitted. The summary retains the already accepted Customers/correction permission policies, correction-context exclusion and external-issuer manual-reconciliation risks; these are documented scope/rollout obligations, not unaddressed implementation findings.
+- Rebased onto `origin/main` at `f5070ae6` after new barcode-notice work and the removal of the fixed test-count assertion. Resolved only repeated historical test-count conflicts by retaining main's exactly-one-lane validation without a fixed count. Post-rebase source changes versus `1e239ac6` are main's changes only. Post-rebase format, lane coverage, check, full fast tests, sixteen navigation cases, mixed UI matrix, settlement/shared/layout and Sales catalog layout tests pass together. Final rebased-head CI/review and authorised rebase merge remain delivery gates.
+- Full desktop E2E and physical printer/touch/scanner checks remain unverified after native macOS focus/AWT failures; no pass is claimed. Crash logs remain untracked and excluded. No production schema, role migration or database cleanup is part of this delivery.
+
+## Verification history
 
 - Reproduced an erroneous UI prerequisite: collection was disabled whenever no active cash session existed. `DataLogicSales` already creates the first cash session transactionally. Removed that UI prerequisite without changing transactional validation. An automated UI test now saves a collection without return permission and without a pre-opened till and verifies zero remaining debt.
 - Remaining UI denial conditions now have translated explanations (collection permission, seller selection, administration mode, tender permission, or no operation). This identifies a confirmed blocking case; it does not establish which condition held in the user's previous session.
