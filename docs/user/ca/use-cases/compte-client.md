@@ -21,7 +21,9 @@ Ves a **Clientes**, selecciona la clienta i obre la pestanya **Compte**, o prem 
 
 Imprimir un extracte recarrega abans el compte, inclosos els cobraments o les devolucions desats per una altra caixa des que el vas obrir. Si falla la lectura, no s'imprimeix res; torna a obrir el compte i reintenta-ho.
 
-Si ja tens una venda oberta amb la clienta seleccionada, prem el botó de la clienta i tria **Obre el compte**. La barra **Torna a la venda** conserva el context de la venda; prem-la per recuperar el mateix tiquet amb els articles i la clienta. Si una altra caixa l'ha agafat, el TPV t'avisa.
+Si ja tens una venda oberta amb la clienta seleccionada, prem el botó de la clienta i tria **Veure la fitxa de la clienta**. La barra **Torna a la venda** conserva el context de la venda; prem-la per recuperar el mateix tiquet amb els articles i la clienta. Si una altra caixa l'ha agafat, el TPV t'avisa.
+
+L'altra acció, **Treure la clienta de la venda**, només desvincula la clienta d'aquest tiquet: no n'elimina la fitxa ni els articles. Per canviar de clienta, treu l'actual i torna a prémer el botó de clienta per cercar-ne una altra. Tancar el diàleg o prémer `Esc` no modifica la venda.
 
 Si una altra caixa modifica la venda i la torna a aparcar, Torna a la venda rebutja la versió modificada. Entra a Vendes i revisa-la a la llista de tiquets aparcats abans de continuar. Si no es poden recarregar les dades de la clienta, es conserva el context original per reintentar-ho.
 

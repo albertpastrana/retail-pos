@@ -17,9 +17,10 @@ Els telèfons es cerquen després d'eliminar-ne els espais. Un telèfon no és n
 
 ## Corregir o treure la clienta
 
-- Utilitza **Canvia** si s'ha seleccionat la clienta equivocada.
-- Utilitza **Treu** per eliminar la clienta del tiquet sense esborrar-la.
-- Obre la fitxa de la clienta des del xip per veure el deute i l'acció disponible per pagar-lo.
+- Prem el xip i tria **Treure la clienta de la venda** per desvincular-la del tiquet sense esborrar-ne la fitxa ni els articles.
+- Si s'ha seleccionat la clienta equivocada, treu-la i torna a prémer el botó de clienta per cercar-ne una altra.
+- Tria **Veure la fitxa de la clienta** per obrir-la a Clientes, veure el compte i cobrar o retornar. Utilitza **Torna a la venda** per recuperar el tiquet.
+- Tancar el diàleg o prémer `Esc` no modifica la venda.
 
 El deute de la clienta és independent del saldo de fidelització en paper.
 

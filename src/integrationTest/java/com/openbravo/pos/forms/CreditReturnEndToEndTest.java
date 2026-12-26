@@ -685,7 +685,7 @@ public class CreditReturnEndToEndTest {
 	private void openCustomerSheet(JPanelTicketSales sale) throws Exception {
 		click(field(sale, "btnCustomer", AbstractButton.class));
 		JDialog menu = awaitWindow(JDialog.class);
-		click(awaitButton(menu, AppLocal.getIntString("customer.openaccount")));
+		click(awaitButton(menu, AppLocal.getIntString("customer.viewdetails")));
 	}
 
 	private void collect(CustomersPanel screen, int amount, String title) throws Exception {
