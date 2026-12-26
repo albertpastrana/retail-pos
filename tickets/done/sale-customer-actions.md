@@ -23,6 +23,9 @@ and removing them from the current sale.
   customers, remove the current customer and use that flow.
 - Use EN/ES/CA labels, content-sized controls, theme tokens and 48 px touch targets.
 - Existing unrelated in-progress tickets and untracked local files are excluded.
+- Follow-up (2026-12-26): remove obsolete customer-dialog translations and dead
+  Sales finder branches, checking dynamic translation keys and shared finder
+  callers before deletion. Retain the finder/removal support used elsewhere.
 
 ## Done when
 
@@ -31,6 +34,8 @@ and removing them from the current sale.
 - Automated checks cover selection/removal/navigation and translated light/dark
   layouts; existing same-sale restoration coverage still passes.
 - The customer-account guides describe the new action names.
+- No obsolete labels from the retired customer sheet/visit dialogs or unreachable
+  customer-change/removal branches remain in the Sales customer action.
 
 ## Shipped
 
@@ -56,3 +61,22 @@ and removing them from the current sale.
   customer-guide wording.
 - No full desktop E2E or physical keyboard/touch/scanner test is claimed.
   Existing local untracked files and other tickets remain untouched.
+
+### Obsolete-flow cleanup
+
+- Removed 20 unused customer-sheet/visit/menu translation keys (57 entries across
+  EN/CA/ES). Checked tracked source, resource/configuration references, the
+  `customer.visit.` dynamic helper and `customer.account.` dynamic receipt labels
+  before deleting; active dynamically constructed keys remain.
+- Removed Sales' `openFinder` flag and its unreachable finder-removal branch:
+  the finder now appears only in the no-customer `else` branch and starts with
+  `search(null)`. Renamed the E2E helper from `openCustomerSheet` to
+  `openCustomerDetails`; the retired sheet/visit dialog classes remain absent.
+- Kept shared `JCustomerFinder` and its remove support: `SimpleReceipt` still
+  passes an assigned customer and consumes `isRemoveRequested`; receipt search
+  and replenishment also use the finder.
+- Extended the real customer-button regression to cancel the finder after
+  removal, search and select a customer again, and preserve the original items.
+- After cleanup, `spotlessApply`, `spotlessCheck`, `verifyTestLaneCoverage`,
+  `check`, full `fastTest` and the same 26 targeted modal/navigation/shared-sale/
+  account UI tests pass. No database or unrelated local-file changes.

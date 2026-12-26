@@ -158,6 +158,39 @@ class SaleCustomerActionsTest {
 					assertThat(line.getMultiply()).isEqualTo(2);
 					assertThat(customer.getCurdebt()).isEqualTo(25);
 					assertThat(changed.get()).isEqualTo(1);
+					setField(panel, "dlCustomers", new com.openbravo.pos.customers.DataLogicCustomers() {
+						@Override
+						public List<com.openbravo.pos.customers.CustomerInfo> searchCustomers(String query) {
+							assertThat(query).isEqualTo("Clienta");
+							return List.of(customer);
+						}
+					});
+					setField(panel, "dlSales", new com.openbravo.pos.forms.DataLogicSales() {
+						@Override
+						public CustomerInfoExt loadCustomerExt(String id) {
+							assertThat(id).isEqualTo(customer.getId());
+							return customer;
+						}
+					});
+					withDialog(() -> customerButton.doClick(0), dialog -> {
+						assertThat(dialog).isInstanceOf(com.openbravo.pos.customers.JCustomerFinder.class);
+						assertThat(buttons(dialog).stream().filter(JButton::isVisible).map(JButton::getText))
+								.doesNotContain(AppLocal.getIntString("customer.remove"));
+						dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
+					});
+					assertThat(ticket.getCustomer()).isNull();
+					withDialog(() -> customerButton.doClick(0), dialog -> {
+						var field = dialog.getClass().getDeclaredField("searchField");
+						field.setAccessible(true);
+						var search = (javax.swing.JTextField) field.get(dialog);
+						search.setText("Clienta");
+						search.postActionEvent();
+						buttons(dialog).stream().filter(
+								button -> AppLocal.getIntString("button.selectcustomer").equals(button.getText()))
+								.findFirst().orElseThrow().doClick(0);
+					});
+					assertThat(ticket.getCustomer()).isSameAs(customer);
+					assertThat(ticket.getLines()).containsExactly(line);
 				}
 			} catch (Exception exception) {
 				throw new AssertionError(exception);

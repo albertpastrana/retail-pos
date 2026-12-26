@@ -109,7 +109,7 @@ public class CreditReturnEndToEndTest {
 			capture("Venda registrada al visor d'impressió", printer());
 
 			selectCustomer(sale);
-			openCustomerSheet(sale);
+			openCustomerDetails(sale);
 			CustomersPanel sheet = awaitAccountScreen();
 			capture("Fitxa del client: deute de 200 €", sheet);
 			backToSale(sheet);
@@ -149,7 +149,7 @@ public class CreditReturnEndToEndTest {
 
 			sale = navigate(JPanelTicketSales.class);
 			ensureCustomer(sale);
-			openCustomerSheet(sale);
+			openCustomerDetails(sale);
 			sheet = awaitAccountScreen();
 			capture("Fitxa abans de cobrar: 50 € pendents", sheet);
 			collect(sheet, 50, "Cobrament dels 50 € pendents");
@@ -178,7 +178,7 @@ public class CreditReturnEndToEndTest {
 			checkDebt(50);
 			TicketInfo second = latest(0);
 			selectCustomer(sale);
-			openCustomerSheet(sale);
+			openCustomerDetails(sale);
 			sheet = awaitAccountScreen();
 			capture("Pagament parcial: saldo inicial de 50 €", sheet);
 			collect(sheet, 20, "Pagament parcial de 20 € sobre un deute de 50 €");
@@ -499,7 +499,7 @@ public class CreditReturnEndToEndTest {
 	}
 	private CustomersPanel visitSheet(JPanelTicketSales sale) throws Exception {
 		ensureCustomer(sale);
-		openCustomerSheet(sale);
+		openCustomerDetails(sale);
 		return awaitAccountScreen();
 	}
 	private CustomersPanel awaitAccountScreen() throws Exception {
@@ -682,7 +682,7 @@ public class CreditReturnEndToEndTest {
 			selectCustomer(sale);
 	}
 
-	private void openCustomerSheet(JPanelTicketSales sale) throws Exception {
+	private void openCustomerDetails(JPanelTicketSales sale) throws Exception {
 		click(field(sale, "btnCustomer", AbstractButton.class));
 		JDialog menu = awaitWindow(JDialog.class);
 		click(awaitButton(menu, AppLocal.getIntString("customer.viewdetails")));
