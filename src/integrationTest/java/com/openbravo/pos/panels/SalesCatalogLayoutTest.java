@@ -116,7 +116,7 @@ class SalesCatalogLayoutTest {
 			layoutTree(panel);
 			Rectangle codeBounds = code.getBounds();
 			Rectangle keyBounds = keys.getBounds();
-			for (String barcode : new String[]{"344444", "1234567890123"}) {
+			for (String barcode : new String[]{"344444", "1234567890123", "12345678901234"}) {
 				missing.invoke(panel, barcode);
 				layoutTree(panel);
 				assertTrue(status.getText().contains(barcode));
@@ -142,7 +142,9 @@ class SalesCatalogLayoutTest {
 						textBounds, status.getIconTextGap());
 				html.setSize(status.getWidth(), status.getHeight());
 				assertTrue(textBounds.y + html.getPreferredSpan(View.Y_AXIS) <= status.getHeight(),
-						"The translated notice must fit without clipping");
+						() -> "The translated notice must fit without clipping: language=" + language + " scale="
+								+ scale + " dark=" + dark + " code=" + barcode + " bounds=" + status.getBounds()
+								+ " textY=" + textBounds.y + " htmlHeight=" + html.getPreferredSpan(View.Y_AXIS));
 			}
 			assertFalse(status.isRequestFocusEnabled());
 			assertTrue(input.isFocusable());
