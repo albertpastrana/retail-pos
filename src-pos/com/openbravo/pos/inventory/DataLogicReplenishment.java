@@ -56,7 +56,10 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 				ps.setString(3, user);
 				ps.setString(4, entry.id);
 				ps.setString(5, entry.customerId);
-				ps.setTimestamp(6, new Timestamp(entry.updatedAt.getTime()));
+				ps.setTimestamp(6,
+						entry.updatedAt instanceof Timestamp timestamp
+								? timestamp
+								: new Timestamp(entry.updatedAt.getTime()));
 				if (ps.executeUpdate() != 1)
 					throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customers.pickup.changed"));
 			}
