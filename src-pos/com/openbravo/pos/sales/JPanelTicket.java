@@ -2017,7 +2017,9 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 				SaleCustomerActions.Action action = SaleCustomerActions.show(this, m_oTicket.getCustomer().getName(),
 						canOpenAccount);
 				if (canOpenAccount && action == SaleCustomerActions.Action.VIEW) {
-					String sharedId = m_oTicket.getLinesCount() == 0 ? null : getSharedTicketId();
+					String sharedId = m_ticketsbag instanceof JTicketsBagShared shared
+							? shared.getAccountTicketId()
+							: null;
 					m_oTicket.setProperty(ACCOUNT_TAX_BREAKDOWN, accountTaxBreakdown(m_oTicket));
 					JPanelTicketSales.requestCustomerAccount(m_App.getAppUserView(), m_oTicket.getCustomer().getId(),
 							sharedId, m_oTicket.copyTicket());

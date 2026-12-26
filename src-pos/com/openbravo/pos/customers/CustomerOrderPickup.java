@@ -35,7 +35,10 @@ public final class CustomerOrderPickup {
 			String name = ticket.getProperty(MANUAL_PREFIX + index);
 			if (name == null)
 				return List.copyOf(products);
-			products.add(name);
+			String origin = ticket.getProperty(MANUAL_PREFIX + index + ".customer.id");
+			products.add(origin != null && !java.util.Objects.equals(origin, ticket.getCustomerId())
+					? ticket.getProperty(MANUAL_PREFIX + index + ".customer.name") + ": " + name
+					: name);
 		}
 	}
 	public static final class PickupException extends BasicException {
@@ -130,10 +133,15 @@ public final class CustomerOrderPickup {
 					throw new PickupException(AppLocal.getIntString("customers.pickup.error"));
 				}
 				draft.setProperty(PICKUP_KEY, "true");
-				List<String> reminders = new ArrayList<>(manualProducts(draft));
-				reminders.addAll(manualProducts);
-				for (int index = 0; index < reminders.size(); index++)
-					draft.setProperty(MANUAL_PREFIX + index, reminders.get(index));
+				int nextReminder = 0;
+				while (draft.getProperty(MANUAL_PREFIX + nextReminder) != null)
+					nextReminder++;
+				for (String name : manualProducts) {
+					String key = MANUAL_PREFIX + nextReminder++;
+					draft.setProperty(key, name);
+					draft.setProperty(key + ".customer.id", customer.getId());
+					draft.setProperty(key + ".customer.name", customer.getName());
+				}
 				String targetId = newSale ? UUID.randomUUID().toString() : currentId;
 				// Neither publish a partial draft nor commit delivery separately from
 				// the shared sale. Conditional updates also reject concurrent pickups.

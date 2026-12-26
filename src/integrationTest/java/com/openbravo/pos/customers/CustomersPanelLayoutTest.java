@@ -129,11 +129,14 @@ class CustomersPanelLayoutTest {
 								assertTrue(button.getPreferredSize().width > before);
 							}
 							String[] task = {null};
+							boolean[] allowReplenishment = {true};
 							var sales = new java.util.concurrent.atomic.AtomicReference<com.openbravo.pos.sales.JPanelTicketSales>();
 							AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null) {
 								@Override
 								public boolean hasPermission(String permission) {
-									return true;
+									return allowReplenishment[0]
+											|| !com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()
+													.equals(permission);
 								}
 							};
 							AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -232,6 +235,15 @@ class CustomersPanelLayoutTest {
 							consumer.applyPendingCustomer();
 							consumer.applyPendingCustomer();
 							assertEquals(List.of("received"), transferred, "A navigation request is consumed once");
+							allowReplenishment[0] = false;
+							show.invoke(panel, customer);
+							assertFalse(field(panel, "pickupSummary", JButton.class).isEnabled());
+							assertFalse(field(panel, "pickupOrders", JButton.class).isEnabled());
+							com.openbravo.pos.sales.JPanelTicketSales.requestOrderPickup("anna", List.of("denied"));
+							org.junit.jupiter.api.Assertions.assertThrows(com.openbravo.basic.BasicException.class,
+									consumer::applyPendingCustomer);
+							assertEquals(List.of("received"), transferred);
+							allowReplenishment[0] = true;
 							bagMode[0] = "simple";
 							show.invoke(panel, customer);
 							for (String name : List.of("pickupSummary", "pickupOrders")) {

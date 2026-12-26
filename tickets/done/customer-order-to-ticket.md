@@ -51,8 +51,15 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   on the ticket and remind the next operator on shared restore/takeover. This is
   a reminder, not a payment blocker or an automatically verified checklist.
 - Deployment: update all tills sharing the queue before using empty pickups.
-  Reconcile empty pickup drafts before rolling back to a version that lacks
-  empty-ticket parking/cancellation support; do not claim mixed-version parity.
+  Reconcile all empty pickups and every mixed pickup carrying manual reminders
+  before rollback; old versions cannot display that handoff. No mixed-version parity.
+- Second CodeRabbit review: carry the persisted shared identity into account
+  navigation even for zero-line pickups. Use optimistic versions on editor saves
+  so a stale note/status/customer edit cannot undo delivery. Pickup requires both
+  Sales and Replenishment permissions, checked in the UI and command boundary.
+- Keep each manual reminder associated with its original customer after customer
+  reassignment or subsequent pickup. Label reminders for other customers with
+  their original name, preserving the requested anonymous-sale append contract.
 
 ## Done when
 
@@ -141,6 +148,14 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   explanation in English, Spanish and Catalan, both themes. Shared resume
   invokes the persisted reminder; physical testing remains unperformed.
   The new commit still requires fresh CI and CodeRabbit before merge.
+- Second review corrections pass `spotlessApply`, pickup/shared/account navigation,
+  all `Replenishment*` integration tests, rendered customer layout, `fastTest`,
+  `check` and lane coverage together (`-x syncRunJars`). Regressions cover empty
+  account return and cancellation with/without a line, concurrent claim/delete/edit
+  refusal, stale editor writes after pickup, permission denial without writes,
+  and per-reminder customer provenance across reassignment and another pickup.
+  The existing direct-update status fixture now reloads its version after changing
+  status. Physical checks remain unperformed; fresh CI/CodeRabbit are merge gates.
 
 ## Shipped
 

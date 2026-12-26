@@ -933,6 +933,8 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		pickup.setToolTipText(
 				sharedPickup ? text("pickupOrdersHint") : AppLocal.getIntString("customers.pickup.requiresShared"));
 		pickup.setEnabled(selected != null && selected.isVisible() && app != null && sharedPickup
+				&& app.getAppUserView().getUser()
+						.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName())
 				&& (app.getAppUserView().getUser().isAdministrationMode()
 						|| app.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())));
 		header.add(pickup, BorderLayout.EAST);

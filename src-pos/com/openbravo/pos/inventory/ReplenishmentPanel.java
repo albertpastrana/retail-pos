@@ -2958,7 +2958,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			data.updateDetailsSupplierAndStatus(editingEntry.id, detailNote.getText().trim(),
 					formCustomer == null ? null : formCustomer.getId(),
 					formCustomer == null ? null : customerDisplayName(formCustomer), draftSupplierId,
-					editingEntry.status, app.getAppUserView().getUser().getId());
+					editingEntry.status, app.getAppUserView().getUser().getId(), editingEntry.updatedAt,
+					editingEntry.status);
 			load(search.getText(), false, editingEntry.id);
 		} catch (BasicException ex) {
 			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.StatusUpdateFailed"));
@@ -2987,7 +2988,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			data.updateDetailsSupplierAndStatus(id, detailNote.getText().trim(),
 					formCustomer == null ? null : formCustomer.getId(),
 					formCustomer == null ? null : customerDisplayName(formCustomer), draftSupplierId, status,
-					app.getAppUserView().getUser().getId());
+					app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
 			load(search.getText(), false, id);
 		} catch (BasicException ex) {
 			logStatusFailure("next-step", status, id, ex);
@@ -3142,7 +3143,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				String id = editingEntry.id;
 				data.updateDetailsAndStatus(id, formNoteArea.getText().trim(), customerId,
 						formCustomer == null ? null : customerDisplayName(formCustomer), formStatus,
-						app.getAppUserView().getUser().getId());
+						app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
 				load("", false, id);
 			}
 		} catch (BasicException ex) {

@@ -100,6 +100,10 @@ public abstract class JTicketsBag extends JPanel {
 	protected com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
 			java.util.List<String> ids, com.openbravo.pos.ticket.TicketInfo source, String sourceId, boolean reclaim,
 			boolean shared) throws com.openbravo.basic.BasicException {
+		var user = m_App.getAppUserView().getUser();
+		if (!user.hasPermission(JPanelTicketSales.class.getName())
+				|| !user.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
+			throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customers.pickup.error"));
 		var pickup = new com.openbravo.pos.customers.CustomerOrderPickup(m_App.getSession(), m_dlSales,
 				m_App.getBean(DataLogicReceipts.class),
 				m_App.getBean(com.openbravo.pos.inventory.DataLogicReplenishment.class));
