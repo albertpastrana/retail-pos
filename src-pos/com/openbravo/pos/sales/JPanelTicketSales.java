@@ -197,7 +197,9 @@ public class JPanelTicketSales extends JPanelTicket {
 			pendingPickup = null;
 		}
 		if (pickup != null) {
-			if (!m_App.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName()))
+			if (!m_App.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())
+					|| !m_App.getAppUserView().getUser()
+							.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
 				throw new BasicException(AppLocal.getIntString("customers.pickup.error"));
 			java.util.List<String> manualProducts = pickupCustomerOrders(pickup.customerId(), pickup.ids());
 			if (!manualProducts.isEmpty())

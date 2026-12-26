@@ -7,6 +7,7 @@ import com.openbravo.data.loader.Session;
 import com.openbravo.pos.customers.CustomerOrderPickup;
 import com.openbravo.pos.inventory.DataLogicReplenishment;
 import com.openbravo.pos.inventory.ReplenishmentEntry;
+import com.openbravo.pos.inventory.ReplenishmentPanel;
 import com.openbravo.pos.sales.*;
 import com.openbravo.pos.sales.shared.JTicketsBagShared;
 import com.openbravo.pos.sales.simple.JTicketsBagSimple;
@@ -17,6 +18,131 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
+	@Test
+	void aStaleOrderEditorCannotUndoCommittedPickup() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", "product");
+			var stale = f.orders.awaitingPickup("customer").get(0);
+			f.pickup.transfer("customer", List.of(order.id), f.ticket(), "sale", false, true, "till", "0");
+			assertThrows(BasicException.class, () -> f.orders.updateDetailsSupplierAndStatus(stale.id, "Stale note",
+					"other", "Joana", null, "RECEIVED", "0", stale.updatedAt, stale.status));
+			assertThrows(BasicException.class, () -> f.orders.updateDetailsAndStatus(stale.id, "Stale form",
+					stale.customerId, stale.customerName, "RECEIVED", "0", stale.updatedAt, stale.status));
+			assertThrows(BasicException.class, () -> f.orders.update(stale, "0"));
+			assertEquals("DELIVERED", f.status(order));
+			var saved = f.orders.list("", "ALL", "ALL").stream().filter(e -> e.id.equals(order.id)).findFirst()
+					.orElseThrow();
+			assertEquals("customer", saved.customerId);
+			assertNull(saved.note);
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(order.id), f.ticket(),
+					"another", false, true, "till", "0"));
+			assertEquals(1, f.receipts.getSharedTicketList().size());
+		}
+	}
+
+	@Test
+	void pickupRequiresReplenishmentAsWellAsSalesAuthority() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", "product");
+			SwingUtilities.invokeAndWait(() -> {
+				Editor editor = new Editor();
+				JTicketsBagShared bag = new JTicketsBagShared(f.app(false), editor);
+				try {
+					bag.activate();
+					assertThrows(BasicException.class, () -> bag.pickupCustomerOrders("customer", List.of(order.id)));
+					assertEquals("RECEIVED", f.status(order));
+					assertTrue(f.receipts.getSharedTicketList().isEmpty());
+				} catch (Exception ex) {
+					throw new RuntimeException(ex);
+				} finally {
+					bag.deactivate();
+				}
+			});
+		}
+	}
+
+	@Test
+	void manualRemindersIdentifyTheirOriginalCustomersAcrossReassignmentAndAnotherPickup() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", null);
+			var original = f.pickup
+					.transfer("customer", List.of(order.id), new TicketInfo(), "original", false, true, "till", "0")
+					.ticket();
+			original.setCustomer(f.sales.loadCustomerExt("other"));
+			assertEquals(List.of("Anna: Manual request"), CustomerOrderPickup.manualProducts(original));
+			original.setCustomer(null);
+			assertEquals(List.of("Anna: Manual request"), CustomerOrderPickup.manualProducts(original));
+			assertTrue(f.receipts.saveSharedTicket("original", original, "till"));
+			var next = f.order("other", "RECEIVED", null);
+			var result = f.pickup.transfer("other", List.of(next.id), original, "original", true, true, "till", "0");
+			assertEquals("original", result.sharedId(), "Keep the anonymous-sale append contract");
+			assertEquals(List.of("Anna: Manual request", "Manual request"),
+					CustomerOrderPickup.manualProducts(result.ticket()));
+			assertEquals(List.of("Anna: Manual request", "Manual request"),
+					CustomerOrderPickup.manualProducts(f.receipts.getSharedTicket("original")));
+			result.ticket().setCustomer(null);
+			assertEquals(List.of("Anna: Manual request", "Joana: Manual request"),
+					CustomerOrderPickup.manualProducts(result.ticket()));
+			assertEquals(1, f.receipts.getSharedTicketList().size());
+		}
+	}
+
+	@Test
+	void anEmptyPickupKeepsItsGuardedIdentityAcrossAccountNavigation() throws Exception {
+		for (String change : List.of("none", "empty", "claim", "delete", "edit")) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", null);
+				SwingUtilities.invokeAndWait(() -> {
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(f.app(), editor);
+					try {
+						bag.activate();
+						assertNull(bag.getAccountTicketId(), "A fresh empty sale has no durable identity");
+						var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+						String id = bag.getAccountTicketId();
+						assertEquals(result.sharedId(), id);
+						var snapshot = editor.ticket.copyTicket();
+						assertTrue(bag.deactivate());
+						switch (change) {
+							case "claim" -> f.receipts.claimSharedTicket(id, "other-till");
+							case "delete" -> {
+								assertNotNull(f.receipts.claimSharedTicket(id, "other-till"));
+								assertTrue(f.receipts.deleteSharedTicket(id, "other-till"));
+							}
+							case "edit" -> {
+								var modified = f.receipts.reclaimParkedTicket(id, "other-till");
+								modified.setProperty("ticket.note", "Changed elsewhere");
+								assertTrue(f.receipts.parkSharedTicket(id, modified, "other-till"));
+							}
+						}
+						bag.activate();
+						if ("edit".equals(change)) {
+							assertThrows(BasicException.class, () -> bag.restoreTicket(id, snapshot));
+						} else if (!"none".equals(change) && !"empty".equals(change)) {
+							assertFalse(bag.restoreTicket(id, snapshot));
+						} else {
+							assertTrue(bag.restoreTicket(id, snapshot));
+							assertEquals(id, bag.getCurrentTicketId());
+							if ("none".equals(change)) {
+								editor.ticket.addLine(f.ticket().getLine(0));
+								editor.listener.run();
+							}
+							assertEquals(1, f.receipts.getSharedTicketList().size());
+							assertEquals("none".equals(change) ? 1 : 0, f.receipts.getSharedTicket(id).getLinesCount());
+							bag.deleteTicket();
+							assertTrue(f.receipts.getSharedTicketList().isEmpty());
+							assertEquals("DELIVERED", f.status(order));
+						}
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					} finally {
+						bag.deactivate();
+					}
+				});
+			}
+		}
+	}
+
 	@Test
 	void appendsAllReceivedRequestsAndNeverReopensThem() throws Exception {
 		try (Fixture f = new Fixture()) {
@@ -504,12 +630,16 @@ class CustomerOrderPickupIT {
 		}
 
 		AppView app() {
+			return app(true);
+		}
+
+		AppView app(boolean allowReplenishment) {
 			AppConfig config = new AppConfig();
 			config.setProperty("terminal.id", "pickup-till");
 			AppUser user = new AppUser("0", "Cashier", null, null, AppUser.ROLE_SELLER, null) {
 				@Override
 				public boolean hasPermission(String permission) {
-					return true;
+					return allowReplenishment || !ReplenishmentPanel.class.getName().equals(permission);
 				}
 			};
 			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),

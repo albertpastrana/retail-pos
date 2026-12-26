@@ -52,7 +52,8 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			Timestamp now = new Timestamp(System.currentTimeMillis());
 			for (ReplenishmentEntry entry : entries) {
 				ps.setString(1, "I:" + entry.id);
-				ps.setTimestamp(2, now);
+				// Even same-millisecond pickup must invalidate a stale editor's version.
+				ps.setTimestamp(2, new Timestamp(Math.max(now.getTime(), entry.updatedAt.getTime() + 1)));
 				ps.setString(3, user);
 				ps.setString(4, entry.id);
 				ps.setString(5, entry.customerId);
@@ -481,7 +482,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		if (!isValidStatus(e.status) || ("DELIVERED".equals(e.status) && e.customerId == null))
 			throw new BasicException("Only customer orders can be delivered");
 		try (PreparedStatement ps = connection().prepareStatement(
-				"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_ID=?, PRODUCT_REFERENCE=?, PRODUCT_NAME=?, PRODUCT_EAN=?, MANUAL_DESCRIPTION=?, MANUAL_EAN=?, NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED'))")) {
+				"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_ID=?, PRODUCT_REFERENCE=?, PRODUCT_NAME=?, PRODUCT_EAN=?, MANUAL_DESCRIPTION=?, MANUAL_EAN=?, NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED')) AND UPDATED_AT=?")) {
 			ps.setString(1, e.productId);
 			ps.setString(2, e.reference);
 			ps.setString(3, e.name);
@@ -505,7 +506,10 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			ps.setString(17, user);
 			ps.setString(18, e.id);
 			ps.setString(19, e.status);
-			ps.executeUpdate();
+			ps.setTimestamp(20, timestamp(e.updatedAt));
+			if (ps.executeUpdate() != 1)
+				throw new BasicException("Selected request changed; reload before saving");
+			e.updatedAt = now;
 		} catch (SQLException ex) {
 			throw new BasicException(ex);
 		}
@@ -541,13 +545,38 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		updateDetailsSupplierAndStatus(id, note, customerId, customerName, null, status, user, false);
 	}
 
+	public void updateDetailsAndStatus(String id, String note, String customerId, String customerName, String status,
+			String user, Date expectedUpdatedAt, String expectedStatus) throws BasicException {
+		updateDetailsSupplierAndStatus(id, note, customerId, customerName, null, status, user, false, expectedUpdatedAt,
+				expectedStatus);
+	}
+
 	public void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
 			String supplierId, String status, String user) throws BasicException {
 		updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, true);
 	}
 
+	public void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
+			String supplierId, String status, String user, Date expectedUpdatedAt, String expectedStatus)
+			throws BasicException {
+		updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, true,
+				expectedUpdatedAt, expectedStatus);
+	}
+
 	private void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
 			String supplierId, String status, String user, boolean changeSupplier) throws BasicException {
+		try {
+			var expected = get(id);
+			updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, changeSupplier,
+					expected.updatedAt, expected.status);
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+	}
+
+	private void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
+			String supplierId, String status, String user, boolean changeSupplier, Date expectedUpdatedAt,
+			String expectedStatus) throws BasicException {
 		if (!isValidStatus(status) || ("DELIVERED".equals(status) && customerId == null))
 			throw new BasicException("Invalid customer order status");
 		try (PreparedStatement ps = connection()
@@ -555,7 +584,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 						+ (changeSupplier ? "SUPPLIER_ID=?, " : "")
 						+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
 						+ openKeyExpression()
-						+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR STATUS IN ('RECEIVED', 'DELIVERED'))")) {
+						+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR STATUS IN ('RECEIVED', 'DELIVERED')) AND UPDATED_AT=? AND STATUS=?")) {
 			int param = 1;
 			ps.setString(param++, note);
 			ps.setString(param++, customerId);
@@ -573,12 +602,20 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			ps.setTimestamp(param++, now);
 			ps.setString(param++, user);
 			ps.setString(param++, id);
-			ps.setString(param, status);
+			ps.setString(param++, status);
+			ps.setTimestamp(param++, timestamp(expectedUpdatedAt));
+			ps.setString(param, expectedStatus);
 			if (ps.executeUpdate() == 0)
 				throw new BasicException("Invalid customer order status");
 		} catch (SQLException ex) {
 			throw new BasicException(ex);
 		}
+	}
+
+	private static Timestamp timestamp(Date date) throws BasicException {
+		if (date == null)
+			throw new BasicException("Missing request version; reload before saving");
+		return date instanceof Timestamp value ? value : new Timestamp(date.getTime());
 	}
 
 	public void delete(String id) throws BasicException {

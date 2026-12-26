@@ -40,7 +40,7 @@ If a manual product cannot be identified by its barcode or no longer exists in t
 
 The manual-product reminder is saved with the ticket and shown again when it is resumed or taken over at another till. Check that all products are present before payment; the application does not automatically verify manual entry.
 
-This action requires **Standard** ticket mode with shared-ticket saving and recovery; it is unavailable in **Simple** mode. Upgrade every till sharing the queue before using it. Before rolling back to an older version, reconcile or explicitly cancel empty pickup tickets using the new version.
+This action requires **Standard** ticket mode with shared-ticket saving and recovery, and access to both Sales and Replenishment; it is unavailable in **Simple** mode. Upgrade every till sharing the queue before using it. Before rolling back to an older version, reconcile or explicitly cancel all empty pickup tickets and every nonempty pickup with manual-product reminders using the new version. Older versions do not display those reminders. If a pickup's customer is changed or removed, reminders belonging to another customer show that original customer's name, including after another pickup is appended to the anonymous sale.
 
 ## Receiving stock
 

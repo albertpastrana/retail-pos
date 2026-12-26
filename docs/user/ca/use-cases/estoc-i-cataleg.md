@@ -40,7 +40,7 @@ Si un producte manual no es pot identificar pel seu EAN o ja no existeix al cat�
 
 El recordatori dels productes manuals queda desat amb el tiquet i es torna a mostrar quan es recupera o es passa a una altra caixa. Comprova que tots hi són abans de cobrar; el programa no comprova automàticament que els hagis afegit.
 
-Aquesta acció requereix el mode de tiquets **Standard**, amb desament i recuperació de tiquets compartits; no està disponible en mode **Simple**. Actualitza totes les caixes que comparteixen tiquets abans d'utilitzar-la. Abans de tornar a una versió anterior, resol o cancel·la explícitament els tiquets buits d'encàrrecs amb la versió nova.
+Aquesta acció requereix el mode de tiquets **Standard**, amb desament i recuperació de tiquets compartits, i accés tant a Vendes com a Reposició; no està disponible en mode **Simple**. Actualitza totes les caixes que comparteixen tiquets abans d'utilitzar-la. Abans de tornar a una versió anterior, resol o cancel·la explícitament tots els tiquets buits d'encàrrecs i qualsevol tiquet amb productes i recordatoris d'entrada manual, amb la versió nova. Les versions anteriors no mostren aquests recordatoris. Si canvies o treus la clienta d'un tiquet d'encàrrecs, els recordatoris d'una altra clienta en mostren el nom original, també si afegeixes una altra recollida a la venda sense clienta.
 
 ## Entrada de mercaderia
 
