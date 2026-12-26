@@ -345,6 +345,8 @@ val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.OnDemandCashIT.closingAndMovementViewsHandleUnopenedAndMovementOnlySessions",
 	"com.openbravo.pos.inventory.BrandEditingUiTest",
 	"com.openbravo.pos.inventory.ProductDuplicationUiTest",
+	"com.openbravo.pos.inventory.ProductStatisticsUiTest",
+	"com.openbravo.pos.forms.ProductStatisticsIT.derby",
 	"com.openbravo.pos.forms.BrandServiceTest.derby",
 	"com.openbravo.pos.forms.BrandServiceTest.cleanupFailuresReportCommittedRenameWithoutRollingItBack",
 	"com.openbravo.pos.forms.BrandServiceTest.bulkRepricingReadsRuleMembershipInsideSerializableTransaction",
@@ -386,6 +388,8 @@ val derbyTestPatterns = listOf(
 )
 
 val externalDatabaseTestPatterns = listOf(
+	"com.openbravo.pos.forms.ProductStatisticsIT.mysql",
+	"com.openbravo.pos.forms.ProductStatisticsIT.postgres",
 	"com.openbravo.pos.forms.CustomerVisitIT.mysql",
 	"com.openbravo.pos.forms.CustomerVisitIT.postgres",
 	"com.openbravo.pos.forms.ProductSearchIT.mysql",

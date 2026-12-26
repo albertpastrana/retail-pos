@@ -42,7 +42,7 @@ class ProductDuplicationUiTest {
 			BrandServiceTest.product(session.getConnection(), "source", "Example");
 			try (Statement sql = session.getConnection().createStatement()) {
 				sql.executeUpdate("UPDATE PRODUCTS SET PRICEBUY_WHOLESALE = 7, STOCKCOST = 3, STOCKVOLUME = 2, "
-						+ "ISCOM = 1 WHERE ID = 'source'");
+						+ "ISCOM = 1, EXCLUDE_STATS = TRUE WHERE ID = 'source'");
 				sql.executeUpdate("INSERT INTO PRODUCTS_CAT (PRODUCT, CATORDER) VALUES ('source', 12)");
 				sql.executeUpdate("INSERT INTO STOCKCURRENT (LOCATION, PRODUCT, UNITS) VALUES ('0', 'source', 9)");
 				sql.executeUpdate("INSERT INTO PRODUCT_ATTRIBUTES "
@@ -116,12 +116,13 @@ class ProductDuplicationUiTest {
 							assertTrue(panel.dirty().isDirty());
 							assertNull(BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID",
 									(String) copy[0], "ID"));
-							for (int index : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18, 22})
+							for (int index : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18, 19, 23})
 								assertEquals(original[index], copy[index], "Copied field " + index);
 							assertEquals(Color.RED.getRGB(), ((BufferedImage) copy[10]).getRGB(1, 1));
-							assertNull(copy[19]);
-							assertNull(copy[21]);
-							assertNull(copy[23]);
+							assertEquals(true, copy[19]);
+							assertNull(copy[20]);
+							assertNull(copy[22]);
+							assertNull(copy[24]);
 							assertEquals(List.of("Colour", "Blue"), attributes.batchSnapshot());
 							assertFalse(field(editor, "m_jStockAdd", JTextField.class).isEnabled());
 							JTextField reference = field(editor, "m_jRef", JTextField.class);
