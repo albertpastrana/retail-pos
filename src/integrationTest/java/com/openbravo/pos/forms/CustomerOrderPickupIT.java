@@ -81,23 +81,52 @@ class CustomerOrderPickupIT {
 	}
 
 	@Test
-	void missingProductsAndStaleSnapshotsChangeNothing() throws Exception {
+	void unresolvedManualProductsWarnWithoutBlockingTheOtherProducts() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var known = f.order("customer", "RECEIVED", "product");
 			var manual = f.order("customer", "RECEIVED", null);
 			TicketInfo original = f.ticket();
 			assertTrue(f.receipts.saveSharedTicket("sale", original, "till"));
-			BasicException missing = assertThrows(CustomerOrderPickup.PickupException.class, () -> f.pickup
-					.transfer("customer", List.of(known.id, manual.id), original, "sale", false, true, "till", "0"));
-			assertTrue(missing.getMessage().contains("Manual request"));
-			assertEquals("RECEIVED", f.status(known));
-			assertEquals("RECEIVED", f.status(manual));
-			assertEquals(1, f.receipts.getSharedTicket("sale").getLinesCount());
 			assertThrows(BasicException.class,
 					() -> f.pickup.transfer("customer", List.of(known.id), original, "sale", false, true, "till", "0"),
 					"Do not silently skip an order from a stale screen");
 			assertEquals("RECEIVED", f.status(known));
+			assertEquals("RECEIVED", f.status(manual));
+			var result = f.pickup.transfer("customer", List.of(known.id, manual.id), original, "sale", false, true,
+					"till", "0");
+			assertEquals(List.of("Manual request"), result.manualProducts());
+			assertEquals(2, result.ticket().getLinesCount(),
+					"Do not invent a product line or price for the manual request");
+			assertEquals(2, f.receipts.getSharedTicket("sale").getLinesCount());
+			assertEquals("DELIVERED", f.status(known));
+			assertEquals("DELIVERED", f.status(manual));
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(known.id, manual.id),
+					original, "sale", false, true, "till", "0"));
 			assertFalse(f.session.isTransaction());
+		}
+	}
+
+	@Test
+	void onlyUnresolvedProductsStillCreateANewSaleWhenTheCurrentSaleHasACustomer() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var manual = f.order("customer", "RECEIVED", null);
+			var missing = f.order("customer", "RECEIVED", "missing-product");
+			TicketInfo original = f.ticket();
+			original.setCustomer(f.sales.loadCustomerExt("customer"));
+			assertTrue(f.receipts.saveSharedTicket("original", original, "till"));
+			var result = f.pickup.transfer("customer", List.of(manual.id, missing.id), original, "original", false,
+					true, "till", "0");
+			assertNotEquals("original", result.sharedId());
+			assertEquals("customer", result.ticket().getCustomerId());
+			assertEquals(0, result.ticket().getLinesCount());
+			assertEquals(0, f.receipts.getSharedTicket(result.sharedId()).getLinesCount());
+			assertEquals(1, f.receipts.getSharedTicket("original").getLinesCount());
+			assertFalse(f.receipts.isSharedTicketOwned("original", "till"));
+			assertEquals(2, result.manualProducts().size());
+			assertTrue(result.manualProducts().contains("Manual request"));
+			assertTrue(result.manualProducts().contains("Requested product"));
+			assertEquals("DELIVERED", f.status(manual));
+			assertEquals("DELIVERED", f.status(missing));
 		}
 	}
 
@@ -105,7 +134,7 @@ class CustomerOrderPickupIT {
 	void failedTicketPersistenceRollsBackEveryDelivery() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var first = f.order("customer", "RECEIVED", "product");
-			var second = f.order("customer", "RECEIVED", "product");
+			var second = f.order("customer", "RECEIVED", null);
 			TicketInfo original = f.ticket();
 			assertTrue(f.receipts.saveSharedTicket("sale", original, "other-till"));
 			// Delivery updates run before the rejected save, exercising rollback
@@ -206,7 +235,52 @@ class CustomerOrderPickupIT {
 			var result = f.pickup.transfer("customer", List.of(order.id), original, "sale", true, true, "till", "0");
 			assertEquals(2, result.ticket().getLinesCount());
 			assertEquals("product", result.ticket().getLine(1).getProductID());
+			assertTrue(result.manualProducts().isEmpty(), "Resolvable manual barcodes need no warning");
 			assertTrue(f.receipts.isSharedTicketOwned("sale", "till"));
+		}
+	}
+
+	@Test
+	void entirelyManualPickupKeepsTheEmptyCustomerSaleRecoverableAndCancellable() throws Exception {
+		for (boolean park : new boolean[]{false, true}) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", null);
+				SwingUtilities.invokeAndWait(() -> {
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(f.app(), editor);
+					try {
+						bag.activate();
+						var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+						assertEquals(List.of("Manual request"), result.manualProducts());
+						assertEquals("customer", editor.ticket.getCustomerId());
+						assertEquals(0, editor.ticket.getLinesCount());
+						assertEquals(0, f.receipts.getSharedTicket(result.sharedId()).getLinesCount());
+						assertEquals("DELIVERED", f.status(order));
+						if (park) {
+							assertTrue(bag.deactivate());
+							assertNull(f.receipts.getSharedTicketList().get(0).getHost());
+							bag.activate();
+							var resume = JTicketsBagShared.class.getDeclaredMethod("setActiveTicket", String.class);
+							resume.setAccessible(true);
+							resume.invoke(bag, result.sharedId());
+							assertEquals("customer", editor.ticket.getCustomerId());
+							assertEquals(0, editor.ticket.getLinesCount());
+							editor.ticket.addLine(f.ticket().getLine(0));
+							editor.listener.run();
+							assertEquals(1, f.receipts.getSharedTicket(result.sharedId()).getLinesCount(),
+									"The cashier can add and persist the product after the warning");
+						}
+						bag.deleteTicket();
+						assertTrue(f.receipts.getSharedTicketList().isEmpty(),
+								"Cancelling an empty pickup must not orphan it");
+						assertEquals("DELIVERED", f.status(order));
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					} finally {
+						bag.deactivate();
+					}
+				});
+			}
 		}
 	}
 
@@ -249,6 +323,7 @@ class CustomerOrderPickupIT {
 
 	private static final class Editor implements TicketsEditor {
 		TicketInfo ticket;
+		Runnable listener;
 		public TicketInfo getActiveTicket() {
 			return ticket;
 		}
@@ -256,6 +331,7 @@ class CustomerOrderPickupIT {
 			this.ticket = ticket;
 		}
 		public void setTicketChangeListener(Runnable listener) {
+			this.listener = listener;
 		}
 	}
 

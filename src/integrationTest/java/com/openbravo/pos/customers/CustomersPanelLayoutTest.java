@@ -47,6 +47,57 @@ import org.junit.jupiter.api.Test;
 
 class CustomersPanelLayoutTest {
 	@Test
+	void manualPickupWarningIsShownOnceAfterSuccessAndNeverAfterFailure() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null) {
+					@Override
+					public boolean hasPermission(String permission) {
+						return true;
+					}
+				};
+				AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+						new Class<?>[]{AppUserView.class},
+						(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+				AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(),
+						new Class<?>[]{AppView.class},
+						(proxy, method, args) -> "getAppUserView".equals(method.getName()) ? view : null);
+				List<List<String>> warnings = new java.util.ArrayList<>();
+				boolean[] fail = {false};
+				var consumer = new com.openbravo.pos.sales.JPanelTicketSales() {
+					{
+						m_App = app;
+					}
+					@Override
+					protected List<String> pickupCustomerOrders(String customer, List<String> ids)
+							throws com.openbravo.basic.BasicException {
+						if (fail[0])
+							throw new com.openbravo.basic.BasicException("Save failed");
+						return List.of("Manual dress (12345)", "Manual scarf");
+					}
+					@Override
+					protected void showManualPickupWarning(List<String> products) {
+						warnings.add(products);
+					}
+				};
+				com.openbravo.pos.sales.JPanelTicketSales.requestOrderPickup("anna", List.of("order"));
+				consumer.applyPendingCustomer();
+				consumer.applyPendingCustomer();
+				assertEquals(List.of(List.of("Manual dress (12345)", "Manual scarf")), warnings);
+				fail[0] = true;
+				com.openbravo.pos.sales.JPanelTicketSales.requestOrderPickup("anna", List.of("other"));
+				org.junit.jupiter.api.Assertions.assertThrows(com.openbravo.basic.BasicException.class,
+						consumer::applyPendingCustomer);
+				assertEquals(1, warnings.size());
+			} catch (Exception ex) {
+				throw new RuntimeException(ex);
+			} finally {
+				com.openbravo.pos.sales.JPanelTicketSales.requestCustomer(null);
+			}
+		});
+	}
+
+	@Test
 	void pickupActionFitsBothTabsAndKeyboardTransfersOnlyReceivedOrders() throws Exception {
 		RetailPOSTheme.registerDefaultsSource();
 		Locale previous = Locale.getDefault();
@@ -59,6 +110,14 @@ class CustomersPanelLayoutTest {
 					SwingUtilities.invokeAndWait(() -> {
 						try {
 							CustomersPanel panel = new CustomersPanel();
+							for (String buttonName : List.of("pickupSummary", "pickupOrders")) {
+								JButton button = field(panel, buttonName, JButton.class);
+								int before = button.getPreferredSize().width;
+								button.setFont(button.getFont().deriveFont(button.getFont().getSize2D() * 1.5f));
+								assertFalse(button.isPreferredSizeSet(),
+										"Do not cache the width before applying the final font");
+								assertTrue(button.getPreferredSize().width > before);
+							}
 							String[] task = {null};
 							AppUser user = new AppUser("seller", "Seller", null, null, AppUser.ROLE_SELLER, null) {
 								@Override
@@ -111,6 +170,7 @@ class CustomersPanelLayoutTest {
 											pickup.getText());
 									assertTrue(pickup.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48));
 									assertTrue(pickup.getWidth() >= pickup.getPreferredSize().width);
+									assertFullButtonCaption(pickup);
 									Rectangle bounds = SwingUtilities.convertRectangle(pickup.getParent(),
 											pickup.getBounds(), panel);
 									assertTrue(bounds.x >= 0 && bounds.x + bounds.width <= width);
@@ -139,9 +199,10 @@ class CustomersPanelLayoutTest {
 									m_App = app;
 								}
 								@Override
-								protected void pickupCustomerOrders(String customerId, List<String> ids) {
+								protected List<String> pickupCustomerOrders(String customerId, List<String> ids) {
 									assertEquals("anna", customerId);
 									transferred.addAll(ids);
+									return List.of();
 								}
 							};
 							consumer.applyPendingCustomer();
@@ -163,6 +224,17 @@ class CustomersPanelLayoutTest {
 			AppLocal.setLocale(previous);
 			UIManager.setLookAndFeel(new FlatLightLaf());
 		}
+	}
+
+	private static void assertFullButtonCaption(JButton button) {
+		java.awt.Insets insets = button.getInsets();
+		Rectangle view = new Rectangle(insets.left, insets.top, button.getWidth() - insets.left - insets.right,
+				button.getHeight() - insets.top - insets.bottom);
+		String rendered = SwingUtilities.layoutCompoundLabel(button, button.getFontMetrics(button.getFont()),
+				button.getText(), button.getIcon(), button.getVerticalAlignment(), button.getHorizontalAlignment(),
+				button.getVerticalTextPosition(), button.getHorizontalTextPosition(), view, new Rectangle(),
+				new Rectangle(), button.getIconTextGap());
+		assertEquals(button.getText(), rendered, "The button must not ellipsize its caption");
 	}
 
 	@Test

@@ -412,8 +412,9 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		ticket.setDate(editionDate);
 	}
 
-	protected void pickupCustomerOrders(String customerId, java.util.List<String> ids) throws BasicException {
-		m_ticketsbag.pickupCustomerOrders(customerId, ids);
+	protected java.util.List<String> pickupCustomerOrders(String customerId, java.util.List<String> ids)
+			throws BasicException {
+		return m_ticketsbag.pickupCustomerOrders(customerId, ids).manualProducts();
 	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible

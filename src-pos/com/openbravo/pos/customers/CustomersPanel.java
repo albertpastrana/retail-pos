@@ -166,8 +166,8 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JLabel lastValue = new JLabel();
 	private final JButton newSale = new JButton(text("newSale"));
 	private final JButton newOrder = new JButton();
-	private final JButton pickupSummary = new JButton(text("pickupOrders"));
-	private final JButton pickupOrders = new JButton(text("pickupOrders"));
+	private final JButton pickupSummary = pickupButton();
+	private final JButton pickupOrders = pickupButton();
 	private final JTabbedPane tabs = new JTabbedPane();
 	private final JPanel accountTab = new JPanel(new BorderLayout());
 	private final JPanel summary = new JPanel(new BorderLayout(0, 12));
@@ -332,9 +332,6 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		for (JButton pickup : List.of(pickupSummary, pickupOrders)) {
 			pickup.setToolTipText(text("pickupOrdersHint"));
 			pickup.setMargin(new Insets(12, 12, 12, 12));
-			Dimension preferred = pickup.getPreferredSize();
-			pickup.setPreferredSize(new Dimension(preferred.width,
-					Math.max(com.formdev.flatlaf.util.UIScale.scale(48), preferred.height)));
 			pickup.addActionListener(e -> {
 				if (selected == null)
 					return;
@@ -347,6 +344,17 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		}
 		installActions();
 		setDetailEnabled(false);
+	}
+
+	private static JButton pickupButton() {
+		return new JButton(text("pickupOrders")) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension preferred = super.getPreferredSize();
+				preferred.height = Math.max(com.formdev.flatlaf.util.UIScale.scale(48), preferred.height);
+				return preferred;
+			}
+		};
 	}
 
 	private JPanel buildHeader() {

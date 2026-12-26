@@ -199,7 +199,9 @@ public class JPanelTicketSales extends JPanelTicket {
 		if (pickup != null) {
 			if (!m_App.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName()))
 				throw new BasicException(AppLocal.getIntString("customers.pickup.error"));
-			pickupCustomerOrders(pickup.customerId(), pickup.ids());
+			java.util.List<String> manualProducts = pickupCustomerOrders(pickup.customerId(), pickup.ids());
+			if (!manualProducts.isEmpty())
+				showManualPickupWarning(manualProducts);
 			return;
 		}
 		if (id != null) {
@@ -211,6 +213,19 @@ public class JPanelTicketSales extends JPanelTicket {
 			getActiveTicket().setCustomer(customer);
 			setActiveTicket(getActiveTicket(), null);
 		}
+	}
+
+	protected void showManualPickupWarning(java.util.List<String> products) {
+		javax.swing.JTextArea list = new javax.swing.JTextArea(String.join("\n", products),
+				Math.max(3, Math.min(8, products.size())), 36);
+		list.setEditable(false);
+		list.setLineWrap(true);
+		list.setWrapStyleWord(true);
+		list.setCaretPosition(0);
+		javax.swing.JOptionPane.showMessageDialog(this,
+				new Object[]{AppLocal.getIntString("customers.pickup.manualProducts"),
+						new javax.swing.JScrollPane(list), AppLocal.getIntString("customers.pickup.manualDelivered")},
+				AppLocal.getIntString("customers.screen.pickupOrders"), javax.swing.JOptionPane.WARNING_MESSAGE);
 	}
 
 	private class CatalogListener implements ActionListener {
