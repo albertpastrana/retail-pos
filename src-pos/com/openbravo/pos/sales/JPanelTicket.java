@@ -411,6 +411,11 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		ticket.setProperty(ACCOUNT_TAX_BREAKDOWN, actual);
 		ticket.setDate(editionDate);
 	}
+
+	protected java.util.List<String> pickupCustomerOrders(String customerId, java.util.List<String> ids)
+			throws BasicException {
+		return m_ticketsbag.pickupCustomerOrders(customerId, ids).manualProducts();
+	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible
 	 * totals in sync.
@@ -2020,7 +2025,9 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						AppLocal.getIntString("customer.title"), javax.swing.JOptionPane.DEFAULT_OPTION,
 						javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
 				if (canOpenAccount && action == 0) {
-					String sharedId = m_oTicket.getLinesCount() == 0 ? null : getSharedTicketId();
+					String sharedId = m_ticketsbag instanceof JTicketsBagShared shared
+							? shared.getAccountTicketId()
+							: null;
 					m_oTicket.setProperty(ACCOUNT_TAX_BREAKDOWN, accountTaxBreakdown(m_oTicket));
 					JPanelTicketSales.requestCustomerAccount(m_App.getAppUserView(), m_oTicket.getCustomer().getId(),
 							sharedId, m_oTicket.copyTicket());

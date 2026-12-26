@@ -91,6 +91,28 @@ public abstract class JTicketsBag extends JPanel {
 		m_panelticket.validateAccountRestore(ticket);
 	}
 
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids) throws com.openbravo.basic.BasicException {
+		return pickupCustomerOrders(customerId, ids, m_panelticket.getActiveTicket(),
+				java.util.UUID.randomUUID().toString(), false, false);
+	}
+
+	protected com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids, com.openbravo.pos.ticket.TicketInfo source, String sourceId, boolean reclaim,
+			boolean shared) throws com.openbravo.basic.BasicException {
+		var user = m_App.getAppUserView().getUser();
+		if (!user.hasPermission(JPanelTicketSales.class.getName())
+				|| !user.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
+			throw new BasicException(com.openbravo.pos.forms.AppLocal.getIntString("customers.pickup.error"));
+		var pickup = new com.openbravo.pos.customers.CustomerOrderPickup(m_App.getSession(), m_dlSales,
+				m_App.getBean(DataLogicReceipts.class),
+				m_App.getBean(com.openbravo.pos.inventory.DataLogicReplenishment.class));
+		var result = pickup.transfer(customerId, ids, source, sourceId, reclaim, shared,
+				m_App.getProperties().getHost(), m_App.getAppUserView().getUser().getId());
+		m_panelticket.setActiveTicket(result.ticket(), null);
+		return result;
+	}
+
 	protected abstract JComponent getBagComponent();
 
 	protected abstract JComponent getNullComponent();

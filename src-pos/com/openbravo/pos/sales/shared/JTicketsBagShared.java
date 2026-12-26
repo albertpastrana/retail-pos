@@ -42,6 +42,11 @@ public class JTicketsBagShared extends JTicketsBag {
 
 	private String m_sCurrentTicket = null;
 	private boolean currentTicketPersisted;
+	private TicketInfo suspendedTicket;
+	private String suspendedTicketId;
+	private boolean suspendedTicketPersisted;
+	private boolean pickupFromSuspended;
+	private boolean pickupRecovery;
 	private DataLogicReceipts dlReceipts = null;
 	private ButtonGroup m_sellerGroup = new ButtonGroup();
 	private Map<String, JToggleButton> m_sellerButtons = new HashMap<String, JToggleButton>();
@@ -71,6 +76,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		m_sCurrentTicket = null;
 		createTicket(m_lastSeller);
+		pickupFromSuspended = true;
 		ownershipTimer.start();
 
 		// Authorization
@@ -89,6 +95,12 @@ public class JTicketsBagShared extends JTicketsBag {
 		if (!saveCurrentTicket()) {
 			return false;
 		}
+		TicketInfo current = m_panelticket.getActiveTicket();
+		if (!pickupRecovery || current != null && (current.getLinesCount() > 0 || current.getCustomer() != null)) {
+			suspendedTicket = current;
+			suspendedTicketId = m_sCurrentTicket;
+			suspendedTicketPersisted = currentTicketPersisted;
+		}
 
 		m_sCurrentTicket = null;
 		m_panelticket.setActiveTicket(null, null);
@@ -101,7 +113,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 	public void deleteTicket() {
 		TicketInfo ticket = m_panelticket.getActiveTicket();
-		if (currentTicketPersisted && m_sCurrentTicket != null && ticket != null && ticket.getLinesCount() > 0) {
+		if (currentTicketPersisted && m_sCurrentTicket != null && ticket != null) {
 			try {
 				if (!dlReceipts.deleteSharedTicket(m_sCurrentTicket, host)) {
 					showTicketTaken();
@@ -111,6 +123,7 @@ public class JTicketsBagShared extends JTicketsBag {
 				return;
 			}
 		}
+		clearSuspendedPickup();
 		createTicket(null);
 	}
 
@@ -169,7 +182,7 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		// save current ticket, if exists,
 		TicketInfo ticket = m_panelticket.getActiveTicket();
-		if (m_sCurrentTicket != null && ticket != null && ticket.getLinesCount() > 0) {
+		if (m_sCurrentTicket != null && ticket != null && (ticket.getLinesCount() > 0 || currentTicketPersisted)) {
 			try {
 				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host, !currentTicketPersisted)) {
 					currentTicketPersisted = true;
@@ -188,12 +201,13 @@ public class JTicketsBagShared extends JTicketsBag {
 	}
 
 	private void saveActiveTicket() {
+		pickupFromSuspended = false;
 		TicketInfo ticket = m_panelticket.getActiveTicket();
 		if (m_sCurrentTicket == null || ticket == null) {
 			return;
 		}
 		try {
-			if (ticket.getLinesCount() == 0) {
+			if (ticket.getLinesCount() == 0 && !com.openbravo.pos.customers.CustomerOrderPickup.isPickup(ticket)) {
 				if (currentTicketPersisted && !dlReceipts.deleteSharedTicket(m_sCurrentTicket, host)) {
 					showTicketTaken();
 					createTicket(null);
@@ -225,6 +239,8 @@ public class JTicketsBagShared extends JTicketsBag {
 			resolveSeller(ticket);
 			m_panelticket.setActiveTicket(ticket, null);
 			syncSellerSelection();
+			clearSuspendedPickup();
+			m_panelticket.showPickupReminder(ticket);
 		}
 		// END TRANSACTION
 	}
@@ -245,6 +261,8 @@ public class JTicketsBagShared extends JTicketsBag {
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
 			ownershipTimer.start();
+			clearSuspendedPickup();
+			m_panelticket.showPickupReminder(restored);
 			return true;
 		}
 		if (snapshot != null) {
@@ -254,6 +272,8 @@ public class JTicketsBagShared extends JTicketsBag {
 			m_panelticket.setActiveTicket(restored, null);
 			syncSellerSelection();
 			ownershipTimer.start();
+			clearSuspendedPickup();
+			m_panelticket.showPickupReminder(restored);
 		}
 		return true;
 	}
@@ -283,14 +303,21 @@ public class JTicketsBagShared extends JTicketsBag {
 		return m_sCurrentTicket;
 	}
 
+	public String getAccountTicketId() {
+		TicketInfo ticket = m_panelticket.getActiveTicket();
+		return currentTicketPersisted || ticket != null && ticket.getLinesCount() > 0 ? m_sCurrentTicket : null;
+	}
+
 	private void newTicket() {
 
 		if (saveCurrentTicket()) {
+			clearSuspendedPickup();
 			createTicket(null);
 		}
 	}
 
 	private void createTicket(UserInfo seller) {
+		pickupFromSuspended = false;
 		TicketInfo ticket = new TicketInfo();
 		UserInfo selectedSeller = seller == null ? (m_lastSeller == null ? m_firstSeller : m_lastSeller) : seller;
 		ticket.setUser(selectedSeller);
@@ -322,6 +349,7 @@ public class JTicketsBagShared extends JTicketsBag {
 			return;
 		}
 
+		clearSuspendedPickup();
 		try {
 			String ticketId = dlReceipts.claimSharedTicketForSeller(user.getId(), host);
 			if (ticketId == null) {
@@ -352,6 +380,8 @@ public class JTicketsBagShared extends JTicketsBag {
 		m_panelticket.setActiveTicket(ticket, null);
 		syncSellerSelection();
 		ownershipTimer.start();
+		clearSuspendedPickup();
+		m_panelticket.showPickupReminder(ticket);
 	}
 
 	private void refreshTicketOwnership() {
@@ -479,6 +509,47 @@ public class JTicketsBagShared extends JTicketsBag {
 				return m_sellers.get(entry.getKey());
 		}
 		return m_firstSeller;
+	}
+
+	@Override
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			List<String> ids) throws BasicException {
+		TicketInfo source = m_panelticket.getActiveTicket();
+		String sourceId = m_sCurrentTicket;
+		boolean reclaim = currentTicketPersisted;
+		// Activation creates an empty sale. Recover the exact sale we left,
+		// including an empty one with a customer, rather than choosing a seller's
+		// arbitrary parked sale.
+		if (pickupFromSuspended && source != null && source.getLinesCount() == 0 && source.getCustomer() == null
+				&& suspendedTicket != null) {
+			source = suspendedTicket;
+			sourceId = suspendedTicketId;
+			reclaim = suspendedTicketPersisted;
+		}
+		com.openbravo.pos.customers.CustomerOrderPickup.Result result;
+		try {
+			result = pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, true);
+		} catch (BasicException failure) {
+			suspendedTicket = source;
+			suspendedTicketId = sourceId;
+			suspendedTicketPersisted = reclaim;
+			pickupRecovery = true;
+			pickupFromSuspended = true;
+			throw failure;
+		}
+		m_sCurrentTicket = result.sharedId();
+		currentTicketPersisted = true;
+		clearSuspendedPickup();
+		syncSellerSelection();
+		return result;
+	}
+
+	private void clearSuspendedPickup() {
+		suspendedTicket = null;
+		suspendedTicketId = null;
+		suspendedTicketPersisted = false;
+		pickupFromSuspended = false;
+		pickupRecovery = false;
 	}
 
 	/**

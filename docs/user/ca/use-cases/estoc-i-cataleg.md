@@ -25,7 +25,22 @@ La cua compartida `PENDING_BARCODES` encara no està disponible. No assumeixis q
 4. Desa la sol·licitud. No cal introduir una quantitat: cada entrada oberta representa que cal reposar aquell producte o variant.
 5. Des de la llista, passa l'estat de **Pendent** a **Encarregat** quan s'hagi demanat al proveïdor i a **Rebut** quan arribi. Pots reobrir una entrada si l'encàrrec es cancel·la o no arriba.
 
-Una entrada amb clienta és un encàrrec o reserva informativa. No crea una venda, no reserva estoc i no crea un tiquet. Les entrades obertes del mateix producte es reutilitzen per evitar duplicats.
+Crear un encàrrec no crea una venda ni reserva estoc. Les reposicions obertes del mateix producte es reutilitzen per evitar duplicats; els encàrrecs de clienta són entrades separades.
+
+### Passar un encàrrec al tiquet
+
+1. A **Clientes**, selecciona la clienta. Al **Resum** o a **Encàrrecs**, prem **Passar al tiquet** quan hi hagi productes **Per recollir**.
+2. S'obre Vendes amb tots els encàrrecs rebuts d'aquesta clienta: una unitat per entrada, amb el preu actual del catàleg.
+3. Si el tiquet actual no tenia clienta, s'hi afegeixen els productes i s'hi assigna aquesta clienta. Si ja en tenia una, encara que sigui la mateixa, es conserva aparcat i se'n crea un de nou.
+4. Continua la venda i cobra amb normalitat.
+
+Els encàrrecs es marquen com a **Lliurats** en passar-los al tiquet. Treure un producte o cancel·lar la venda **no els reobre**. Els encàrrecs pendents o encara encarregats no es passen al tiquet.
+
+Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, els altres productes es passen igualment. Un avís mostra els que has d'afegir manualment al tiquet; no se n'inventa el preu. Tots els encàrrecs rebuts queden **Lliurats**, també els que has d'afegir manualment. Si tots són manuals, s'obre el tiquet amb la clienta perquè els hi afegeixis. Si falla el desament del traspàs, no es lliura cap encàrrec.
+
+El recordatori dels productes manuals queda desat amb el tiquet i es torna a mostrar quan es recupera o es passa a una altra caixa. Comprova que tots hi són abans de cobrar; el programa no comprova automàticament que els hagis afegit.
+
+Aquesta acció requereix el mode de tiquets **Standard**, amb desament i recuperació de tiquets compartits, i accés tant a Vendes com a Reposició; no està disponible en mode **Simple**. Actualitza totes les caixes que comparteixen tiquets abans d'utilitzar-la. Abans de tornar a una versió anterior, resol o cancel·la explícitament tots els tiquets buits d'encàrrecs i qualsevol tiquet amb productes i recordatoris d'entrada manual, amb la versió nova. Les versions anteriors no mostren aquests recordatoris. Si canvies o treus la clienta d'un tiquet d'encàrrecs, els recordatoris d'una altra clienta en mostren el nom original, també si afegeixes una altra recollida a la venda sense clienta.
 
 ## Entrada de mercaderia
 

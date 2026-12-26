@@ -46,13 +46,22 @@ public class JPanelTicketSales extends JPanelTicket {
 	}
 	private static CustomerAccountRequest pendingAccountRequest;
 	private static CustomerAccountRequest pendingRestore;
+	private static PickupRequest pendingPickup;
+	private record PickupRequest(String customerId, java.util.List<String> ids) {
+	}
 
 	public static synchronized void requestCustomer(String id) {
 		pendingCustomerId = id;
+		pendingPickup = null;
+	}
+
+	public static synchronized void requestOrderPickup(String customerId, java.util.List<String> ids) {
+		pendingCustomerId = null;
+		pendingPickup = new PickupRequest(customerId, java.util.List.copyOf(ids));
 	}
 
 	public static synchronized boolean hasCustomerRequest() {
-		return pendingCustomerId != null;
+		return pendingCustomerId != null || pendingPickup != null;
 	}
 
 	public static synchronized void requestCustomerAccount(com.openbravo.pos.forms.AppUserView owner, String customerId,
@@ -154,7 +163,13 @@ public class JPanelTicketSales extends JPanelTicket {
 		super.activate();
 		m_cat.loadCatalog();
 		restorePendingAccount();
-		applyPendingCustomer();
+		// Pickup is applied by the originating customer screen after navigation
+		// succeeds, so failures remain visible there and cannot be swallowed by
+		// the generic task-activation error handler.
+		synchronized (JPanelTicketSales.class) {
+			if (pendingPickup == null)
+				applyPendingCustomer();
+		}
 		clearRestoreRequest();
 	}
 
@@ -174,9 +189,22 @@ public class JPanelTicketSales extends JPanelTicket {
 	 */
 	public void applyPendingCustomer() throws BasicException {
 		String id;
+		PickupRequest pickup;
 		synchronized (JPanelTicketSales.class) {
 			id = pendingCustomerId;
 			pendingCustomerId = null;
+			pickup = pendingPickup;
+			pendingPickup = null;
+		}
+		if (pickup != null) {
+			if (!m_App.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())
+					|| !m_App.getAppUserView().getUser()
+							.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
+				throw new BasicException(AppLocal.getIntString("customers.pickup.error"));
+			java.util.List<String> manualProducts = pickupCustomerOrders(pickup.customerId(), pickup.ids());
+			if (!manualProducts.isEmpty())
+				showManualPickupWarning(manualProducts);
+			return;
 		}
 		if (id != null) {
 			if (getActiveTicket() == null)
@@ -187,6 +215,37 @@ public class JPanelTicketSales extends JPanelTicket {
 			getActiveTicket().setCustomer(customer);
 			setActiveTicket(getActiveTicket(), null);
 		}
+	}
+
+	protected void showManualPickupWarning(java.util.List<String> products) {
+		showManualPickupMessage(products, "customers.pickup.manualProducts");
+	}
+
+	@Override
+	public void showPickupReminder(TicketInfo ticket) {
+		java.util.List<String> products = com.openbravo.pos.customers.CustomerOrderPickup.manualProducts(ticket);
+		if (!products.isEmpty())
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				if (getActiveTicket() == ticket)
+					showManualPickupReminder(products);
+			});
+	}
+
+	protected void showManualPickupReminder(java.util.List<String> products) {
+		showManualPickupMessage(products, "customers.pickup.manualReminder");
+	}
+
+	private void showManualPickupMessage(java.util.List<String> products, String messageKey) {
+		javax.swing.JTextArea list = new javax.swing.JTextArea(String.join("\n", products),
+				Math.max(3, Math.min(8, products.size())), 36);
+		list.setEditable(false);
+		list.setLineWrap(true);
+		list.setWrapStyleWord(true);
+		list.setCaretPosition(0);
+		javax.swing.JOptionPane.showMessageDialog(this,
+				new Object[]{AppLocal.getIntString(messageKey), new javax.swing.JScrollPane(list),
+						AppLocal.getIntString("customers.pickup.manualDelivered")},
+				AppLocal.getIntString("customers.screen.pickupOrders"), javax.swing.JOptionPane.WARNING_MESSAGE);
 	}
 
 	private class CatalogListener implements ActionListener {

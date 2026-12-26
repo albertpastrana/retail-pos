@@ -328,6 +328,7 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.pos.forms.CustomerOrderPickupIT",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink",
 	"com.openbravo.pos.inventory.ReplenishmentCustomerWhatsAppTest",
 	"com.openbravo.pos.forms.CustomerVisitIT.derby",
