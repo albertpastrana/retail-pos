@@ -44,7 +44,7 @@ public final class CustomerAccountPrint {
 		line(xml, AppLocal.getIntString("customer.debt") + " " + amount(
 				collected == null ? account.storedBalance() : CustomerAccount.money(collected.getAccountBalance())));
 		line(xml, AppLocal.getIntString("customer.account.limit") + " "
-				+ (collected == null ? amount(CustomerAccount.money(account.debtLimit())) : customer.printMaxDebt()));
+				+ amount(CustomerAccount.money(account.debtLimit())));
 		if (collected == null && !account.matches())
 			line(xml, AppLocal.getIntString("customer.account.mismatch") + " " + amount(account.balance()));
 		if (collected == null)
