@@ -34,6 +34,10 @@ pickup to a sale, assigns the customer and marks those orders delivered.
 - Persist shared-ticket contents and delivery together; reject duplicate or
   stale pickup attempts. A failed transfer must not deliver any orders.
 - Preserve existing local work and the separate customer-account redesign.
+- Integration follow-up: rebase onto the shipped customer-account workflow,
+  preserve its guarded same-sale restoration and non-resurrection protections,
+  and treat pickup as an explicit customer request so ordinary account restore
+  cannot replace it. Reuse the shared parked-ticket reclaim API.
 
 ## Done when
 
@@ -101,6 +105,18 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   after a failed transfer. Physical manual re-testing remains unperformed.
 - No migration or production database change is involved. Existing local test
   database containers were already running and are not task-owned.
+- Rebased onto `origin/main` at `26c1be3a` before the authorised integration.
+  Combined the new account navigation/restore code with pickup, reused
+  `reclaimParkedTicket`, retained guarded writes for persisted IDs, and made
+  pickup visible to `hasCustomerRequest` so an older account snapshot cannot
+  override an explicit pickup. Updated the rendered Orders-tab lookup and the
+  activation-time request-consumption fixture for the added Account tab.
+- Post-rebase `spotlessApply`, targeted pickup/layout/shared-ticket/account
+  navigation suites, complete `fastTest`, `check` and lane coverage pass together
+  with `-x syncRunJars` to avoid replacing the running desktop's JARs. Added
+  regressions for deleted persisted pickup sources and account-restore isolation.
+  Native macOS AWT accessibility warnings were emitted, but the run passed.
+  Fresh CI and the explicitly requested CodeRabbit review remain merge gates.
 
 ## Shipped
 
