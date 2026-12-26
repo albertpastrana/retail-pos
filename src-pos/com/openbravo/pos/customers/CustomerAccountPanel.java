@@ -58,11 +58,21 @@ public final class CustomerAccountPanel extends JPanel {
 	}
 
 	private void showAccount() {
+		CustomerAccount loaded;
+		try {
+			loaded = CustomerAccount.load(app.getSession(), customer);
+		} catch (BasicException exception) {
+			loaded = null;
+		}
+		showAccount(loaded);
+	}
+
+	private void showAccount(CustomerAccount loaded) {
+		account = loaded;
 		content.removeAll();
 		JPanel summary = new JPanel(new GridLayout(0, 1, 6, 6));
 		summary.setBorder(BorderFactory.createEmptyBorder(12, 12, 4, 12));
-		try {
-			account = CustomerAccount.load(app.getSession(), customer);
+		if (account != null) {
 			customer.setCurdebt(account.storedBalance().signum() == 0 ? null : account.storedBalance().doubleValue());
 			customer.setCurdate(account.debtDate());
 			customer.setMaxdebt(account.debtLimit());
@@ -74,8 +84,7 @@ public final class CustomerAccountPanel extends JPanel {
 					? " "
 					: AppLocal.getIntString("customer.account.mismatch") + " "
 							+ CustomerAccountPrint.amount(account.balance()));
-		} catch (BasicException exception) {
-			account = null;
+		} else {
 			balance.setText(AppLocal.getIntString("customer.account.loaderror"));
 			limit.setText(" ");
 			mismatch.setText(" ");
@@ -177,7 +186,8 @@ public final class CustomerAccountPanel extends JPanel {
 		if (account == null || !actionGuard.getAsBoolean())
 			return;
 		try {
-			account = CustomerAccount.load(app.getSession(), customer);
+			CustomerAccount refreshed = CustomerAccount.load(app.getSession(), customer);
+			showAccount(refreshed);
 			TicketParser printer = new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class));
 			printer.printTicket(CustomerAccountPrint.document(customer, account, null));
 			state.setText(" ");

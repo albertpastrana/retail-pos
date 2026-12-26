@@ -32,6 +32,7 @@ class CustomerAccountNavigationTest {
 			CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
 			var permissions = AppUser.class.getDeclaredField("m_apermissions");
 			permissions.setAccessible(true);
+			Object originalPermissions = permissions.get(fixture.user);
 			permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of(CustomersPanel.class.getName())));
 			var printerAccess = new java.util.concurrent.atomic.AtomicInteger();
 			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
@@ -59,6 +60,11 @@ class CustomerAccountNavigationTest {
 				otherSales.init(otherSession);
 				var visit = new com.openbravo.pos.customers.CustomerVisit(otherSession, otherSales);
 				CustomerVisitIT.settle(visit, customer, visit.load(customer), java.util.List.of(), 20);
+				try (var sql = otherSession.getConnection()
+						.prepareStatement("UPDATE CUSTOMERS SET MAXDEBT = 725 WHERE ID = ?")) {
+					sql.setString(1, customer);
+					sql.executeUpdate();
+				}
 			} finally {
 				otherSession.close();
 			}
@@ -68,9 +74,43 @@ class CustomerAccountNavigationTest {
 				var refreshed = (com.openbravo.pos.customers.CustomerAccount) field(account, "account");
 				assertThat(refreshed.storedBalance()).isEqualByComparingTo("30");
 				assertThat(refreshed.movements()).hasSize(2);
+				assertAccountView(account, "30", 2, false);
+				assertThat(((javax.swing.JLabel) field(account, "limit")).getText()).endsWith(
+						com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal("725")));
+				var staleCustomer = new CustomerInfoExt(customer);
+				staleCustomer.setName("Fictional statement customer");
+				staleCustomer.setMaxdebt(1.0);
+				String statement = com.openbravo.pos.customers.CustomerAccountPrint.document(staleCustomer, refreshed,
+						null);
+				assertThat(statement).contains(
+						com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal("725")));
+				assertThat(statement).doesNotContain(
+						AppLocal.getIntString("customer.account.limit") + " " + staleCustomer.printMaxDebt());
 				assertThat(printerAccess.get()).isEqualTo(1);
 				return null;
 			});
+			permissions.set(fixture.user, originalPermissions);
+			for (boolean newDebt : new boolean[]{false, true}) {
+				var changingSession = new Session(fixture.dropUrl.replace(";drop=true", ""), null, null);
+				try {
+					var otherSales = new DataLogicSales();
+					otherSales.init(changingSession);
+					if (newDebt)
+						CustomerVisitIT.sale(otherSales, customer, 1, 12);
+					else {
+						var visit = new com.openbravo.pos.customers.CustomerVisit(changingSession, otherSales);
+						CustomerVisitIT.settle(visit, customer, visit.load(customer), java.util.List.of(), 30);
+					}
+				} finally {
+					changingSession.close();
+				}
+				edt(() -> {
+					findButton(account, AppLocal.getIntString("customer.account.statement")).doClick(0);
+					assertAccountView(account, newDebt ? "12" : "0", newDebt ? 4 : 3, newDebt);
+					return null;
+				});
+			}
+			int accessesBeforeFailure = printerAccess.get();
 			var physical = fixture.session.getConnection();
 			var connection = Session.class.getDeclaredField("m_c");
 			connection.setAccessible(true);
@@ -88,7 +128,7 @@ class CustomerAccountNavigationTest {
 			try {
 				edt(() -> {
 					findButton(account, AppLocal.getIntString("customer.account.statement")).doClick(0);
-					assertThat(printerAccess.get()).isEqualTo(1);
+					assertThat(printerAccess.get()).isEqualTo(accessesBeforeFailure);
 					assertThat(((javax.swing.JLabel) field(account, "state")).getText())
 							.isEqualTo(AppLocal.getIntString("customer.account.loaderror"));
 					return null;
@@ -97,6 +137,18 @@ class CustomerAccountNavigationTest {
 				connection.set(fixture.session, physical);
 			}
 		}
+	}
+
+	private static void assertAccountView(com.openbravo.pos.customers.CustomerAccountPanel account, String debt,
+			int movements, boolean canCollect) throws Exception {
+		assertThat(((javax.swing.JLabel) field(account, "balance")).getText())
+				.endsWith(com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal(debt)));
+		JPanel content = (JPanel) field(account, "content");
+		var ledger = (javax.swing.JScrollPane) ((java.awt.BorderLayout) content.getLayout())
+				.getLayoutComponent(java.awt.BorderLayout.CENTER);
+		assertThat(((javax.swing.JTable) ledger.getViewport().getView()).getRowCount()).isEqualTo(movements);
+		assertThat(findButton(account, AppLocal.getIntString("customer.visit.action")).isEnabled())
+				.isEqualTo(canCollect);
 	}
 
 	@Test
