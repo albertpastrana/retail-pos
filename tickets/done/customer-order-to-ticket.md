@@ -67,7 +67,15 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   database after closing, rather than retaining it for the whole lane. Targeted
   pickup/layout/shared-ticket checks pass again. The pickup timestamp guard also
   preserves JDBC fractional-second precision, covered by a microsecond fixture.
-  A full Derby rerun and GitHub's Linux/Xvfb checks are pending.
+  The full local Derby rerun completes all 137 tests without heap exhaustion;
+  its only failure is the existing physical-focus test described above.
+- Final implementation verification: GitHub CI is green for `eebb7405`:
+  build, formatting, fast tests, `check`, full Derby under Linux/Xvfb, and
+  MySQL/PostgreSQL tests all pass. Runs:
+  `https://github.com/albertpastrana/retail-pos/actions/runs/51932422426`,
+  `https://github.com/albertpastrana/retail-pos/actions/runs/51932428258`.
+  PR: `https://github.com/albertpastrana/retail-pos/pull/229`.
+  This final verification-note update changes no implementation or tests.
 - No migration or production database change is involved. Existing local test
   database containers were already running and are not task-owned.
 
