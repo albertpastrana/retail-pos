@@ -22,6 +22,22 @@ import java.util.UUID;
  * Delivery ends the request immediately, not when the resulting sale is paid.
  */
 public final class CustomerOrderPickup {
+	private static final String PICKUP_KEY = "customer.pickup";
+	private static final String MANUAL_PREFIX = "customer.pickup.manual.";
+
+	public static boolean isPickup(TicketInfo ticket) {
+		return ticket != null && "true".equals(ticket.getProperty(PICKUP_KEY));
+	}
+
+	public static List<String> manualProducts(TicketInfo ticket) {
+		List<String> products = new ArrayList<>();
+		for (int index = 0;; index++) {
+			String name = ticket.getProperty(MANUAL_PREFIX + index);
+			if (name == null)
+				return List.copyOf(products);
+			products.add(name);
+		}
+	}
 	public static final class PickupException extends BasicException {
 		private PickupException(String message) {
 			super(message);
@@ -48,6 +64,8 @@ public final class CustomerOrderPickup {
 
 	public Result transfer(String customerId, List<String> expectedIds, TicketInfo current, String currentId,
 			boolean reclaim, boolean shared, String host, String user) throws BasicException {
+		if (!shared)
+			throw new PickupException(AppLocal.getIntString("customers.pickup.requiresShared"));
 		return new Transaction<Result>(session) {
 			@Override
 			protected Result transact() throws BasicException {
@@ -68,6 +86,7 @@ public final class CustomerOrderPickup {
 					draft.setActiveCash(source.getActiveCash());
 				}
 				draft.setCustomer(customer);
+				draft.setDate(new java.util.Date());
 				TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
 				List<String> manualProducts = new ArrayList<>();
 				for (ReplenishmentEntry entry : received) {
@@ -98,6 +117,23 @@ public final class CustomerOrderPickup {
 						LineDiscount.applyPercent(line, product.getSalePercent());
 					draft.addLine(line);
 				}
+				for (TicketLineInfo line : draft.getLines()) {
+					var tax = taxes.getTaxInfo(line.getProductTaxCategoryID(), draft.getDate(), customer);
+					if (tax == null)
+						throw new PickupException(
+								AppLocal.getIntString("customers.pickup.missingProduct", line.getProductName()));
+					line.setTaxInfo(tax);
+				}
+				try {
+					taxes.calculateTaxes(draft);
+				} catch (com.openbravo.pos.sales.TaxesException failure) {
+					throw new PickupException(AppLocal.getIntString("customers.pickup.error"));
+				}
+				draft.setProperty(PICKUP_KEY, "true");
+				List<String> reminders = new ArrayList<>(manualProducts(draft));
+				reminders.addAll(manualProducts);
+				for (int index = 0; index < reminders.size(); index++)
+					draft.setProperty(MANUAL_PREFIX + index, reminders.get(index));
 				String targetId = newSale ? UUID.randomUUID().toString() : currentId;
 				// Neither publish a partial draft nor commit delivery separately from
 				// the shared sale. Conditional updates also reject concurrent pickups.

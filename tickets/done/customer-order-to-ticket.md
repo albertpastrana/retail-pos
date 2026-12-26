@@ -38,6 +38,21 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   preserve its guarded same-sale restoration and non-resurrection protections,
   and treat pickup as an explicit customer request so ordinary account restore
   cannot replace it. Reuse the shared parked-ticket reclaim API.
+- CodeRabbit follow-up: pickup requires the Standard/shared bag. Simple mode
+  has no durable destination or parked-sale selector, so disable pickup there
+  and reject direct non-shared transfers before writes. Do not silently publish
+  a Simple-mode source to the shared queue.
+- Retain the suspended shared source across a failed pickup and subsequent
+  Customers/Sales navigation until a successful retry or explicit New/Cancel.
+- Recalculate all retained draft lines' taxes with the assigned customer before
+  saving, not only the newly added lines.
+- Keep empty pickup drafts durable after ordinary line edits; only explicit
+  cancellation/payment removes them. Persist the names requiring manual entry
+  on the ticket and remind the next operator on shared restore/takeover. This is
+  a reminder, not a payment blocker or an automatically verified checklist.
+- Deployment: update all tills sharing the queue before using empty pickups.
+  Reconcile empty pickup drafts before rolling back to a version that lacks
+  empty-ticket parking/cancellation support; do not claim mixed-version parity.
 
 ## Done when
 
@@ -62,7 +77,7 @@ pickup to a sale, assigns the customer and marks those orders delivered.
 - Targeted integration tests pass: `CustomerOrderPickupIT`,
   `CustomersPanelLayoutTest`, `CustomersPanelSelectionTest`, `SharedTicketsIT`
   and `ReplenishmentStatusTest`.
-- Pickup coverage includes both shared and simple ticket bags, preserving an
+- Original pickup coverage included both shared and simple ticket bags, preserving an
   already assigned customer's sale (including the same customer), recovering
   the exact anonymous parked sale, manual barcode resolution, missing products,
   stale snapshots, failed persistence rollback, concurrent tills and duplicate
@@ -117,6 +132,15 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   regressions for deleted persisted pickup sources and account-restore isolation.
   Native macOS AWT accessibility warnings were emitted, but the run passed.
   Fresh CI and the explicitly requested CodeRabbit review remain merge gates.
+- CodeRabbit follow-up verification: formatting, targeted pickup/layout/shared/
+  account-navigation suites, `fastTest`, `check` and lane coverage pass together.
+  Regressions cover repeated failed-pickup navigation then retry for anonymous
+  and assigned sources, customer-specific tax persistence, durable manual names,
+  add/remove-last-line then park/resume/cancel, and refusal without writes in
+  Simple mode. Rendered controls verify Simple-mode disabling and its localized
+  explanation in English, Spanish and Catalan, both themes. Shared resume
+  invokes the persisted reminder; physical testing remains unperformed.
+  The new commit still requires fresh CI and CodeRabbit before merge.
 
 ## Shipped
 

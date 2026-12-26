@@ -38,6 +38,10 @@ Orders are marked **Delivered** as soon as they are transferred. Removing a prod
 
 If a manual product cannot be identified by its barcode or no longer exists in the catalogue, the other products are still transferred. A warning lists the products you need to add manually; no price is invented. All received orders become **Delivered**, including those you must add manually. If every product is manual, the customer ticket opens ready for you to add them. A failed transfer save does not deliver any orders.
 
+The manual-product reminder is saved with the ticket and shown again when it is resumed or taken over at another till. Check that all products are present before payment; the application does not automatically verify manual entry.
+
+This action requires **Standard** ticket mode with shared-ticket saving and recovery; it is unavailable in **Simple** mode. Upgrade every till sharing the queue before using it. Before rolling back to an older version, reconcile or explicitly cancel empty pickup tickets using the new version.
+
 ## Receiving stock
 
 Record received goods in **Stock → Stock diary**. Marking a replenishment entry as **Received** does not update stock. An order is an intention to buy; a stock-diary entry is the movement that increases stock.
