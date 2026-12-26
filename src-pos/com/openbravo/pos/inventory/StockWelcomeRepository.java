@@ -110,7 +110,7 @@ final class StockWelcomeRepository {
 				.prepareStatement("SELECT " + "SUM(CASE WHEN STATUS = 'PENDING' THEN 1 ELSE 0 END), "
 						+ "SUM(CASE WHEN STATUS = 'ORDERED' THEN 1 ELSE 0 END), "
 						+ "MIN(CASE WHEN STATUS = 'PENDING' THEN CREATED_AT ELSE NULL END), "
-						+ "SUM(CASE WHEN CUSTOMER_ID IS NOT NULL AND STATUS NOT IN ('RECEIVED', 'DELIVERED') "
+						+ "SUM(CASE WHEN CUSTOMER_ID IS NOT NULL AND STATUS IN ('PENDING', 'ORDERED', 'RECEIVED') "
 						+ "THEN 1 ELSE 0 END) FROM REPLENISHMENT_ENTRIES");
 				ResultSet rows = statement.executeQuery()) {
 			rows.next();

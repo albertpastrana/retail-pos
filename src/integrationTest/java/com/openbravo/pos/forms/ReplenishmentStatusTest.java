@@ -25,6 +25,78 @@ import org.junit.jupiter.api.Test;
 
 class ReplenishmentStatusTest {
 	@Test
+	void activeWorkHistoryAndExportsFollowRequestTypeAndUpdatedPeriod() throws Exception {
+		String url = "jdbc:derby:memory:replenishmentHistory" + UUID.randomUUID() + ";create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		try {
+			DataLogicReplenishment data = new DataLogicReplenishment();
+			data.init(session);
+			ReplenishmentEntry store = entry(null);
+			ReplenishmentEntry customer = entry("customer");
+			data.add(store);
+			data.add(customer);
+			assertEquals(2, data.list("", "ALL", "OPEN").size());
+			data.updateStatuses(List.of(store.id, customer.id), "ORDERED", "2");
+			assertEquals(2, data.list("", "ALL", "OPEN").size());
+			data.updateStatuses(List.of(store.id, customer.id), "RECEIVED", "2");
+			assertEquals(List.of(customer.id), ids(data.list("", "ALL", "OPEN")));
+			assertEquals(List.of(customer.id), ids(data.list("", "ALL", "AWAITING_PICKUP")));
+			assertEquals(List.of(store.id), ids(data.list("", "ALL", "HISTORY")));
+			assertEquals(0, data.list("", "REPLENISHMENT", "AWAITING_PICKUP").size());
+			data.updateStatus(customer.id, "DELIVERED", "2");
+			assertTrue(data.list("", "ALL", "OPEN").isEmpty());
+			assertTrue(data.list("", "ALL", "AWAITING_PICKUP").isEmpty());
+			assertEquals(2, data.list("", "ALL", "HISTORY").size());
+
+			// Old existing rows become history without a migration or status rewrite.
+			java.util.Date cutoff = java.util.Date.from(java.time.Instant.parse("2026-12-01T00:00:00Z"));
+			try (java.sql.PreparedStatement sql = session.getConnection()
+					.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET UPDATED_AT=? WHERE ID=?")) {
+				sql.setTimestamp(1, new java.sql.Timestamp(cutoff.getTime() - 1));
+				sql.setString(2, store.id);
+				sql.executeUpdate();
+				sql.setTimestamp(1, new java.sql.Timestamp(cutoff.getTime()));
+				sql.setString(2, customer.id);
+				sql.executeUpdate();
+			}
+			assertEquals(List.of(customer.id), ids(data.list("Test item", "ALL", "HISTORY", "ALL", cutoff)));
+			assertEquals(List.of(customer.id), ids(data.listForExport("Test item", "ALL", "HISTORY", "ALL", cutoff)));
+			assertEquals(List.of(customer.id), ids(data.list("", "ENCARGO", "HISTORY", "NONE", cutoff)));
+			assertTrue(data.list("not found", "ALL", "HISTORY", "ALL", cutoff).isEmpty());
+			assertEquals(2, data.list("", "ALL", "HISTORY", "ALL", null).size());
+
+			com.openbravo.pos.inventory.ReplenishmentSupplier supplier = new com.openbravo.pos.inventory.ReplenishmentSupplier();
+			supplier.name = "History supplier";
+			supplier.contactFirstName = "Anna";
+			supplier.contactLastName = "Serra";
+			data.saveSupplier(supplier);
+			try (java.sql.PreparedStatement sql = session.getConnection()
+					.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET SUPPLIER_ID=? WHERE ID=?")) {
+				sql.setString(1, supplier.id);
+				sql.setString(2, customer.id);
+				sql.executeUpdate();
+			}
+			assertEquals(List.of(customer.id), ids(data.list("", "ALL", "HISTORY", supplier.id, cutoff)));
+			assertEquals(List.of(customer.id), ids(data.listForExport("", "ALL", "HISTORY", supplier.id, cutoff)));
+			assertTrue(data.list("", "ALL", "HISTORY", "NONE", cutoff).isEmpty());
+			for (String filter : List.of("OPEN", "PENDING", "ORDERED", "AWAITING_PICKUP", "HISTORY", "ALL")) {
+				assertEquals(ids(data.list("", "ALL", filter)).stream().sorted().toList(), data.list("", "ALL", "ALL")
+						.stream().filter(e -> e.matchesStatusFilter(filter)).map(e -> e.id).sorted().toList());
+			}
+			data.updateStatuses(List.of(store.id, customer.id), "PENDING", "2");
+			assertEquals(2, data.list("", "ALL", "OPEN").size());
+			assertTrue(data.list("", "ALL", "HISTORY").isEmpty());
+		} finally {
+			session.close();
+		}
+	}
+
+	private static List<String> ids(List<ReplenishmentEntry> entries) {
+		return entries.stream().map(e -> e.id).toList();
+	}
+
+	@Test
 	void checkboxColumnTogglesRowsWithoutModifierKeys() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentCheckboxClick" + UUID.randomUUID() + ";create=true";
 		DatabaseMigrator.migrate(url, null, null);

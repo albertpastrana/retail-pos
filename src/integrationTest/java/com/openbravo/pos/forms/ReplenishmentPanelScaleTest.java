@@ -108,6 +108,12 @@ class ReplenishmentPanelScaleTest {
 							ReplenishmentPanel panel = new ReplenishmentPanel();
 							panel.init(app);
 							panel.activate();
+							AbstractButton history = namedButton(panel, "replenishment.filter.HISTORY");
+							history.doClick();
+							java.lang.reflect.Field periodField = ReplenishmentPanel.class
+									.getDeclaredField("historyPeriod");
+							periodField.setAccessible(true);
+							javax.swing.JComboBox<?> period = (javax.swing.JComboBox<?>) periodField.get(panel);
 							for (int width : new int[]{980, 1200, 1440}) {
 								panel.setSize(width, 750);
 								layout(panel);
@@ -118,6 +124,13 @@ class ReplenishmentPanelScaleTest {
 										+ action.getIcon().getIconWidth() + action.getIconTextGap();
 								assertTrue(action.getWidth() >= needed, language + " " + scale + " " + width
 										+ ": new-request button " + action.getWidth() + " < " + needed);
+								assertTrue(period.getHeight() >= UIScale.scale(44),
+										"History period keeps touch height");
+								assertTrue(period.getWidth() >= period.getPreferredSize().width,
+										"History period label fits");
+								javax.swing.JViewport tabs = (javax.swing.JViewport) history.getParent().getParent();
+								assertTrue(tabs.getViewRect().contains(history.getBounds()),
+										"Selected history tab stays visible");
 							}
 						} catch (Exception failure) {
 							throw new AssertionError(failure);

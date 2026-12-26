@@ -32,6 +32,177 @@ import org.junit.jupiter.api.Test;
 
 class ReplenishmentModesLayoutTest {
 	@Test
+	void activePickupAndHistoryFiltersMatchCountsAcrossModesLocalesAndThemes() throws Exception {
+		String url = "jdbc:derby:memory:replenishmentHistoryUI" + UUID.randomUUID() + ";create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		Locale originalLocale = Locale.getDefault();
+		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		try {
+			DataLogicReplenishment data = new DataLogicReplenishment();
+			data.init(session);
+			for (String name : new String[]{"Old store", "Recent store", "Pickup customer", "Pending store"}) {
+				ReplenishmentEntry entry = new ReplenishmentEntry();
+				entry.manualDescription = name;
+				entry.createdBy = "2";
+				if (name.startsWith("Pickup")) {
+					entry.customerId = "customer";
+					entry.customerName = "Montserrat Ferrer";
+				}
+				data.add(entry);
+				if (!name.startsWith("Pending"))
+					data.updateStatus(entry.id, "RECEIVED", "2");
+				if (name.startsWith("Old")) {
+					try (java.sql.PreparedStatement sql = session.getConnection()
+							.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET UPDATED_AT=? WHERE ID=?")) {
+						sql.setTimestamp(1, java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusDays(400)));
+						sql.setString(2, entry.id);
+						sql.executeUpdate();
+					}
+				}
+			}
+			AppUser user = new AppUser("2", "Marta", null, null, AppUser.ROLE_SELLER, null);
+			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{AppUserView.class},
+					(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+					(proxy, method, args) -> {
+						if ("getAppUserView".equals(method.getName()))
+							return view;
+						if ("getBean".equals(method.getName())) {
+							if (args[0] == DataLogicReplenishment.class)
+								return data;
+							if (args[0] == DataLogicSales.class)
+								return new DataLogicSales();
+							if (args[0] == DataLogicCustomers.class)
+								return new DataLogicCustomers();
+							throw new BeanFactoryException();
+						}
+						return null;
+					});
+			Path screenshots = Path.of("build", "reports", "replenishment-screenshots");
+			Files.createDirectories(screenshots);
+			RetailPOSTheme.registerDefaultsSource();
+			for (javax.swing.LookAndFeel theme : new javax.swing.LookAndFeel[]{new FlatLightLaf(), new FlatDarkLaf()}) {
+				UIManager.setLookAndFeel(theme);
+				RetailPOSTheme.applyFonts();
+				for (Locale locale : new Locale[]{Locale.ENGLISH, new Locale("es"), new Locale("ca")}) {
+					AppLocal.setLocale(locale);
+					for (boolean admin : new boolean[]{false, true}) {
+						user.setAdministrationMode(admin);
+						SwingUtilities.invokeAndWait(() -> {
+							try {
+								ReplenishmentPanel panel = new ReplenishmentPanel();
+								panel.init(app);
+								panel.activate();
+								JTable table = field(panel, "table", JTable.class);
+								java.util.Map<String, javax.swing.JToggleButton> statuses = field(panel,
+										"statusButtons", java.util.Map.class);
+								assertTrue(statuses.get("OPEN").isSelected());
+								assertEquals(2, table.getRowCount());
+								assertTrue(table.convertColumnIndexToView(3) >= 0);
+								panel.showQueue("ENCARGO");
+								assertEquals(1, table.getRowCount(), "Landing customer queue includes awaiting pickup");
+								statuses.get("AWAITING_PICKUP").doClick();
+								assertEquals(1, table.getRowCount());
+								assertFalse(field(panel, "historyFilters", JPanel.class).isVisible());
+								statuses.get("HISTORY").doClick();
+								assertEquals(2, table.getRowCount());
+								assertTrue(table.convertColumnIndexToView(3) >= 0);
+								JComboBox<?> period = field(panel, "historyPeriod", JComboBox.class);
+								for (int index : new int[]{1, 2, 3}) {
+									period.setSelectedIndex(index);
+									assertEquals(1, table.getRowCount());
+									assertTrue(statuses.get("HISTORY").getText().endsWith("(1)"));
+								}
+								assertTrue(period.isFocusable());
+								assertTrue(period.getAccessibleContext().getAccessibleName().length() > 0);
+								for (int width : new int[]{980, 1200}) {
+									panel.setSize(width, 750);
+									for (int pass = 0; pass < 5; pass++)
+										layout(panel);
+									assertTrue(period.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(44));
+									assertTrue(period.getWidth() >= period.getPreferredSize().width);
+									Container segments = field(panel, "statusToggles", JPanel.class);
+									for (Component child : segments.getComponents()) {
+										javax.swing.JToggleButton toggle = (javax.swing.JToggleButton) child;
+										int needed = toggle.getFontMetrics(toggle.getFont()).stringWidth(
+												toggle.getText()) + toggle.getInsets().left + toggle.getInsets().right;
+										assertTrue(toggle.getWidth() >= needed, toggle.getText());
+										assertTrue(toggle.isFocusable());
+										if (toggle.isSelected())
+											assertTrue(
+													((javax.swing.JViewport) segments.getParent()).getViewRect()
+															.contains(toggle.getBounds()),
+													"Selected history tab stays visible");
+									}
+									capture(panel, screenshots, admin ? "history-admin" : "history-sales", theme,
+											locale, width);
+								}
+								javax.swing.JTextField search = field(panel, "search", javax.swing.JTextField.class);
+								search.setText("Old store");
+								search.postActionEvent();
+								assertEquals(0, table.getRowCount());
+								period.setSelectedIndex(0);
+								assertEquals(1, table.getRowCount(), "Old entries remain searchable with all dates");
+								statuses.get("OPEN").doClick();
+								assertEquals("Old store", search.getText(),
+										"Switching views preserves the visible search");
+								assertEquals(0, table.getRowCount());
+								assertFalse(field(panel, "historyFilters", JPanel.class).isVisible());
+								panel.activate();
+								assertEquals(2, table.getRowCount(), "Returning defaults to active work");
+							} catch (Exception failure) {
+								throw new AssertionError(failure);
+							}
+						});
+					}
+				}
+			}
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					ReplenishmentPanel panel = new ReplenishmentPanel();
+					panel.init(app);
+					panel.activate();
+					JTable table = field(panel, "table", JTable.class);
+					java.util.Map<String, javax.swing.JToggleButton> statuses = field(panel, "statusButtons",
+							java.util.Map.class);
+					javax.swing.JTextField search = field(panel, "search", javax.swing.JTextField.class);
+					search.setText("Pending store");
+					search.postActionEvent();
+					table.setRowSelectionInterval(0, 0);
+					field(panel, "nextStep", javax.swing.JButton.class).doClick();
+					assertEquals(1, table.getRowCount(), "Ordered store request stays active");
+					field(panel, "nextStep", javax.swing.JButton.class).doClick();
+					assertEquals(0, table.getRowCount(), "Received store request leaves active work immediately");
+					search.setText("");
+					search.postActionEvent();
+					statuses.get("AWAITING_PICKUP").doClick();
+					assertEquals(1, table.getRowCount(), "Received customer order still needs delivery");
+					table.setRowSelectionInterval(0, 0);
+					field(panel, "nextStep", javax.swing.JButton.class).doClick();
+					assertEquals(0, table.getRowCount(), "Delivered customer order leaves the pickup queue");
+					statuses.get("HISTORY").doClick();
+					assertEquals(4, table.getRowCount());
+					table.setRowSelectionInterval(0, 0);
+					Method reopen = ReplenishmentPanel.class.getDeclaredMethod("applyDetailStep", String.class);
+					reopen.setAccessible(true);
+					reopen.invoke(panel, "PENDING");
+					assertEquals(3, table.getRowCount(), "Reopening removes the request from history");
+					statuses.get("OPEN").doClick();
+					assertEquals(1, table.getRowCount(), "Reopened request returns to active work");
+				} catch (Exception failure) {
+					throw new AssertionError(failure);
+				}
+			});
+		} finally {
+			AppLocal.setLocale(originalLocale);
+			UIManager.setLookAndFeel(originalTheme);
+			session.close();
+		}
+	}
+
+	@Test
 	void selectedRequestRemainsVisibleWhenDetailDockNarrowsScrolledList() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentScroll" + UUID.randomUUID() + ";create=true";
 		DatabaseMigrator.migrate(url, null, null);
@@ -315,7 +486,9 @@ class ReplenishmentModesLayoutTest {
 		assertToolbarHeights(panel);
 		if (panel.getWidth() == 1470) {
 			JPanel toolbar = field(panel, "toolbar", JPanel.class);
-			assertTrue(toolbar.getHeight() < 100,
+			int twoRows = field(panel, "segmentHolder", JPanel.class).getPreferredSize().height
+					+ field(panel, "searchRow", JPanel.class).getPreferredSize().height + 4;
+			assertTrue(toolbar.getHeight() <= twoRows,
 					"Wide toolbar: " + toolbar.getHeight() + " / " + toolbar.getPreferredSize() + " width="
 							+ toolbar.getWidth() + " holder="
 							+ field(panel, "segmentHolder", JPanel.class).getPreferredSize());
@@ -434,7 +607,7 @@ class ReplenishmentModesLayoutTest {
 		capture(panel, screenshots, "sales-flow-new", theme, locale, 1470);
 		@SuppressWarnings("unchecked")
 		java.util.Map<String, javax.swing.JToggleButton> statuses = field(panel, "statusButtons", java.util.Map.class);
-		statuses.get("ALL").doClick();
+		statuses.get("OPEN").doClick();
 		javax.swing.JTextField search = field(panel, "search", javax.swing.JTextField.class);
 		search.setText("600 123 456");
 		search.postActionEvent();
