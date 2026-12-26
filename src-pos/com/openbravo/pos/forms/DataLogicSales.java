@@ -115,7 +115,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				new Field("PROPERTIES", Datas.BYTES, Formats.NULL),
 				new Field("ISVOUCHER", Datas.BOOLEAN, Formats.BOOLEAN),
 				new Field("FAMILY", Datas.STRING, Formats.STRING),
-				new Field(AppLocal.getIntString("label.prodbrand"), Datas.STRING, Formats.STRING));
+				new Field(AppLocal.getIntString("label.prodbrand"), Datas.STRING, Formats.STRING),
+				new Field("EXCLUDE_STATS", Datas.BOOLEAN, Formats.BOOLEAN));
 
 		stockDiaryRow = new Row(new Field("ID", Datas.STRING, Formats.STRING),
 				new Field(AppLocal.getIntString("label.stockdate"), Datas.TIMESTAMP, Formats.TIMESTAMP, true, false,
@@ -1598,7 +1599,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						+ s.DB.CHAR_NULL() + ", " + s.DB.CHAR_NULL()
 						+ ", PRODUCTS.STOCKCOST, PRODUCTS.STOCKVOLUME, CASE WHEN C.PRODUCT IS NULL THEN " + s.DB.FALSE()
 						+ " ELSE " + s.DB.TRUE() + " END, C.CATORDER, PRODUCTS.ATTRIBUTES "
-						+ ", PRODUCTS.ISVOUCHER, PRODUCTS.FAMILY, PRODUCTS.BRAND "
+						+ ", PRODUCTS.ISVOUCHER, PRODUCTS.FAMILY, PRODUCTS.BRAND, PRODUCTS.EXCLUDE_STATS "
 						+ "FROM PRODUCTS JOIN PRODUCTS_CAT C ON PRODUCTS.ID = C.PRODUCT "
 						+ "LEFT JOIN CATEGORIES CAT ON PRODUCTS.CATEGORY = CAT.ID "
 						+ "WHERE ?(QBF_FILTER) ORDER BY PRODUCTS.REFERENCE",
@@ -1617,9 +1618,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			public int execInTransaction(Object params) throws BasicException {
 				Object[] values = (Object[]) params;
 				int i = new PreparedSentence(s,
-						"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, ISCOM, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, IMAGE, STOCKCOST, STOCKVOLUME, ATTRIBUTES, ISVOUCHER, BRAND, FAMILY, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+						"INSERT INTO PRODUCTS (ID, REFERENCE, CODE, NAME, ISCOM, PRICEBUY, PRICESELL, CATEGORY, TAXCAT, IMAGE, STOCKCOST, STOCKVOLUME, ATTRIBUTES, ISVOUCHER, BRAND, FAMILY, EXCLUDE_STATS, CREATED_AT, UPDATED_AT) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
 						new SerializerWriteBasicExt(productsRow.getDatas(),
-								new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 16, 18, 17}))
+								new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 16, 18, 17, 19}))
 						.exec(params);
 				if (i > 0) {
 					applyWholesalePrice(values);
@@ -1640,9 +1641,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			public int execInTransaction(Object params) throws BasicException {
 				Object[] values = (Object[]) params;
 				int i = new PreparedSentence(s,
-						"UPDATE PRODUCTS SET ID = ?, REFERENCE = ?, CODE = ?, NAME = ?, ISCOM = ?, PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, TAXCAT = ?, IMAGE = ?, STOCKCOST = ?, STOCKVOLUME = ?, ATTRIBUTES = ?, ISVOUCHER = ?, BRAND = ?, FAMILY = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE ID = ?",
+						"UPDATE PRODUCTS SET ID = ?, REFERENCE = ?, CODE = ?, NAME = ?, ISCOM = ?, PRICEBUY = ?, PRICESELL = ?, CATEGORY = ?, TAXCAT = ?, IMAGE = ?, STOCKCOST = ?, STOCKVOLUME = ?, ATTRIBUTES = ?, ISVOUCHER = ?, BRAND = ?, FAMILY = ?, EXCLUDE_STATS = ?, UPDATED_AT = CURRENT_TIMESTAMP WHERE ID = ?",
 						new SerializerWriteBasicExt(productsRow.getDatas(),
-								new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 16, 18, 17, 0}))
+								new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 15, 16, 18, 17, 19, 0}))
 						.exec(params);
 				if (i > 0) {
 					applyWholesalePrice(values);
@@ -1688,12 +1689,12 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	// much of that stock comes from units added rather than a correction
 	private void applyStockLevel(Object[] values) throws BasicException {
 
-		Double units = (Double) values[19];
-		String location = (String) values[20];
+		Double units = (Double) values[20];
+		String location = (String) values[21];
 		String product = (String) values[0];
-		Double addedFactory = values.length > 21 ? (Double) values[21] : null;
-		Double wholesale = values.length > 22 ? (Double) values[22] : null;
-		Double addedWholesale = values.length > 23 ? (Double) values[23] : null;
+		Double addedFactory = values.length > 22 ? (Double) values[22] : null;
+		Double wholesale = values.length > 23 ? (Double) values[23] : null;
+		Double addedWholesale = values.length > 24 ? (Double) values[24] : null;
 		Double pricebuy = (Double) values[5];
 		double added = unitsOf(addedFactory) + unitsOf(addedWholesale);
 
@@ -1715,11 +1716,11 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 
 	private void applyWholesalePrice(Object[] values) throws BasicException {
-		if (values.length <= 22) {
+		if (values.length <= 23) {
 			return;
 		}
 		new PreparedSentence(s, "UPDATE PRODUCTS SET PRICEBUY_WHOLESALE = ? WHERE ID = ?",
-				new SerializerWriteBasic(Datas.DOUBLE, Datas.STRING)).exec(values[22], values[0]);
+				new SerializerWriteBasic(Datas.DOUBLE, Datas.STRING)).exec(values[23], values[0]);
 	}
 
 	private static double unitsOf(Double value) {

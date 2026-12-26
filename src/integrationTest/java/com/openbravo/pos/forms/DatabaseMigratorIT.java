@@ -221,6 +221,7 @@ public class DatabaseMigratorIT {
 			assertEquals(4, queryInt(connection,
 					"SELECT COUNT(*) FROM PRODUCTS WHERE CREATED_AT IS NOT NULL AND UPDATED_AT IS NOT NULL"));
 			assertEquals(4, queryInt(connection, "SELECT COUNT(*) FROM PRODUCTS WHERE ISVOUCHER = TRUE"));
+			assertEquals(4, queryInt(connection, "SELECT COUNT(*) FROM PRODUCTS WHERE EXCLUDE_STATS = FALSE"));
 			assertEquals(1, count(connection, "PRICE_RULES"));
 			assertEquals(0, count(connection, "CATALOG_FALLBACK_PRODUCTS"));
 			assertEquals(0, count(connection, "CATALOG_FALLBACK_PRICES"));

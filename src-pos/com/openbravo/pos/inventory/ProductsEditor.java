@@ -146,6 +146,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jName.getDocument().addDocumentListener(dirty);
 		m_jComment.addActionListener(dirty);
 		m_jVoucher.addActionListener(dirty);
+		m_jExcludeStats.addActionListener(dirty);
 		m_jCategory.addActionListener(dirty);
 		m_jTax.addActionListener(dirty);
 		m_jPriceBuy.getDocument().addDocumentListener(dirty);
@@ -311,6 +312,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setSelectedItem(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
+		m_jExcludeStats.setSelected(false);
 		m_jCategory.setSelectedKey(null);
 		taxcatmodel.setSelectedKey(null);
 		productAttributes.load(null);
@@ -334,6 +336,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setEnabled(false);
 		m_jComment.setEnabled(false);
 		m_jVoucher.setEnabled(false);
+		m_jExcludeStats.setEnabled(false);
 		m_jCategory.setEnabled(false);
 		m_jTax.setEnabled(false);
 		m_jPriceBuy.setEnabled(false);
@@ -381,6 +384,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		productAttributes.load(null);
 		m_jComment.setSelected(false);
 		m_jVoucher.setSelected(false);
+		m_jExcludeStats.setSelected(false);
 		m_jCategory.setSelectedKey(null);
 		taxcatmodel.setSelectedKey(null);
 		m_jPriceBuy.setText(null);
@@ -403,6 +407,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
+		m_jExcludeStats.setEnabled(true);
 		m_jCategory.setEnabled(true);
 		m_jTax.setEnabled(true);
 		m_jPriceBuy.setEnabled(true);
@@ -450,6 +455,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
+		m_jExcludeStats.setSelected(Boolean.TRUE.equals(myprod[19]));
 		m_jPriceBuy.setText(Formats.CURRENCY.formatValue(myprod[5]));
 		m_jPriceBuyWholesale.setText(Formats.CURRENCY.formatValue(findPriceBuyWholesale(m_id)));
 		m_purchaseCost = findPurchaseCost(m_id);
@@ -473,6 +479,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setEnabled(false);
 		m_jComment.setEnabled(false);
 		m_jVoucher.setEnabled(false);
+		m_jExcludeStats.setEnabled(false);
 		m_jCategory.setEnabled(false);
 		m_jTax.setEnabled(false);
 		m_jPriceBuy.setEnabled(false);
@@ -538,7 +545,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 				m_jPriceBuy.getText(), m_jPriceBuyWholesale.getText(), m_jImage.getImage(), m_jstockcost.getText(),
 				m_jstockvolume.getText(), m_jInCatalog.isSelected(), m_jCatalogOrder.getText(), txtAttributes.getText(),
 				m_jStock.getText(), m_jStockAdd.getText(), m_pendingFactory, m_pendingWholesale,
-				productAttributes.batchSnapshot());
+				productAttributes.batchSnapshot(), m_jExcludeStats.isSelected());
 	}
 
 	private String storedModel;
@@ -566,6 +573,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setSelectedItem(myprod[18]);
 		m_jComment.setSelected(((Boolean) myprod[4]).booleanValue());
 		m_jVoucher.setSelected(((Boolean) myprod[16]).booleanValue());
+		m_jExcludeStats.setSelected(Boolean.TRUE.equals(myprod[19]));
 		m_jPriceBuy.setText(Formats.CURRENCY.formatValue(myprod[5]));
 		m_jPriceBuyWholesale
 				.setText(Formats.CURRENCY.formatValue(draft == null ? findPriceBuyWholesale(m_id) : draft.wholesale));
@@ -594,6 +602,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
+		m_jExcludeStats.setEnabled(true);
 		m_jCategory.setEnabled(true);
 		m_jTax.setEnabled(true);
 		m_jPriceBuy.setEnabled(true);
@@ -685,7 +694,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		if (m_jStockAdd.getText() != null && m_jStockAdd.getText().trim().length() > 0) {
 			throw new BasicException(AppLocal.getIntString("message.stockaddselectsource"));
 		}
-		Object[] myprod = new Object[24];
+		Object[] myprod = new Object[25];
 		myprod[0] = m_id;
 		myprod[1] = m_jRef.getText();
 		myprod[2] = m_jCode.getText();
@@ -704,14 +713,15 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		myprod[15] = Formats.BYTEA.parseValue(txtAttributes.getText());
 		myprod[16] = Boolean.valueOf(m_jVoucher.isSelected());
 		// Keep the editor extras after the products row fields; FAMILY and BRAND are
-		// fields 17 and 18.
+		// fields 17 and 18; the statistics flag is field 19.
 		myprod[18] = brandValue();
 		myprod[17] = CatalogFamily.of(storedModel == null ? m_jRef.getText() : storedModel, (String) myprod[18]);
-		myprod[19] = Formats.DOUBLE.parseValue(m_jStock.getText());
-		myprod[20] = m_App.getInventoryLocation();
-		myprod[21] = m_pendingFactory > 0.0 ? new Double(m_pendingFactory) : null;
-		myprod[22] = Formats.CURRENCY.parseValue(m_jPriceBuyWholesale.getText());
-		myprod[23] = m_pendingWholesale > 0.0 ? new Double(m_pendingWholesale) : null;
+		myprod[19] = m_jExcludeStats.isSelected();
+		myprod[20] = Formats.DOUBLE.parseValue(m_jStock.getText());
+		myprod[21] = m_App.getInventoryLocation();
+		myprod[22] = m_pendingFactory > 0.0 ? new Double(m_pendingFactory) : null;
+		myprod[23] = Formats.CURRENCY.parseValue(m_jPriceBuyWholesale.getText());
+		myprod[24] = m_pendingWholesale > 0.0 ? new Double(m_pendingWholesale) : null;
 
 		return myprod;
 	}
@@ -1166,6 +1176,15 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		});
 		m_jComment = new javax.swing.JCheckBox();
 		m_jVoucher = new javax.swing.JCheckBox();
+		m_jExcludeStats = new JCheckBox(AppLocal.getIntString("label.prodexcludeStats")) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				size.height = Math.max(48, size.height);
+				return size;
+			}
+		};
+		m_jExcludeStats.setToolTipText(AppLocal.getIntString("tooltip.prodexcludeStats"));
 
 		txtAttributes = new javax.swing.JTextArea();
 		txtAttributes.setFont(new Font("DialogInput", Font.PLAIN, 12));
@@ -1244,6 +1263,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 				ProductFormLayout.inline(m_jPriceSellTax, jLabelMarginTax, m_jmarginTax));
 		ProductFormLayout.addRow(fields, 4, AppLocal.getIntString("label.prodvoucher"),
 				ProductFormLayout.inline(m_jVoucher));
+		ProductFormLayout.addFullRow(fields, 5, m_jExcludeStats);
 
 		JPanel tab = new JPanel(new BorderLayout(12, 0));
 		tab.add(ProductFormLayout.topAligned(fields), BorderLayout.CENTER);
@@ -1519,6 +1539,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	private javax.swing.JButton m_jDelete;
 	private javax.swing.JButton m_jDuplicate;
 	private javax.swing.JCheckBox m_jVoucher;
+	private JCheckBox m_jExcludeStats;
 	private javax.swing.JTextField m_jStock;
 	private javax.swing.JTextField m_jStockAdd;
 	private javax.swing.JButton m_jStockFactoryButton;

@@ -105,7 +105,8 @@ class StockSessionRepositoryTest {
 				assertEquals(4, stock(c, "p1"));
 				continued.scan(receipt.id, "newcode", 2, true);
 				try (Statement products = c.createStatement()) {
-					products.execute("INSERT INTO PRODUCTS VALUES ('p3','New item','newcode','N3')");
+					products.execute(
+							"INSERT INTO PRODUCTS (ID, NAME, CODE, REFERENCE) VALUES ('p3','New item','newcode','N3')");
 				}
 				assertTrue(continued.lines(receipt.id, false).stream().anyMatch(line -> "p3".equals(line.product)));
 				continued.post(receipt.id, "user");
@@ -179,7 +180,7 @@ class StockSessionRepositoryTest {
 			assertTrue(repo.openSessions().isEmpty());
 			StockSessionRepository.Session following = repo.open("Supplier", "A-44", "0", "user");
 			assertNotNull(repo.get(following.id)); // A failed discard does not poison the shared connection.
-			sql.execute("INSERT INTO PRODUCTS VALUES ('p4','Other milk','123','M4')");
+			sql.execute("INSERT INTO PRODUCTS (ID, NAME, CODE, REFERENCE) VALUES ('p4','Other milk','123','M4')");
 			repo.scanProduct(following.id, "p1", "123", 1, false);
 			repo.scanProduct(following.id, "p4", "123", 2, false);
 			repo.scanProduct(following.id, "p4", "123", 1, false);

@@ -573,7 +573,7 @@ public class ProductSalesTest {
 			statement.executeUpdate(
 					"CREATE TABLE CATEGORIES (ID VARCHAR(255), NAME VARCHAR(255), PARENTID VARCHAR(255))");
 			statement.executeUpdate(
-					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255), FAMILY VARCHAR(255))");
+					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255), FAMILY VARCHAR(255), EXCLUDE_STATS BOOLEAN DEFAULT FALSE NOT NULL)");
 			statement.executeUpdate(
 					"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), PRODUCT VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE, TAXID VARCHAR(255))");
 			statement.executeUpdate(
@@ -586,7 +586,7 @@ public class ProductSalesTest {
 			statement.executeUpdate(
 					"INSERT INTO CATEGORIES VALUES ('root', 'Pyjamas', NULL), ('child', 'Cotton', 'root')");
 			statement.executeUpdate(
-					"INSERT INTO PRODUCTS VALUES ('p', 'P-1', 'Cotton pyjamas', 'child', 'Acme', 'Acme|P-1')");
+					"INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES ('p', 'P-1', 'Cotton pyjamas', 'child', 'Acme', 'Acme|P-1')");
 			statement.executeUpdate("INSERT INTO TICKETS VALUES ('t', 0), ('later', 0), ('refund', 1)");
 			statement.executeUpdate(
 					"INSERT INTO RECEIPTS VALUES ('t', '2026-10-25 14:00:00'), ('later', '2026-10-26 00:00:00'), ('refund', '2026-10-25 16:00:00')");

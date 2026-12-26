@@ -14,6 +14,19 @@
 
 If you do not want to save the edit, press **Discard**. The form returns to the saved values for the current product.
 
+## Exclude a product from statistics
+
+To leave items such as carrier bags out of product sales statistics:
+
+1. Select the product and open the **General** tab.
+2. Check **Exclude from product sales statistics** and press **Save**.
+3. Reopen the report to see the updated results.
+
+The product is omitted from product lists, rankings, units, amounts and shares,
+including category/brand groupings and product insights on the reports dashboard.
+The setting also applies to past periods. Receipts, stock, cash, taxes and overall
+sales totals and trend charts stay unchanged. Uncheck and save to include it again.
+
 ## Delete
 
 Do not delete a product to correct its data. To delete it, press **Delete** and confirm; deletion is permanent.

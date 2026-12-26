@@ -17,6 +17,86 @@ import org.junit.jupiter.api.Test;
 public class WelcomeSalesRepositoryTest {
 
 	@Test
+	public void exclusionRemovesHistoricalProductRollupsButNotPaymentsOrOverallTrends() throws Exception {
+		try (Connection connection = connection()) {
+			createSchema(connection);
+			try (Statement sql = connection.createStatement()) {
+				sql.executeUpdate("INSERT INTO CATEGORIES VALUES ('goods', 'Goods', NULL), ('bags', 'Bags', NULL)");
+				sql.executeUpdate("INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES "
+						+ "('p', 'P', 'Product', 'goods', 'Brand', 'Brand|P'), "
+						+ "('bag', 'B', 'Bag', 'bags', 'Other', 'Other|B')");
+				sql.executeUpdate("INSERT INTO TAXES VALUES "
+						+ "('vat', 'VAT', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.21, FALSE, 1)");
+				sql.executeUpdate("INSERT INTO TICKETS VALUES ('sale', 0), ('refund', 1), ('old', 0)");
+				sql.executeUpdate("INSERT INTO RECEIPTS VALUES ('sale', '2026-10-10 12:00:00'), "
+						+ "('refund', '2026-10-10 13:00:00'), ('old', '2025-10-10 12:00:00')");
+				sql.executeUpdate("INSERT INTO TICKETLINES VALUES "
+						+ "('sale', 'p', 2, 10, 'vat'), ('sale', 'bag', 8, 1, 'vat'), "
+						+ "('sale', NULL, 1, 2, 'vat'), ('refund', 'p', -1, 10, 'vat'), "
+						+ "('refund', 'bag', -1, 1, 'vat'), ('old', 'p', 1, 5, 'vat'), "
+						+ "('old', 'bag', 1, 1, 'vat')");
+				sql.executeUpdate("INSERT INTO TAXLINES VALUES ('s', 'sale', 'vat', 30, 6.30), "
+						+ "('r', 'refund', 'vat', -11, -2.31), ('o', 'old', 'vat', 6, 1.26)");
+				sql.executeUpdate("INSERT INTO PAYMENTS (RECEIPT, PAYMENT, TOTAL) VALUES "
+						+ "('sale', 'cash', 36.30), ('refund', 'cashrefund', -13.31), ('old', 'cash', 7.26)");
+				assertEquals(2, load(connection).getProducts().size());
+
+				sql.executeUpdate("UPDATE PRODUCTS SET EXCLUDE_STATS = TRUE WHERE ID = 'bag'");
+				WelcomeSalesRepository.WelcomeSalesData data = load(connection);
+				assertEquals(1, data.getProducts().size());
+				assertEquals("p", data.getProducts().get(0).getRow().getProductId());
+				assertEquals(1, data.getProducts().get(0).getRow().getUnits(), 0.000001);
+				assertEquals(12.10, data.getProducts().get(0).getRow().getAmount(), 0.000001);
+				assertEquals(6.05, data.getProducts().get(0).getPrevious(), 0.000001);
+				assertEquals(1, data.getCategories().size());
+				assertEquals("Goods", data.getCategories().get(0).getName());
+				assertEquals(12.10, data.getCategories().get(0).getAmount(), 0.000001);
+
+				SalesSummaryParameters current = new SalesSummaryParameters(date(2026, 10, 10), date(2026, 10, 11));
+				ProductSalesRepository products = new ProductSalesRepository();
+				List<ProductSalesRow> rows = products.load(connection, current);
+				assertEquals(2, rows.size(), "Manual lines remain visible");
+				for (ProductSalesView.Grouping grouping : ProductSalesView.Grouping.values()) {
+					ProductSalesView view = ProductSalesView.build(rows, products.categories(connection), "", grouping,
+							java.util.Map.of(), "No category", "No brand", "Manual", "Total");
+					assertEquals(14.52, view.amount, 0.000001);
+					assertEquals(2, view.units, 0.000001);
+					assertEquals(1, view.productCount);
+					assertEquals(2.42, view.manualAmount, 0.000001);
+					if (grouping != ProductSalesView.Grouping.NONE) {
+						assertEquals(100,
+								view.lines.stream().filter(line -> line.group).mapToDouble(line -> line.share).sum(),
+								0.000001);
+						assertEquals(100.0 * 12.10 / 14.52, view.lines.stream()
+								.filter(line -> line.group && line.productCount == 1).findFirst().orElseThrow().share,
+								0.000001);
+					}
+				}
+				ProductSalesView searched = ProductSalesView.build(rows, products.categories(connection), "Bag",
+						ProductSalesView.Grouping.NONE, java.util.Map.of(), "No category", "No brand", "Manual",
+						"Total");
+				assertEquals(0, searched.amount, 0.000001);
+				assertEquals(0, searched.productCount);
+				assertEquals(22.99,
+						data.getPayments().stream().mapToDouble(WelcomeSalesRepository.PaymentInsight::getAmount).sum(),
+						0.000001);
+				SalesTrend trend = new SalesTrendRepository().load(connection, ReportsWelcomePeriod.MONTH,
+						date(2026, 10, 11));
+				assertEquals(22.99, java.util.Arrays.stream(trend.current).sum(), 0.000001);
+
+				sql.executeUpdate("UPDATE PRODUCTS SET EXCLUDE_STATS = TRUE");
+				assertTrue(load(connection).getProducts().isEmpty());
+				assertTrue(load(connection).getCategories().isEmpty());
+				assertEquals(1, products.load(connection, current).size(), "All products excluded leaves manual lines");
+				sql.executeUpdate("DELETE FROM TICKETLINES WHERE PRODUCT IS NULL");
+				assertTrue(products.load(connection, current).isEmpty(), "All-excluded report can be empty");
+				sql.executeUpdate("UPDATE PRODUCTS SET EXCLUDE_STATS = FALSE");
+				assertEquals(2, load(connection).getProducts().size(), "Unchecking restores historical products");
+			}
+		}
+	}
+
+	@Test
 	public void categoryWithSalesOnlyLastYearIsNotComparable() throws Exception {
 		try (Connection connection = connection()) {
 			createSchema(connection);
@@ -24,7 +104,7 @@ public class WelcomeSalesRepositoryTest {
 				statement.executeUpdate(
 						"INSERT INTO CATEGORIES VALUES ('current', 'Current', NULL), ('old', 'Old', NULL)");
 				statement.executeUpdate(
-						"INSERT INTO PRODUCTS VALUES ('p-current', 'C-1', 'Current product', 'current', 'Brand', 'Brand|C'),"
+						"INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES ('p-current', 'C-1', 'Current product', 'current', 'Brand', 'Brand|C'),"
 								+ " ('p-old', 'O-1', 'Old product', 'old', 'Brand', 'Brand|O')");
 				statement.executeUpdate("INSERT INTO TICKETS VALUES ('now', 0), ('last', 0)");
 				statement.executeUpdate(
@@ -83,7 +163,7 @@ public class WelcomeSalesRepositoryTest {
 				statement.executeUpdate("INSERT INTO TAXES VALUES "
 						+ "('vat21', 'VAT 21', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.21, FALSE, 1), "
 						+ "('vat05', 'VAT 5', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.05, FALSE, 1)");
-				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+				statement.executeUpdate("INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES "
 						+ "('p-m', '123-M', 'Pyjama blue M', 'clothes', 'Acme', 'Acme|123'), "
 						+ "('p-l', '123-L', 'Pyjama blue L', 'clothes', 'Acme', 'Acme|123'), "
 						+ "('p-other', '456-M', 'Nightshirt M', 'clothes', 'Acme', 'Acme|456'), "
@@ -129,7 +209,7 @@ public class WelcomeSalesRepositoryTest {
 						+ "('compound', 'Combined tax', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0, FALSE, 1), "
 						+ "('regional', 'Regional', 'cat', '2020-01-01 00:00:00', NULL, 'compound', 0.05, FALSE, 2), "
 						+ "('national', 'National', 'cat', '2020-01-01 00:00:00', NULL, 'compound', 0.10, FALSE, 3)");
-				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+				statement.executeUpdate("INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES "
 						+ "('p', '123-M', 'Pyjama blue M', 'clothes', 'Acme', 'Acme|123')");
 				statement.executeUpdate("INSERT INTO TICKETS VALUES ('compound-sale', 0)");
 				statement.executeUpdate("INSERT INTO RECEIPTS VALUES ('compound-sale', '2026-10-10 12:00:00')");
@@ -157,7 +237,7 @@ public class WelcomeSalesRepositoryTest {
 						+ "('root', 'Root tax', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0, FALSE, 1), "
 						+ "('middle', 'Middle tax', 'cat', '2020-01-01 00:00:00', NULL, 'root', 0, FALSE, 2), "
 						+ "('leaf', 'Leaf tax', 'cat', '2020-01-01 00:00:00', NULL, 'middle', 0.15, FALSE, 3)");
-				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+				statement.executeUpdate("INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES "
 						+ "('p-middle', '123-M', 'Middle model', 'clothes', 'Acme', 'Acme|M'), "
 						+ "('p-root', '456-M', 'Root model', 'clothes', 'Acme', 'Acme|R')");
 				statement.executeUpdate("INSERT INTO TICKETS VALUES ('reparented-tax', 0)");
@@ -189,7 +269,7 @@ public class WelcomeSalesRepositoryTest {
 				statement.executeUpdate("INSERT INTO CATEGORIES VALUES ('clothes', 'Clothes', NULL)");
 				statement.executeUpdate("INSERT INTO TAXES VALUES "
 						+ "('vat21', 'VAT 21', 'cat', '2020-01-01 00:00:00', NULL, NULL, 0.21, FALSE, 1)");
-				statement.executeUpdate("INSERT INTO PRODUCTS VALUES "
+				statement.executeUpdate("INSERT INTO PRODUCTS (ID, REFERENCE, NAME, CATEGORY, BRAND, FAMILY) VALUES "
 						+ "('p-in', '123-M', 'Incoming model', 'clothes', 'Acme', 'Acme|IN'), "
 						+ "('p-out', '456-M', 'Returned model', 'clothes', 'Acme', 'Acme|OUT')");
 				statement.executeUpdate("INSERT INTO TICKETS VALUES ('exchange', 0)");
@@ -233,7 +313,7 @@ public class WelcomeSalesRepositoryTest {
 			statement.executeUpdate(
 					"CREATE TABLE CATEGORIES (ID VARCHAR(255), NAME VARCHAR(255), PARENTID VARCHAR(255))");
 			statement.executeUpdate(
-					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255), FAMILY VARCHAR(255))");
+					"CREATE TABLE PRODUCTS (ID VARCHAR(255), REFERENCE VARCHAR(255), NAME VARCHAR(255), CATEGORY VARCHAR(255), BRAND VARCHAR(255), FAMILY VARCHAR(255), EXCLUDE_STATS BOOLEAN DEFAULT FALSE NOT NULL)");
 			statement.executeUpdate(
 					"CREATE TABLE TICKETLINES (TICKET VARCHAR(255), PRODUCT VARCHAR(255), UNITS DOUBLE, PRICE DOUBLE, TAXID VARCHAR(255))");
 			statement.executeUpdate(

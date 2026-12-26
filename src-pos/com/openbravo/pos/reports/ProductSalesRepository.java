@@ -21,11 +21,11 @@ import com.openbravo.pos.ticket.TicketTaxInfo;
 public final class ProductSalesRepository {
 
 	private static final String SALES_SQL = "SELECT T.ID, L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, "
-			+ "P.FAMILY, L.TAXID, SUM(L.UNITS), SUM(L.UNITS * L.PRICE), COUNT(*) " + "FROM TICKETLINES L "
-			+ "JOIN TICKETS T ON T.ID = L.TICKET " + "JOIN RECEIPTS R ON R.ID = T.ID "
+			+ "P.FAMILY, L.TAXID, SUM(L.UNITS), SUM(L.UNITS * L.PRICE), COUNT(*), P.EXCLUDE_STATS "
+			+ "FROM TICKETLINES L " + "JOIN TICKETS T ON T.ID = L.TICKET " + "JOIN RECEIPTS R ON R.ID = T.ID "
 			+ "LEFT JOIN PRODUCTS P ON P.ID = L.PRODUCT " + "WHERE R.DATENEW >= ? AND R.DATENEW < ? "
 			+ "AND T.TICKETTYPE IN (0, 1) "
-			+ "GROUP BY T.ID, L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, P.FAMILY, L.TAXID "
+			+ "GROUP BY T.ID, L.PRODUCT, P.REFERENCE, P.NAME, P.CATEGORY, P.BRAND, P.FAMILY, L.TAXID, P.EXCLUDE_STATS "
 			+ "ORDER BY SUM(L.UNITS * L.PRICE) DESC, P.NAME";
 	private static final String TAXLINES_SQL = "SELECT X.RECEIPT, X.TAXID, SUM(X.AMOUNT) FROM TAXLINES X "
 			+ "JOIN RECEIPTS R ON R.ID = X.RECEIPT WHERE R.DATENEW >= ? AND R.DATENEW < ? "
@@ -84,7 +84,7 @@ public final class ProductSalesRepository {
 					lines.add(new LineSales(result.getString(1), result.getString(2), valueOrEmpty(result.getString(3)),
 							valueOrEmpty(result.getString(4)), result.getString(5), valueOrEmpty(result.getString(6)),
 							valueOrEmpty(result.getString(7)), result.getString(8), result.getDouble(9),
-							result.getDouble(10), result.getLong(11)));
+							result.getDouble(10), result.getLong(11), result.getBoolean(12)));
 				}
 			}
 		}
@@ -99,6 +99,11 @@ public final class ProductSalesRepository {
 				lineTaxIdsByReceipt);
 		Map<ProductKey, ProductTotals> products = new HashMap<>();
 		for (LineSales line : lines) {
+			// Keep every line in the receipt/tax base above. Filtering in SQL would
+			// allocate excluded products' saved taxes to the remaining products.
+			if (line.excludeStats) {
+				continue;
+			}
 			double taxBase = value(baseByReceiptTax, line.receipt, line.taxId);
 			double taxAmount = value(taxByReceiptTax, line.receipt, line.taxId);
 			double tax = Math.abs(taxBase) > 0.0000001
@@ -202,9 +207,11 @@ public final class ProductSalesRepository {
 		final double units;
 		final double base;
 		final long lineCount;
+		final boolean excludeStats;
 
 		LineSales(String receipt, String productId, String reference, String productName, String categoryId,
-				String brand, String family, String taxId, double units, double base, long lineCount) {
+				String brand, String family, String taxId, double units, double base, long lineCount,
+				boolean excludeStats) {
 			this.receipt = receipt;
 			this.productId = productId;
 			this.reference = reference;
@@ -216,6 +223,7 @@ public final class ProductSalesRepository {
 			this.units = units;
 			this.base = base;
 			this.lineCount = lineCount;
+			this.excludeStats = excludeStats;
 		}
 	}
 

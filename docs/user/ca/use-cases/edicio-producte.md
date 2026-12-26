@@ -14,6 +14,20 @@
 
 Si encara no vols desar l'edició, prem **Descarta**. El formulari torna a les dades desades del producte actual.
 
+## Excloure un producte de les estadístiques
+
+Per no comptar, per exemple, les bosses a les estadístiques per producte:
+
+1. Selecciona el producte i obre la pestanya **General**.
+2. Marca **Exclou de les estadístiques per producte** i prem **Desa**.
+3. Torna a obrir l'informe per veure les dades actualitzades.
+
+El producte queda fora dels llistats, rànquings, unitats, imports i percentatges
+per producte, incloses les agrupacions per categoria o marca i els productes
+destacats del tauler d'informes. També s'aplica als períodes anteriors.
+Els tiquets, l'estoc, la caixa, els impostos i els totals i gràfics generals de
+vendes no canvien. Per tornar-lo a incloure, desmarca la casella i desa.
+
 ## Eliminar
 
 No eliminis un producte per corregir-ne les dades. Per eliminar-lo, prem **Elimina** i confirma l'acció; l'eliminació és permanent.

@@ -276,7 +276,7 @@ class BrandEditingUiTest {
 	}
 
 	private static Object[] row() {
-		Object[] row = new Object[24];
+		Object[] row = new Object[25];
 		row[0] = "brand-edit";
 		row[1] = "123-M";
 		row[2] = "brand-edit";
@@ -290,6 +290,7 @@ class BrandEditingUiTest {
 		row[16] = false;
 		row[17] = "Misspelt|123-M";
 		row[18] = "Misspelt";
+		row[19] = false;
 		return row;
 	}
 
