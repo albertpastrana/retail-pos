@@ -316,6 +316,31 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 
 	private boolean restoringAccount;
 	private boolean recoveringItems;
+	private static final String ACCOUNT_TAX_BREAKDOWN = "account.restore.taxBreakdown";
+
+	/**
+	 * Capture the leaf taxes, bases and amounts, not only a compound tax's root.
+	 */
+	public String accountTaxBreakdown(TicketInfo ticket) throws BasicException {
+		var breakdown = new java.util.ArrayList<java.util.List<String>>();
+		for (TicketLineInfo line : ticket.getLines()) {
+			var leafTaxes = new java.util.ArrayList<String>();
+			java.util.List<com.openbravo.pos.ticket.TicketTaxInfo> calculated;
+			try {
+				calculated = taxeslogic.calculateTaxes(line);
+			} catch (TaxesException | RuntimeException exception) {
+				throw new BasicException(AppLocal.getIntString("customer.account.taxchanged"), exception);
+			}
+			for (var tax : calculated) {
+				String id = tax.getTaxInfo().getId();
+				leafTaxes.add(id.length() + ":" + id + ":" + tax.getTaxInfo().getRate() + ":" + tax.getSubTotal() + ":"
+						+ tax.getTax());
+			}
+			java.util.Collections.sort(leafTaxes);
+			breakdown.add(leafTaxes);
+		}
+		return breakdown.toString();
+	}
 
 	public boolean restoreItemsWithoutCustomer(TicketInfo snapshot) throws BasicException {
 		if (snapshot == null || snapshot.getCustomer() != null)
@@ -379,6 +404,11 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 			if (recoveringItems)
 				line.setTaxInfo(effective);
 		}
+		String expected = ticket.getProperty(ACCOUNT_TAX_BREAKDOWN);
+		String actual = accountTaxBreakdown(ticket);
+		if (!recoveringItems && expected != null && !expected.equals(actual))
+			throw new BasicException(AppLocal.getIntString("customer.account.taxchanged"));
+		ticket.setProperty(ACCOUNT_TAX_BREAKDOWN, actual);
 		ticket.setDate(editionDate);
 	}
 	/**
@@ -1991,6 +2021,7 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 						javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
 				if (canOpenAccount && action == 0) {
 					String sharedId = m_oTicket.getLinesCount() == 0 ? null : getSharedTicketId();
+					m_oTicket.setProperty(ACCOUNT_TAX_BREAKDOWN, accountTaxBreakdown(m_oTicket));
 					JPanelTicketSales.requestCustomerAccount(m_App.getAppUserView(), m_oTicket.getCustomer().getId(),
 							sharedId, m_oTicket.copyTicket());
 					try {

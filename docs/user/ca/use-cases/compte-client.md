@@ -52,6 +52,8 @@ Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'i
 
 Amb un **Val** emès pel TPV, escriu o escaneja el **Codi del val** i posa a **Paga ara** l'import que vols bescanviar. En confirmar es comprova el saldo actual; si és insuficient, es mostra el saldo disponible i no es desa res. El saldo restant del val es pot fer servir més endavant. **Val extern** és un mitjà diferent, que es bescanvia amb l'emissor; no consumeix cap val regal del TPV.
 
+**Conciliació del val extern:** el TPV no contacta amb l'emissor, no desa la referència del bescanvi ni l'anul·la automàticament. Abans de bescanviar-lo, conserva la referència o el rebut fora del TPV, amb el client, l'import, la data/hora i la caixa. Després de desar, afegeix-hi el número de rebut del TPV. Si el desament falla, es cancel·la o s'interromp, **atura't: no tornis a bescanviar-lo ni reobris i reintentis a cegues**. Amb supervisió, compara la referència als registres de l'emissor amb els moviments i rebuts del compte. Si existeix el rebut del TPV, no tornis a cobrar. Si no, comprova l'estat amb l'emissor: anul·la'l només si l'emissor ho admet i ho confirma, o fes servir el bescanvi existent una sola vegada quan supervisió confirmi que encara no s'ha registrat. Si hi ha dubtes, deixa l'operació pendent de conciliació. Reobrir no concilia el bescanvi.
+
 ![Cobrament amb el codi d'un val regal del TPV](../../assets/account-screen/ca-paper-voucher.png)
 
 ### Combinar mitjans en un sol rebut
@@ -87,6 +89,8 @@ Sense permís de devolució, la llista de peces no apareix, però es pot cobrar 
 Un cobrament sense devolucions requereix el permís del mitjà triat i l'aprovació de supervisió en una sessió de caixa, però no el permís de completar vendes. Les devolucions mantenen els permisos addicionals de venda completa i devolució de rebuts.
 
 Cobrar o retornar també requereix permís per obrir Vendes o correcció de rebuts. L'accés només a Clients permet consultar el compte i imprimir-ne l'extracte, però no autoritza cobraments.
+
+Aquest permís de pantalla és el requisit de cobrament a Clients: un cobrador autoritzat per corregir rebuts no necessita tenir un rebut corregible obert. El cobrament manté les comprovacions transaccionals del compte i la sessió de caixa, els permisos del mitjà, el venedor i la supervisió; no corregeix cap rebut.
 
 L'accés directe al compte és de Vendes normals, no de correcció de rebuts. Acaba o cancel·la una correcció pendent abans d'obrir Clients per separat.
 

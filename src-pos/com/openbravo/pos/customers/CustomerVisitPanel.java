@@ -54,6 +54,7 @@ public final class CustomerVisitPanel extends JPanel {
 	private BigDecimal quotedValue;
 	private CustomerVisit.Result result;
 	private boolean reopenRequired;
+	private boolean externalVoucherAttempt;
 	private String completionMessage;
 	private boolean returnHistoryUnavailable;
 	private com.openbravo.pos.payment.CardPaymentRecovery.Completed completedCard;
@@ -112,6 +113,8 @@ public final class CustomerVisitPanel extends JPanel {
 		cash.setVisible(user.hasPermission("payment.cash"));
 		card.setVisible(user.hasPermission("payment.magcard"));
 		externalVoucher.setVisible(user.hasPermission("payment.externalvoucher"));
+		externalVoucher.putClientProperty("choiceHelp", text("externalReconcile"));
+		updateChoiceTooltip(externalVoucher);
 		paperVoucher.setVisible(user.hasPermission("payment.paper"));
 		voucherRefund.setEnabled(user.hasPermission("refund.paper"));
 		cashRefund.setEnabled(user.hasPermission("refund.cash"));
@@ -760,7 +763,7 @@ public final class CustomerVisitPanel extends JPanel {
 		undoPart.setEnabled(!reopenRequired && result == null && !stagedPayments.isEmpty());
 		if (reopenRequired) {
 			confirm.setEnabled(false);
-			error.setText("<html>" + text("changed") + "</html>");
+			error.setText(failedSettlementMessage());
 			error.setVisible(true);
 			return;
 		}
@@ -919,9 +922,11 @@ public final class CustomerVisitPanel extends JPanel {
 			String excessTender = voucherRefund.isSelected()
 					? "paperout"
 					: cashRefund.isSelected() ? "cashrefund" : "magcardrefund";
-			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, collectionParts(),
-					excessTender, user, app.getActiveCashIndex(), app.getInventoryLocation(),
-					app.getProperties().getHost());
+			var parts = collectionParts();
+			externalVoucherAttempt = parts.stream()
+					.anyMatch(part -> com.openbravo.pos.payment.ExternalVoucher.PAYMENT.equals(part.tender()));
+			result = visit.settle(customer.getId(), snapshot, selections(), quotedValue, parts, excessTender, user,
+					app.getActiveCashIndex(), app.getInventoryLocation(), app.getProperties().getHost());
 			confirm.setEnabled(false);
 			completionMessage = text("saved");
 			if (result.cash() != null)
@@ -946,14 +951,18 @@ public final class CustomerVisitPanel extends JPanel {
 			} else if (completedCard != null) {
 				completedCard.reconcile(this);
 				completedCard = null;
-				error.setText("<html>" + text("changed") + "</html>");
+				error.setText(failedSettlementMessage());
 				error.setVisible(true);
 			} else {
-				error.setText("<html>" + text("changed") + "</html>");
+				error.setText(failedSettlementMessage());
 				error.setVisible(true);
 			}
 			changed.run();
 		}
+	}
+	private String failedSettlementMessage() {
+		return "<html>" + text("changed") + (externalVoucherAttempt ? "<br>" + text("externalReconcile") : "")
+				+ "</html>";
 	}
 	private void printSaved() {
 		java.util.List<String> failed = new java.util.ArrayList<>();
@@ -1024,10 +1033,14 @@ public final class CustomerVisitPanel extends JPanel {
 			button.putClientProperty(com.formdev.flatlaf.FlatClientProperties.STYLE,
 					"selectedBackground: $retailpos.surface200; selectedForeground: $retailpos.ink");
 			group.add(button);
-			button.getModel().addChangeListener(
-					event -> button.setToolTipText(text(button.isSelected() ? "selectedChoice" : "chooseChoice")));
-			button.setToolTipText(text(button.isSelected() ? "selectedChoice" : "chooseChoice"));
+			button.getModel().addChangeListener(event -> updateChoiceTooltip(button));
+			updateChoiceTooltip(button);
 		}
+	}
+	private static void updateChoiceTooltip(JToggleButton button) {
+		String choice = text(button.isSelected() ? "selectedChoice" : "chooseChoice");
+		Object help = button.getClientProperty("choiceHelp");
+		button.setToolTipText(help == null ? choice : "<html>" + choice + "<br>" + help + "</html>");
 	}
 
 	private static void setTenderIcon(JToggleButton button, Icon tender) {

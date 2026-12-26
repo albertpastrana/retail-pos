@@ -330,6 +330,27 @@ class CustomerAccountNavigationTest {
 					assertThat(taxValidator.restoreItemsWithoutCustomer(detached)).isTrue();
 					assertThat(detached.getLine(0).getTaxInfo().getId()).isEqualTo("current-tax");
 					assertThat(snapshot.getLine(0).getTaxInfo().getId()).isNotEqualTo("current-tax");
+					var rootTax = snapshot.getLine(0).getTaxInfo();
+					var compound = snapshot.copyTicket();
+					taxLogic.set(taxValidator,
+							new com.openbravo.pos.sales.TaxesLogic(java.util.List.of(rootTax,
+									new com.openbravo.pos.ticket.TaxInfo("leaf", "Fictional child", "000",
+											new java.util.Date(0), null, rootTax.getId(), 0.1, false, 1))));
+					compound.setProperty("account.restore.taxBreakdown", taxValidator.accountTaxBreakdown(compound));
+					fixture.receipts.saveSharedTicket("compound", compound, host);
+					fixture.receipts.parkSharedTicket("compound", compound, host);
+					taxLogic.set(taxValidator,
+							new com.openbravo.pos.sales.TaxesLogic(java.util.List.of(rootTax,
+									new com.openbravo.pos.ticket.TaxInfo("leaf", "Fictional child", "000",
+											new java.util.Date(0), null, rootTax.getId(), 0.2, false, 1))));
+					var compoundFailure = org.junit.jupiter.api.Assertions.assertThrows(
+							com.openbravo.basic.BasicException.class, () -> bag.restoreTicket("compound", compound));
+					assertThat(compoundFailure.getMessage())
+							.contains(AppLocal.getIntString("customer.account.taxchanged"));
+					assertThat(editor.ticket).isSameAs(initialTicket);
+					assertThat(fixture.receipts.getSharedTicketList().stream()
+							.filter(row -> row.getId().equals("compound")).findFirst().orElseThrow().getHost())
+							.isNull();
 					taxLogic.set(taxValidator, new com.openbravo.pos.sales.TaxesLogic(
 							java.util.List.of(snapshot.getLine(0).getTaxInfo())));
 					assertThat(bag.restoreTicket("unchanged", snapshot)).isTrue();

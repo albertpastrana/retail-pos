@@ -1385,6 +1385,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
 				if (!linked.isEmpty())
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
+				lockGiftVouchers(java.util.stream.Stream
+						.concat(current.getPayments().stream(), replacement.getPayments().stream())
+						.filter(p -> "paperin".equals(p.getName())).map(PaymentInfo::getTransactionID).toList());
 				deleteTicket(current, location);
 				if (replacement.getCustomerId() != null)
 					replacement.setCustomer(loadCustomerExt(replacement.getCustomerId()));
