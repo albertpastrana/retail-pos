@@ -177,9 +177,12 @@ public final class CustomerAccountPanel extends JPanel {
 		if (account == null || !actionGuard.getAsBoolean())
 			return;
 		try {
+			account = CustomerAccount.load(app.getSession(), customer);
 			TicketParser printer = new TicketParser(app.getDeviceTicket(), app.getBean(DataLogicSystem.class));
 			printer.printTicket(CustomerAccountPrint.document(customer, account, null));
 			state.setText(" ");
+		} catch (BasicException exception) {
+			state.setText(AppLocal.getIntString("customer.account.loaderror"));
 		} catch (TicketPrinterException | com.openbravo.pos.forms.BeanFactoryException exception) {
 			state.setText(AppLocal.getIntString("customer.account.printerror"));
 		}

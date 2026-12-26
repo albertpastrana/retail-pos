@@ -26,6 +26,80 @@ import org.junit.jupiter.api.Test;
 
 class CustomerAccountNavigationTest {
 	@Test
+	void statementReloadsAfterAnotherTillCollectsAndWithholdsPrintingOnReadFailure() throws Exception {
+		try (var fixture = new Fixture()) {
+			String customer = CustomerVisitIT.customer(fixture.session);
+			CustomerVisitIT.sale(fixture.sales, customer, 1, 50);
+			var permissions = AppUser.class.getDeclaredField("m_apermissions");
+			permissions.setAccessible(true);
+			permissions.set(fixture.user, new java.util.HashSet<>(java.util.List.of(CustomersPanel.class.getName())));
+			var printerAccess = new java.util.concurrent.atomic.AtomicInteger();
+			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+					(proxy, method, args) -> {
+						if (method.getName().equals("getDeviceTicket")) {
+							printerAccess.incrementAndGet();
+							return null;
+						}
+						if (method.getName().equals("getBean") && args[0] == DataLogicSystem.class)
+							throw new BeanFactoryException("Synthetic unavailable printer");
+						try {
+							return method.invoke(fixture.app, args);
+						} catch (java.lang.reflect.InvocationTargetException exception) {
+							throw exception.getCause();
+						}
+					});
+			var account = edt(() -> new com.openbravo.pos.customers.CustomerAccountPanel(app,
+					fixture.sales.loadCustomerExt(customer), () -> {
+					}));
+			assertThat(((com.openbravo.pos.customers.CustomerAccount) field(account, "account")).storedBalance())
+					.isEqualByComparingTo("50");
+			var otherSession = new Session(fixture.dropUrl.replace(";drop=true", ""), null, null);
+			try {
+				var otherSales = new DataLogicSales();
+				otherSales.init(otherSession);
+				var visit = new com.openbravo.pos.customers.CustomerVisit(otherSession, otherSales);
+				CustomerVisitIT.settle(visit, customer, visit.load(customer), java.util.List.of(), 20);
+			} finally {
+				otherSession.close();
+			}
+			edt(() -> {
+				assertThat(findButton(account, AppLocal.getIntString("customer.visit.action")).isEnabled()).isFalse();
+				findButton(account, AppLocal.getIntString("customer.account.statement")).doClick(0);
+				var refreshed = (com.openbravo.pos.customers.CustomerAccount) field(account, "account");
+				assertThat(refreshed.storedBalance()).isEqualByComparingTo("30");
+				assertThat(refreshed.movements()).hasSize(2);
+				assertThat(printerAccess.get()).isEqualTo(1);
+				return null;
+			});
+			var physical = fixture.session.getConnection();
+			var connection = Session.class.getDeclaredField("m_c");
+			connection.setAccessible(true);
+			connection.set(fixture.session, Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{java.sql.Connection.class}, (proxy, method, args) -> {
+						if (method.getName().equals("prepareStatement")
+								&& ((String) args[0]).startsWith("SELECT R.DATENEW"))
+							throw new java.sql.SQLException("Injected statement reload failure");
+						try {
+							return method.invoke(physical, args);
+						} catch (java.lang.reflect.InvocationTargetException exception) {
+							throw exception.getCause();
+						}
+					}));
+			try {
+				edt(() -> {
+					findButton(account, AppLocal.getIntString("customer.account.statement")).doClick(0);
+					assertThat(printerAccess.get()).isEqualTo(1);
+					assertThat(((javax.swing.JLabel) field(account, "state")).getText())
+							.isEqualTo(AppLocal.getIntString("customer.account.loaderror"));
+					return null;
+				});
+			} finally {
+				connection.set(fixture.session, physical);
+			}
+		}
+	}
+
+	@Test
 	void mixedVoucherAndCashArePreparedWithoutWritesAndSavedAsOneReceipt() throws Exception {
 		try (var fixture = new Fixture()) {
 			String code = CustomerVisitIT.issueAccountVoucher(fixture.session, fixture.sales);
