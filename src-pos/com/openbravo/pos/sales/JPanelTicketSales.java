@@ -38,7 +38,11 @@ import java.awt.Toolkit;
 public class JPanelTicketSales extends JPanelTicket {
 	private static String pendingCustomerId;
 	public record CustomerAccountRequest(com.openbravo.pos.forms.AppUserView owner, String customerId,
-			String sharedTicketId, TicketInfo ticket) {
+			String sharedTicketId, TicketInfo ticket, boolean itemRecovery) {
+		public CustomerAccountRequest(com.openbravo.pos.forms.AppUserView owner, String customerId,
+				String sharedTicketId, TicketInfo ticket) {
+			this(owner, customerId, sharedTicketId, ticket, false);
+		}
 	}
 	private static CustomerAccountRequest pendingAccountRequest;
 	private static CustomerAccountRequest pendingRestore;
@@ -156,8 +160,13 @@ public class JPanelTicketSales extends JPanelTicket {
 
 	protected void restorePendingAccount() throws BasicException {
 		CustomerAccountRequest restore = peekRestore(m_App.getAppUserView());
-		if (restore != null && !restoreTicket(restore.sharedTicketId(), restore.ticket()))
-			throw new BasicException(AppLocal.getIntString("message.noticket"));
+		if (restore != null) {
+			boolean restored = restore.itemRecovery()
+					? restoreItemsWithoutCustomer(restore.ticket())
+					: restoreTicket(restore.sharedTicketId(), restore.ticket());
+			if (!restored)
+				throw new BasicException(AppLocal.getIntString("message.noticket"));
+		}
 	}
 
 	/**

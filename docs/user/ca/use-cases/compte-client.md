@@ -25,6 +25,10 @@ Si una altra caixa modifica la venda i la torna a aparcar, Torna a la venda rebu
 
 En el mode de tiquets Simple, entrar normalment a Vendes també recupera l'esborrany. Si inicies una venda nova o surts de la sessió de l'operador, es demana confirmació abans de descartar-ne els articles; cancel·la per conservar l'esborrany.
 
+Si **Torna a la venda** falla en mode Simple, **Recupera articles sense client** ofereix una confirmació separada. Recupera els articles sense dades antigues del client i no cobra res ni modifica cap compte. S'apliquen els impostos actuals sense client: revisa el total i torna a seleccionar un client si cal. Cancel·lar conserva l'esborrany original per reintentar-ho. Aquesta recuperació no desvincula els tiquets aparcats compartits.
+
+El retorn normal també comprova els impostos actuals abans de recuperar una venda aparcada. Si han canviat, es conserven la venda aparcada i el context original per revisar-los.
+
 Els moviments mostren la data `dd/MM/aaaa`, el tiquet `#número` o `Rnúmero` en una devolució, l'import i el saldo. **Pagat** indica que el deute d'aquella venda està cobert; **Pendent** mostra el que encara queda. En cobraments i devolucions, l'estat pot quedar buit.
 
 ## Cobrar tot o part del deute
@@ -81,6 +85,8 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 Sense permís de devolució, la llista de peces no apareix, però es pot cobrar segons els permisos del perfil. Per revisar un tiquet original o fer una devolució fora d'aquest flux, consulta [devolucions i correccions](devolucio-o-edicio.md).
 
 Un cobrament sense devolucions requereix el permís del mitjà triat i l'aprovació de supervisió en una sessió de caixa, però no el permís de completar vendes. Les devolucions mantenen els permisos addicionals de venda completa i devolució de rebuts.
+
+Cobrar o retornar també requereix permís per obrir Vendes o correcció de rebuts. L'accés només a Clients permet consultar el compte i imprimir-ne l'extracte, però no autoritza cobraments.
 
 L'accés directe al compte és de Vendes normals, no de correcció de rebuts. Acaba o cancel·la una correcció pendent abans d'obrir Clients per separat.
 

@@ -172,6 +172,16 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				SerializerWriteString.INSTANCE, ProductInfoExt.getSerializerRead()).find(id);
 	}
 
+	/**
+	 * Acquire write locks in one order; callers must retain their transaction
+	 * through redemption.
+	 */
+	public final void lockGiftVouchers(java.util.Collection<String> codes) throws BasicException {
+		for (String code : new java.util.TreeSet<>(codes))
+			new PreparedSentence(s, "UPDATE GIFTVOUCHERS SET BALANCE = BALANCE WHERE CODE = ?",
+					SerializerWriteString.INSTANCE).exec(code);
+	}
+
 	public final GiftVoucherInfo findGiftVoucher(String code) throws BasicException {
 		Object[] voucher = (Object[]) new PreparedSentence(s,
 				"SELECT CODE, INITIALVALUE, BALANCE FROM GIFTVOUCHERS WHERE CODE = ?", SerializerWriteString.INSTANCE,
@@ -1142,6 +1152,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				}
 
+				lockGiftVouchers(ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()))
+						.map(PaymentInfo::getTransactionID).toList());
 				SentenceExec paymentinsert = new PreparedSentence(s,
 						"INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL, TRANSID, RETURNMSG, PAYMENTLABEL) VALUES (?, ?, ?, ?, ?, ?, ?)",
 						SerializerWriteParams.INSTANCE);
@@ -1509,6 +1521,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				}
 
+				lockGiftVouchers(ticket.getPayments().stream()
+						.filter(p -> "paperin".equals(p.getName()) && p.getTransactionID() != null)
+						.map(PaymentInfo::getTransactionID).toList());
 				for (PaymentInfo p : ticket.getPayments()) {
 					if ("paperin".equals(p.getName()) && p.getTransactionID() != null) {
 						new PreparedSentence(s, "UPDATE GIFTVOUCHERS SET BALANCE = BALANCE + ? WHERE CODE = ?",

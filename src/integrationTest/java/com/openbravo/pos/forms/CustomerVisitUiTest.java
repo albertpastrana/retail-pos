@@ -79,7 +79,8 @@ class CustomerVisitUiTest {
 			customer.setName("Client de prova — Nom complet de demostració");
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					permissions.set(user, new java.util.HashSet<>(List.of("payment.cash", "payment.magcard")));
+					permissions.set(user, new java.util.HashSet<>(
+							List.of("payment.cash", "payment.magcard", "com.openbravo.pos.sales.JPanelTicketSales")));
 					for (boolean supervisor : new boolean[]{true, false}) {
 						user.setSellerSession(supervisor);
 						var cancelled = new CustomerVisitPanel(app, customer, () -> {
@@ -213,9 +214,9 @@ class CustomerVisitUiTest {
 							for (String scenario : List.of("collection", "return", "excess", "no-return-permission",
 									"multiple-units", "voucher", "paper-voucher", "mixed", "many-items")) {
 								boolean returnsAllowed = !"no-return-permission".equals(scenario);
-								java.util.Set<String> allowed = new java.util.HashSet<>(
-										List.of("sales.Total", "payment.cash", "payment.magcard", "payment.paper",
-												"payment.externalvoucher", "refund.paper"));
+								java.util.Set<String> allowed = new java.util.HashSet<>(List.of(
+										"com.openbravo.pos.sales.JPanelTicketSales", "sales.Total", "payment.cash",
+										"payment.magcard", "payment.paper", "payment.externalvoucher", "refund.paper"));
 								if (returnsAllowed)
 									allowed.addAll(
 											List.of("sales.RefundTicket", "com.openbravo.pos.sales.JPanelTicketEdits"));
@@ -307,6 +308,8 @@ class CustomerVisitUiTest {
 										field(screen, "voucherCode", javax.swing.JTextField.class)
 												.setText(mixedVoucherCode);
 										field(screen, "partial", javax.swing.JTextField.class).setText("10");
+										if ("cash".equals(tender))
+											field(screen, "cashGiven", javax.swing.JTextField.class).setText("15");
 										field(screen, "addPart", JButton.class).doClick(0);
 									}
 									assertThat(field(screen, "stagedPayments", java.util.List.class)).hasSize(4);
@@ -439,6 +442,18 @@ class CustomerVisitUiTest {
 									assertThat(field(screen, "remaining", javax.swing.JLabel.class)
 											.getHorizontalAlignment()).isEqualTo(javax.swing.SwingConstants.RIGHT);
 									if (visibleWithin(field(screen, "received", javax.swing.JPanel.class), screen)) {
+										var inputBounds = javax.swing.SwingUtilities.convertRectangle(
+												field(screen, "received", javax.swing.JPanel.class).getParent(),
+												field(screen, "received", javax.swing.JPanel.class).getBounds(),
+												screen);
+										var lastTender = field(screen, "paperVoucher", javax.swing.JToggleButton.class);
+										var methodBounds = javax.swing.SwingUtilities.convertRectangle(
+												lastTender.getParent(), lastTender.getBounds(), screen);
+										assertThat(inputBounds.y).as("cash details below tender buttons")
+												.isGreaterThanOrEqualTo(methodBounds.y + methodBounds.height);
+										assertNotClipped(field(screen, "cashGiven", javax.swing.JTextField.class),
+												screen);
+										assertNotClipped(field(screen, "received", javax.swing.JPanel.class), screen);
 										var cash = field(screen, "cash", javax.swing.JToggleButton.class);
 										assertThat(cash.getWidth())
 												.isEqualTo(field(screen, "cashGiven", javax.swing.JTextField.class)
@@ -581,7 +596,8 @@ class CustomerVisitUiTest {
 			}
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					permissions.set(user, new java.util.HashSet<>(List.of("sales.Total", "payment.cash")));
+					permissions.set(user, new java.util.HashSet<>(
+							List.of("com.openbravo.pos.sales.JPanelTicketSales", "sales.Total", "payment.cash")));
 					var customersScreen = new com.openbravo.pos.customers.CustomersPanel();
 					Field appField = customersScreen.getClass().getDeclaredField("app");
 					appField.setAccessible(true);
@@ -622,7 +638,8 @@ class CustomerVisitUiTest {
 					CustomerVisitIT.sale(sales, voucherCustomer, 1, 50);
 					system.setExternalVoucherName("Fictional shared campaign");
 					config.setProperty(com.openbravo.pos.payment.ExternalVoucher.NAME_KEY, "Stale till campaign");
-					permissions.set(user, new java.util.HashSet<>(List.of("sales.Total", "payment.externalvoucher")));
+					permissions.set(user, new java.util.HashSet<>(List.of("com.openbravo.pos.sales.JPanelTicketSales",
+							"sales.Total", "payment.externalvoucher")));
 					var voucherCollection = new CustomerVisitPanel(app, sales.loadCustomerExt(voucherCustomer), () -> {
 					}, () -> {
 					});

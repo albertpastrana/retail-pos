@@ -25,6 +25,10 @@ If another till changes and parks that sale again, Back to sale refuses the chan
 
 In Simple ticket mode, opening Sales normally also restores that draft. Starting a new sale or leaving the operator session asks for confirmation before discarding its items; cancel to keep the draft.
 
+If **Back to sale** fails in Simple mode, **Recover items without customer** offers a separate confirmation. It restores the items without using stale customer data and makes no payment or account change. Current taxes without a customer apply: review the total and select a customer again if needed. Cancelling leaves the original draft available for retry. This recovery does not detach shared parked tickets.
+
+Normal restoration also checks current taxes before taking back a parked sale. A changed tax result leaves the parked sale and original return context untouched for review.
+
 Movements show a `dd/MM/yyyy` date, receipt `#number` or `Rnumber` for returns, amount and balance. **Paid** means that sale's debt is covered; **Pending** shows what remains. Status can be blank for collections and returns.
 
 ## Collect all or part of the debt
@@ -81,6 +85,8 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 Without return permission, the item list is hidden but authorised collections remain available. To inspect an original receipt or make a return outside this flow, see [refunds and receipt corrections](refund-or-edit.md).
 
 Plain collections require the selected tender's permission and supervisor approval in seller sessions, not full-sale permission. Item returns retain their additional full-sale and receipt-return permissions.
+
+Collecting or returning also requires permission to open Sales or receipt correction. Access to Customers alone still allows viewing the account and printing its statement, but does not grant collection authority.
 
 The account shortcut belongs to ordinary Sales, not receipt correction. Finish or cancel an unfinished correction before opening Customers separately.
 

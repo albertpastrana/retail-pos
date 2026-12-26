@@ -183,6 +183,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	private final JPanel backBar = new JPanel(new BorderLayout(8, 0));
 	private final JLabel backSummary = new JLabel();
 	private final JButton backToSale = new JButton();
+	private final JButton recoverSale = new JButton();
 	private final JLabel count = new JLabel();
 	private final JLabel listCount = new JLabel();
 	private final JLabel totalDebt = new JLabel();
@@ -218,7 +219,15 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		backBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
 		backBar.add(backSummary, BorderLayout.CENTER);
 		backToSale.addActionListener(event -> backToSale());
-		backBar.add(backToSale, BorderLayout.EAST);
+		var returnActions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 8, 0));
+		recoverSale.setText(text("recoverSale"));
+		var recoverySize = recoverSale.getPreferredSize();
+		recoverSale.setPreferredSize(new Dimension(recoverySize.width, Math.max(48, recoverySize.height)));
+		recoverSale.setVisible(false);
+		recoverSale.addActionListener(event -> recoverSale());
+		returnActions.add(recoverSale);
+		returnActions.add(backToSale);
+		backBar.add(returnActions, BorderLayout.EAST);
 		backBar.setVisible(false);
 		top.add(backBar, BorderLayout.SOUTH);
 		add(top, BorderLayout.NORTH);
@@ -1030,6 +1039,7 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			requestedCustomerId = incoming.customerId();
 		}
 		backBar.setVisible(returnRequest != null);
+		recoverSale.setVisible(false);
 		if (returnRequest != null && returnRequest.ticket() != null) {
 			TicketInfo ticket = returnRequest.ticket();
 			backToSale.setText(text("backToSale"));
@@ -1041,12 +1051,28 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 	}
 
 	private void backToSale() {
+		backToSale(returnRequest);
+	}
+
+	private void recoverSale() {
+		if (returnRequest == null || returnRequest.sharedTicketId() != null || returnRequest.ticket() == null
+				|| returnRequest.owner() != app.getAppUserView())
+			return;
+		if (JConfirmationDialog.show(this, text("recoverSaleConfirm"), text("recoverSale"),
+				AppLocal.getIntString("confirm.cancel"), text("recoverSale"), false) != JOptionPane.YES_OPTION)
+			return;
+		var recovered = returnRequest.ticket().copyTicket();
+		recovered.setCustomer(null);
+		backToSale(new JPanelTicketSales.CustomerAccountRequest(returnRequest.owner(), null, null, recovered, true));
+	}
+
+	private void backToSale(JPanelTicketSales.CustomerAccountRequest request) {
 		if (returnRequest == null || app == null || app.getAppUserView() == null)
 			return;
 		var owner = app.getAppUserView();
 		if (returnRequest.owner() != owner)
 			return;
-		JPanelTicketSales.requestRestore(returnRequest);
+		JPanelTicketSales.requestRestore(request);
 		try {
 			owner.showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
 		} finally {
@@ -1055,6 +1081,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 				returnRequest = null;
 				requestedCustomerId = null;
 				backBar.setVisible(false);
+			} else {
+				recoverSale.setVisible(returnRequest.sharedTicketId() == null && returnRequest.ticket() != null
+						&& returnRequest.ticket().getCustomer() != null);
 			}
 		}
 	}

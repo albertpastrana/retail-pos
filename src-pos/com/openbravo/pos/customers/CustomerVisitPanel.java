@@ -244,22 +244,24 @@ public final class CustomerVisitPanel extends JPanel {
 		JPanel keyboard = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
 		keyboard.add(keys);
 		keyboardAndTenders.add(keyboard, BorderLayout.WEST);
-		JPanel tenderColumn = new JPanel(new BorderLayout(0, 4));
+		JPanel tenderColumn = new JPanel();
+		tenderColumn.setLayout(new BoxLayout(tenderColumn, BoxLayout.Y_AXIS));
 		JPanel methods = new JPanel(new GridLayout(0, 1, 0, 4));
 		for (JToggleButton method : new JToggleButton[]{cash, card, externalVoucher, paperVoucher})
 			if (method.isVisible())
 				methods.add(method);
-		tenderColumn.add(methods, BorderLayout.NORTH);
+		tenderColumn.add(methods);
+		tenderColumn.add(Box.createVerticalStrut(4));
 		received.add(new JLabel(text("given")), BorderLayout.NORTH);
 		received.add(cashGiven, BorderLayout.CENTER);
 		change.setFont(com.openbravo.pos.theme.RetailPOSTheme.PLEX_MONO_SEMIBOLD.deriveFont(24f));
-		received.add(summaryRow(text("changeLabel"), change, false), BorderLayout.SOUTH);
 		voucherEntry.add(new JLabel(AppLocal.getIntString("label.vouchercode")), BorderLayout.NORTH);
 		voucherEntry.add(voucherCode, BorderLayout.CENTER);
 		JPanel tenderDetails = new JPanel(new BorderLayout());
 		tenderDetails.add(received, BorderLayout.NORTH);
 		tenderDetails.add(voucherEntry, BorderLayout.CENTER);
-		tenderColumn.add(tenderDetails, BorderLayout.SOUTH);
+		tenderDetails.add(summaryRow(text("changeLabel"), change, false), BorderLayout.SOUTH);
+		tenderColumn.add(tenderDetails);
 		keyboardAndTenders.add(tenderColumn, BorderLayout.CENTER);
 		addPaymentRow(options, keyboardAndTenders, 5);
 		JPanel paymentBody = new JPanel(new BorderLayout());
@@ -341,7 +343,7 @@ public final class CustomerVisitPanel extends JPanel {
 		if (showItems) {
 			// Reserve the payment column once, independently of the current selection
 			// and of the width-dependent wrapped item list. Extra space goes to items.
-			int tenderWidth = Math.max(methods.getPreferredSize().width,
+			int tenderWidth = Math.max(tenderColumn.getPreferredSize().width,
 					Math.max(received.getPreferredSize().width, voucherEntry.getPreferredSize().width));
 			int width = Math.max(keys.getPreferredSize().width + 12 + tenderWidth,
 					Math.max(shortcuts.getPreferredSize().width,
@@ -802,8 +804,13 @@ public final class CustomerVisitPanel extends JPanel {
 			if (given.signum() < 0 || given.scale() > 2)
 				throw new IllegalArgumentException();
 			boolean insufficientCash = cash.isSelected() && given.compareTo(collectAmount) < 0;
-			change.setText(CustomerAccountPrint.amount(given.subtract(collectAmount).max(BigDecimal.ZERO)));
-			change.setVisible(cash.isSelected() && collectAmount.signum() > 0);
+			BigDecimal totalChange = stagedPayments.stream().filter(part -> "cash".equals(part.tender()))
+					.map(part -> part.cashReceived().subtract(part.amount())).reduce(BigDecimal.ZERO, BigDecimal::add);
+			if (cash.isSelected())
+				totalChange = totalChange.add(given.subtract(collectAmount).max(BigDecimal.ZERO));
+			change.setText(CustomerAccountPrint.amount(totalChange));
+			change.setVisible(totalChange.signum() > 0 || cash.isSelected() && collectAmount.signum() > 0);
+			change.getParent().setVisible(change.isVisible());
 			receivedVisibility();
 			if (collectAmount.compareTo(after) == 0)
 				full.setSelected(true);
@@ -982,8 +989,15 @@ public final class CustomerVisitPanel extends JPanel {
 	private boolean canCollect() {
 		return blockReason() == null;
 	}
+	static boolean hasTicketAuthority(AppView app) {
+		var user = app.getAppUserView().getUser();
+		return user.hasPermission(com.openbravo.pos.sales.JPanelTicketSales.class.getName())
+				|| user.hasPermission(com.openbravo.pos.sales.JPanelTicketEdits.class.getName());
+	}
 	private String blockReason() {
 		var user = app.getAppUserView().getUser();
+		if (!hasTicketAuthority(app))
+			return text("blockedPermission");
 		if (user.getTicketUserInfo() == null && user.getSelectedTicketUser() == null)
 			return text("blockedSeller");
 		if (user.isAdministrationMode())

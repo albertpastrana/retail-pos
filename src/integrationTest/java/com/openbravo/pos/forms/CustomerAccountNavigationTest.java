@@ -50,6 +50,13 @@ class CustomerAccountNavigationTest {
 				assertThat(((javax.swing.JTextField) field(panel, "voucherCode")).getText()).isEqualTo(code);
 				((javax.swing.JButton) field(panel, "addPart")).doClick(0);
 				((javax.swing.JTextField) field(panel, "cashGiven")).setText("35");
+				((javax.swing.JButton) field(panel, "addPart")).doClick(0);
+				((javax.swing.JToggleButton) field(panel, "card")).doClick(0);
+				var change = (javax.swing.JLabel) field(panel, "change");
+				assertThat(change.getText()).isEqualTo(
+						com.openbravo.pos.customers.CustomerAccountPrint.amount(new java.math.BigDecimal("5")));
+				assertThat(change.isVisible()).isTrue();
+				assertThat(change.getParent().isVisible()).isTrue();
 				var permissions = AppUser.class.getDeclaredField("m_apermissions");
 				permissions.setAccessible(true);
 				Object originalPermissions = permissions.get(fixture.user);
@@ -108,6 +115,20 @@ class CustomerAccountNavigationTest {
 						((javax.swing.JTextField) field(panel, "partial")).setText("20");
 					}
 					assertThat(confirm.isEnabled()).isTrue();
+					Object grantedPermissions = permissions.get(fixture.user);
+					permissions.set(fixture.user, new java.util.HashSet<>(
+							java.util.List.of("payment." + tender, CustomersPanel.class.getName())));
+					var readOnlyAccount = new com.openbravo.pos.customers.CustomerAccountPanel(fixture.app,
+							fixture.sales.loadCustomerExt(customer), () -> {
+							});
+					assertThat(findButton(readOnlyAccount, AppLocal.getIntString("customer.visit.action")).isEnabled())
+							.isFalse();
+					invoke(panel, "update");
+					assertThat(confirm.isEnabled()).isFalse();
+					invoke(panel, "save");
+					assertThat(panel.getResult()).isNull();
+					permissions.set(fixture.user, grantedPermissions);
+					invoke(panel, "update");
 					confirm.doClick(0);
 					assertThat(panel.getResult()).isNotNull();
 					if (tender.equals("paper")) {
@@ -281,6 +302,36 @@ class CustomerAccountNavigationTest {
 					}
 					fixture.receipts.saveSharedTicket("unchanged", snapshot, host);
 					fixture.receipts.parkSharedTicket("unchanged", snapshot, host);
+					var taxValidator = new JPanelTicketSales() {
+						@Override
+						public boolean restoreTicket(String id, TicketInfo ticket)
+								throws com.openbravo.basic.BasicException {
+							validateAccountRestore(ticket);
+							return true;
+						}
+					};
+					var taxLogic = com.openbravo.pos.sales.JPanelTicket.class.getDeclaredField("taxeslogic");
+					taxLogic.setAccessible(true);
+					taxLogic.set(taxValidator,
+							new com.openbravo.pos.sales.TaxesLogic(java.util.List
+									.of(new com.openbravo.pos.ticket.TaxInfo("current-tax", "Fictional new tax", "000",
+											new java.util.Date(0), null, null, 0.21, false, 0))));
+					editor.taxValidator = taxValidator;
+					var taxFailure = org.junit.jupiter.api.Assertions.assertThrows(
+							com.openbravo.basic.BasicException.class, () -> bag.restoreTicket("unchanged", snapshot));
+					assertThat(taxFailure.getMessage()).contains(AppLocal.getIntString("customer.account.taxchanged"));
+					assertThat(bag.getCurrentTicketId()).isEqualTo(initialId);
+					assertThat(editor.ticket).isSameAs(initialTicket);
+					assertThat(fixture.receipts.getSharedTicketList().stream()
+							.filter(row -> row.getId().equals("unchanged")).findFirst().orElseThrow().getHost())
+							.isNull();
+					var detached = snapshot.copyTicket();
+					detached.setCustomer(null);
+					assertThat(taxValidator.restoreItemsWithoutCustomer(detached)).isTrue();
+					assertThat(detached.getLine(0).getTaxInfo().getId()).isEqualTo("current-tax");
+					assertThat(snapshot.getLine(0).getTaxInfo().getId()).isNotEqualTo("current-tax");
+					taxLogic.set(taxValidator, new com.openbravo.pos.sales.TaxesLogic(
+							java.util.List.of(snapshot.getLine(0).getTaxInfo())));
 					assertThat(bag.restoreTicket("unchanged", snapshot)).isTrue();
 					assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
 					assertThat(editor.ticket.getCustomerId()).isEqualTo(customer);
@@ -460,6 +511,35 @@ class CustomerAccountNavigationTest {
 				assertThat(field(customers, "returnRequest")).isNull();
 				assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
 				assertThat(editor.ticket.getCustomer().getId()).isEqualTo(customer);
+				last.set(principal, customers);
+				returnField.set(customers,
+						new JPanelTicketSales.CustomerAccountRequest(principal, customer, null, snapshot));
+				fixture.sales.failReload = true;
+				closingDialogs(() -> {
+					invoke(customers, "recoverSale");
+					return null;
+				});
+				assertThat(field(customers, "returnRequest")).isNotNull();
+				assertThat(snapshot.getCustomer()).isNotNull();
+				Timer recover = new Timer(80, event -> {
+					for (Window window : Window.getWindows())
+						if (window instanceof JDialog && window.isShowing()) {
+							var button = findButton(window, AppLocal.getIntString("customers.screen.recoverSale"));
+							if (button != null)
+								button.doClick(0);
+						}
+				});
+				recover.start();
+				try {
+					invoke(customers, "recoverSale");
+				} finally {
+					recover.stop();
+				}
+				assertThat(principal.isCurrentTask(JPanelTicketSales.class.getName())).isTrue();
+				assertThat(editor.ticket.getLinesCount()).isEqualTo(2);
+				assertThat(editor.ticket.getCustomer()).isNull();
+				assertThat(snapshot.getCustomer()).isNotNull();
+				assertThat(field(customers, "returnRequest")).isNull();
 				root.removeAll();
 				return null;
 			});
@@ -935,6 +1015,11 @@ class CustomerAccountNavigationTest {
 	private static final class Editor implements TicketsEditor {
 		private TicketInfo ticket;
 		private Runnable changed;
+		private JPanelTicketSales taxValidator;
+		public void validateAccountRestore(TicketInfo ticket) throws com.openbravo.basic.BasicException {
+			if (taxValidator != null)
+				taxValidator.validateAccountRestore(ticket);
+		}
 		public void setActiveTicket(TicketInfo ticket, Object extension) {
 			this.ticket = ticket;
 		}

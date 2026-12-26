@@ -228,6 +228,7 @@ public final class CustomerVisit {
 					for (var part : parts)
 						if ("paperin".equals(part.tender()))
 							voucherBalances.put(voucherCode(part), BigDecimal.ZERO);
+					sales.lockGiftVouchers(voucherBalances.keySet());
 					for (String code : voucherBalances.keySet()) {
 						Object[] row = (Object[]) new PreparedSentence(session,
 								"SELECT CODE, BALANCE FROM GIFTVOUCHERS WHERE CODE = ? FOR UPDATE",

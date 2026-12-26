@@ -196,6 +196,7 @@ class CustomerVisitIT {
 
 	private void serializedMixedCollection(Fixture fixture, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {
+		voucherWriteLockSurvivesLookupClose(fixture, sales);
 		String code = issueAccountVoucher(fixture.session, sales);
 		String customer = customer(fixture.session);
 		sale(sales, customer, 1, 50);
@@ -267,6 +268,46 @@ class CustomerVisitIT {
 		assertThat(count(fixture.session, "RECEIPTS")).isEqualTo(receipts);
 		assertThat(visit.load(rejected)).isEqualTo(before);
 		assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
+	}
+
+	private void voucherWriteLockSurvivesLookupClose(Fixture fixture, DataLogicSales sales) throws Exception {
+		String code = issueAccountVoucher(fixture.session, sales);
+		var connection = fixture.session.getConnection();
+		var contender = new Session(fixture.url, fixture.user, fixture.password);
+		var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+		try {
+			connection.setAutoCommit(false);
+			sales.lockGiftVouchers(List.of(code));
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(30);
+			// findGiftVoucher has closed its result cursor; the write lock must remain.
+			var started = new java.util.concurrent.CountDownLatch(1);
+			var update = executor.submit(() -> {
+				try (var sql = contender.getConnection()
+						.prepareStatement("UPDATE GIFTVOUCHERS SET BALANCE = BALANCE - 5 WHERE CODE = ?")) {
+					sql.setString(1, code);
+					started.countDown();
+					return sql.executeUpdate();
+				}
+			});
+			assertThat(started.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			assertThatThrownBy(() -> update.get(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+					.isInstanceOf(java.util.concurrent.TimeoutException.class);
+			try (var sql = connection
+					.prepareStatement("UPDATE GIFTVOUCHERS SET BALANCE = BALANCE - 20 WHERE CODE = ?")) {
+				sql.setString(1, code);
+				assertThat(sql.executeUpdate()).isEqualTo(1);
+			}
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(10);
+			connection.commit();
+			assertThat(update.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(1);
+			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(5);
+		} finally {
+			connection.rollback();
+			connection.setAutoCommit(true);
+			executor.shutdownNow();
+			executor.awaitTermination(15, java.util.concurrent.TimeUnit.SECONDS);
+			contender.close();
+		}
 	}
 	private void fractionalReturnsAndOrdinaryExchange(Session session, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {
