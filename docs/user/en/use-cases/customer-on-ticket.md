@@ -17,9 +17,10 @@ Phone numbers are searched after spaces are removed. A phone number is not guara
 
 ## Correct or remove the customer
 
-- Use **Change** when the wrong customer was selected.
-- Use **Remove** to clear the receipt without deleting the customer.
-- Open the customer sheet from the chip to see the customer's debt and available debt-payment action.
+- Press the chip and choose **Remove customer from sale** to unlink the customer without deleting their record or the items.
+- If the wrong customer was selected, remove them and press the customer button again to find another.
+- Choose **View customer details** to open Customers, view the account, and collect or return. Use **Back to sale** to recover the ticket.
+- Closing the dialog or pressing `Esc` leaves the sale unchanged.
 
 Customer debt is separate from the paper loyalty balance.
 
