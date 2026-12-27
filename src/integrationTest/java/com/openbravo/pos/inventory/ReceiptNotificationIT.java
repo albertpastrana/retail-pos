@@ -82,8 +82,33 @@ class ReceiptNotificationIT {
 			var unknown = repo.lines(receipt.id, false).stream().filter(line -> line.product == null).findFirst()
 					.orElseThrow();
 			repo.remove(receipt.id, unknown.id);
+			var reviewLines = repo.lines(receipt.id, false);
+			var preview = repo.previewCustomerOrders(reviewLines);
+			assertEquals(List.of(first.id, second.id, later.id, pending.id),
+					preview.stream().map(StockSessionRepository.CustomerOrderPreview::id).toList());
+			assertEquals(List.of(first.id, second.id),
+					preview.stream().filter(StockSessionRepository.CustomerOrderPreview::included)
+							.map(StockSessionRepository.CustomerOrderPreview::id).toList());
+			assertEquals("PENDING", preview.get(3).status());
+			assertFalse(preview.get(3).included());
+			assertEquals(preview, repo.previewCustomerOrders(repo.lines(receipt.id, false)),
+					"Repeating review is read-only");
+			assertNotNull(repo.get(receipt.id));
+			assertEquals("ORDERED", reload(data, first).status);
+			assertNull(reload(data, first).notifiedAt);
+			try (var ps = connection.prepareStatement("SELECT COUNT(*) FROM STOCKDIARY WHERE STOCKSESSION=?")) {
+				ps.setString(1, receipt.id);
+				try (var rows = ps.executeQuery()) {
+					rows.next();
+					assertEquals(0, rows.getInt(1), "Review cannot post stock");
+				}
+			}
 			List<String> affected = repo.post(receipt.id, "2");
 			assertEquals(List.of(first.id, second.id), affected);
+			assertEquals(List.of(later.id, pending.id),
+					repo.previewCustomerOrders(reviewLines).stream()
+							.map(StockSessionRepository.CustomerOrderPreview::id).toList(),
+					"Receipt confirmation rechecks actual matches; received orders disappear");
 			assertThrows(IllegalStateException.class, () -> repo.post(receipt.id, "2"));
 			assertEquals("RECEIVED", reload(data, store).status);
 			assertEquals("ORDERED", reload(data, later).status);

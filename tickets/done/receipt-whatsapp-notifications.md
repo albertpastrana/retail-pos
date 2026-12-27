@@ -6,7 +6,8 @@ Related: `tickets/done/customer-order-notification.md`, `tickets/done/batch-stoc
 
 ## Goal
 
-After posting a receipt, staff can separate received customer orders, open
+Before posting a receipt, the review identifies matching customer orders so
+staff can separate them. After posting, staff can open
 WhatsApp with a configurable generic message, and explicitly record notification
 without leaving the received-orders summary.
 
@@ -29,7 +30,15 @@ without leaving the received-orders summary.
 - Opening WhatsApp never marks notifications. Explicit confirmation records the
   displayed customer's included unnotified orders atomically, guarded against
   stale versions. Existing undo notification remains in Replenishment.
-- The first slice is the final receipt summary, not scan-time popups/indicators.
+- Updated after the local preview: show customer-order matches during receipt
+  review, before confirmation, not only in the final summary. This is read-only:
+  no receipt, order or notification state changes until confirmation.
+- Review distinguishes ordered requests covered by the received units, pending
+  requests not yet ordered, and ordered requests without enough received units.
+  The latter two remain unchanged on posting. Do not silently hide these matches.
+- WhatsApp and notification recording remain after successful posting only;
+  cancelling/backing out of review cannot notify customers or mark orders received.
+- No scan-time popups/indicators.
   Missing/invalid phones are explained; existing customer editing remains the
   place to correct contact details. No automatic messages or WhatsApp API.
 - Cross-engine coverage exposed the receiving repository's existing `LINES`
@@ -40,6 +49,9 @@ without leaving the received-orders summary.
 
 - Posting reports only customer orders actually received by that transaction,
   grouped by customer, with product details and notification actions.
+- Review displays matching customers/products and which requests will remain
+  pending/ordered, before any stock change. Leaving or repeating review does not
+  change data. The final posting transaction rechecks the actual matches.
 - Partial deliveries never mark more customer requests received than units;
   failed/repeated posts do not produce a summary or duplicate stock.
 - A configurable shared Unicode message survives reopening settings and is
@@ -93,3 +105,22 @@ Configuration owns the shared plain-text message in RESOURCES without a schema
 migration; received-order contacts in Replenishment reuse it. Generic customer
 contact links remain unchanged. Includes EN/ES/CA resources and database/UI tests.
 Submitted in PR #236. Pending pull-request review; not merged.
+
+## Review-stage follow-up
+
+- The receipt review now shows a read-only customer-order notice with names,
+  products and the expected outcome before stock confirmation. Pending requests
+  and ordered requests beyond the received quantity remain visible with an
+  explicit explanation that they will not be marked received.
+- Matching is read-only and FIFO for ordered requests. Posting still rechecks
+  authoritative state, and WhatsApp/notification actions remain post-confirmation.
+  A failed lookup is shown in the notice and disables confirmation until the
+  review can be repeated successfully.
+- Final follow-up checks pass: formatting, lane coverage, 225 fast tests (one
+  skipped), seven affected Derby receipt/UI tests and both new cross-engine
+  MySQL/PostgreSQL tests. Database assertions verify repeated review is read-only
+  and its included IDs match the unchanged posting transaction.
+- Automated layouts cover the new notice in EN/ES/CA and both themes at
+  1/1.25/1.5/2 scales; rendered the actual receipt-review screen and inspected
+  `build/receiving-ca-review.png`. Failure and empty-notice states are covered.
+  Scoped disposable database containers have been removed again.

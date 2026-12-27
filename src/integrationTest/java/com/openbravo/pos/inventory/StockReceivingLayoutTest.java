@@ -65,6 +65,11 @@ class StockReceivingLayoutTest {
 								"org.apache.derby.iapi.jdbc.AutoloadedDriver", url, null, null))
 						.locations("classpath:db/migration").baselineOnMigrate(true).baselineVersion("49").load()
 						.migrate();
+				sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(255),OPEN_PRODUCT_ID VARCHAR(255),"
+						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP)");
+				sql.execute("INSERT INTO REPLENISHMENT_ENTRIES VALUES "
+						+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00'),"
+						+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00')");
 				sql.execute("INSERT INTO STOCKCURRENT (LOCATION,PRODUCT,UNITS) VALUES ('0','p1',1.5)");
 				StockSessionRepository repo = new StockSessionRepository(c);
 				StockSessionRepository.Session session = repo.open("Comercial Vinícola Segre", "A-24/3318", "0",
@@ -111,6 +116,16 @@ class StockReceivingLayoutTest {
 									assertTrue(tools.getWidth() >= tools.getPreferredSize().width, locale + " tools="
 											+ tools.getWidth() + " preferred=" + tools.getPreferredSize().width);
 									assertEquals(!review, ((JPanel) field(panel, "topActions")).isVisible());
+									assertEquals(review, ((JPanel) field(panel, "reviewOrders")).isVisible());
+									if (review) {
+										String orders = ((javax.swing.JTextArea) field(panel, "reviewOrdersDetails"))
+												.getText();
+										assertTrue(orders.contains("Montserrat Ferrer"));
+										assertTrue(orders
+												.contains(AppLocal.getIntString("receiving.customerOrderIncluded")));
+										assertTrue(orders
+												.contains(AppLocal.getIntString("receiving.customerOrderPending")));
+									}
 									assertEquals(AppLocal.getIntString("receiving.pending"),
 											((javax.swing.JLabel) field(panel, "pendingBadge")).getText());
 									assertEquals(AppLocal.getIntString("receiving.noteShort", session.note),

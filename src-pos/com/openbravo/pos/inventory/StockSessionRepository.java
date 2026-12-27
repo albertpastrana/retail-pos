@@ -28,6 +28,44 @@ final class StockSessionRepository {
 		Timestamp scanned;
 	}
 
+	record CustomerOrderPreview(String id, String product, String customer, String status, boolean included) {
+	}
+
+	/** Read-only review, including matches that will not be auto-received. */
+	List<CustomerOrderPreview> previewCustomerOrders(List<Line> lines) throws SQLException {
+		java.util.Map<String, Double> units = new java.util.LinkedHashMap<>();
+		java.util.Map<String, Line> products = new java.util.LinkedHashMap<>();
+		for (Line line : lines) {
+			if (line.product != null) {
+				units.merge(line.product, line.units, Double::sum);
+				products.putIfAbsent(line.product, line);
+			}
+		}
+		List<CustomerOrderPreview> result = new ArrayList<>();
+		try (PreparedStatement ps = connection
+				.prepareStatement("SELECT ID,CUSTOMER_NAME,STATUS FROM REPLENISHMENT_ENTRIES WHERE OPEN_PRODUCT_ID=? "
+						+ "AND CUSTOMER_ID IS NOT NULL AND STATUS IN ('PENDING','ORDERED') ORDER BY CREATED_AT,ID")) {
+			for (var product : units.entrySet()) {
+				ps.setString(1, product.getKey());
+				int included = 0;
+				Line line = products.get(product.getKey());
+				String name = (line.reference == null || line.reference.isBlank() ? "" : line.reference + " · ")
+						+ line.name;
+				try (ResultSet rs = ps.executeQuery()) {
+					while (rs.next()) {
+						String status = rs.getString("STATUS");
+						boolean receive = "ORDERED".equals(status) && included < product.getValue();
+						if (receive)
+							included++;
+						result.add(new CustomerOrderPreview(rs.getString("ID"), name, rs.getString("CUSTOMER_NAME"),
+								status, receive));
+					}
+				}
+			}
+		}
+		return result;
+	}
+
 	private final Connection connection;
 
 	StockSessionRepository(Connection connection) {
