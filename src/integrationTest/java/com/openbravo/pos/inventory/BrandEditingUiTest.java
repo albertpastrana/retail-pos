@@ -95,12 +95,16 @@ class BrandEditingUiTest {
 							JTextField reference = field(editor, "m_jRef", JTextField.class);
 							JTextField family = field(editor, "m_jFamily", JTextField.class);
 							assertFalse(brand.isEnabled());
+							assertFalse(family.isEnabled());
 							assertTrue(brand.isEditable());
 							assertTrue(input.isFocusable());
 							Object[] row = row();
 							editor.writeValueEdit(row);
 							dirty.setDirty(false);
 							assertTrue(brand.isEnabled());
+							assertTrue(family.isEnabled());
+							assertTrue(family.isEditable());
+							assertTrue(family.isFocusable());
 							assertTrue(brand.getItemCount() > 0);
 							brand.setSelectedItem("  Massana  ");
 							assertTrue(dirty.isDirty());
@@ -127,6 +131,7 @@ class BrandEditingUiTest {
 									"FAMILY"));
 							editor.writeValueDelete(edited);
 							assertFalse(brand.isEnabled());
+							assertFalse(family.isEnabled());
 							editor.writeValueInsert();
 							assertTrue(brand.isEnabled());
 							input.setText("Ysabel Mora");
@@ -150,6 +155,7 @@ class BrandEditingUiTest {
 										"Family preview must not wrap outside the header row at width " + width);
 							}
 							snapshot(editor, "editor-" + language + "-" + dark);
+							verifyManualFamily(editor, sales, session, dirty, created);
 						} catch (Exception e) {
 							throw new RuntimeException(e);
 						}
@@ -161,6 +167,82 @@ class BrandEditingUiTest {
 			UIManager.setLookAndFeel(previousTheme);
 			session.close();
 		}
+	}
+
+	private static void verifyManualFamily(ProductsEditor editor, DataLogicSales sales, Session session,
+			DirtyManager dirty, Object[] created) throws Exception {
+		JTextField family = field(editor, "m_jFamily", JTextField.class);
+		JTextField reference = field(editor, "m_jRef", JTextField.class);
+		JComboBox<?> brands = field(editor, "m_jBrand", JComboBox.class);
+		editor.writeValueEdit(created);
+		dirty.setDirty(false);
+		family.selectAll();
+		family.replaceSelection("  Shared model  ");
+		assertTrue(dirty.isDirty());
+		assertTrue(editor.captureBatchDraft(created).otherChanged);
+		reference.setText("changed-" + UUID.randomUUID());
+		assertEquals("Ysabel Mora|Shared model", family.getText());
+		brands.setSelectedItem("Other|Brand");
+		assertEquals("Other|Brand|Shared model", family.getText());
+		Object[] edited = (Object[]) editor.createValue();
+		assertEquals("Other|Brand|Shared model", edited[17]);
+		assertEquals(created[6], edited[6], "Family edits must not change prices");
+		editor.activate();
+		assertTrue(dirty.isDirty());
+		assertArrayEquals(edited, (Object[]) editor.createValue());
+		sales.getProductCatUpdate().exec(edited);
+		assertEquals(edited[17],
+				BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", (String) edited[0], "FAMILY"));
+		editor.writeValueEdit(edited);
+		assertEquals(edited[17], family.getText());
+		family.setText("Other|Brand|Different model");
+		brands.setSelectedItem("Rebranded");
+		assertEquals("Rebranded|Different model", family.getText(),
+				"Editing a displayed key must not duplicate the old brand prefix");
+		family.setText("\u2003 ");
+		reference.setText("clear-" + UUID.randomUUID());
+		Object[] cleared = (Object[]) editor.createValue();
+		assertNull(cleared[17]);
+		sales.getProductCatUpdate().exec(cleared);
+		assertNull(BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", (String) cleared[0], "FAMILY"));
+		editor.writeValueEdit(cleared);
+		assertNull(((Object[]) editor.createValue())[17], "Reloading must not resurrect a cleared family");
+		reference.setText("still-clear-" + UUID.randomUUID());
+		brands.setSelectedItem("Another brand");
+		assertNull(((Object[]) editor.createValue())[17]);
+
+		editor.writeValueInsert();
+		assertTrue(family.isEnabled());
+		brands.setSelectedItem("Manual");
+		family.setText("Manual|New model");
+		reference.setText("manual-" + UUID.randomUUID());
+		field(editor, "m_jName", JTextField.class).setText("Manual family " + UUID.randomUUID());
+		field(editor, "m_jCode", JTextField.class).setText(UUID.randomUUID().toString());
+		field(editor, "m_jCategory", CategoryPicker.class).setSelectedKey("gift-vouchers");
+		field(editor, "m_jTax", JComboBox.class).setSelectedIndex(0);
+		Object[] manual = (Object[]) editor.createValue();
+		manual[5] = 5.0;
+		manual[6] = 17.0;
+		sales.getProductCatInsert().exec(manual);
+		assertEquals("Manual|New model",
+				BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", (String) manual[0], "FAMILY"));
+		editor.writeValueEdit(manual);
+		editor.writeValueDuplicate(editor.prepareDuplicate(manual));
+		assertTrue(family.isEnabled());
+		assertEquals("Manual|New model", ((Object[]) editor.createValue())[17]);
+		family.setText("Duplicate model");
+		reference.setText("duplicate-" + UUID.randomUUID());
+		field(editor, "m_jName", JTextField.class).setText("Duplicate family " + UUID.randomUUID());
+		field(editor, "m_jCode", JTextField.class).setText(UUID.randomUUID().toString());
+		Object[] duplicate = (Object[]) editor.createValue();
+		sales.getProductCatInsert().exec(duplicate);
+		assertEquals("Manual|Duplicate model",
+				BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", (String) duplicate[0], "FAMILY"));
+		assertEquals("Manual|New model",
+				BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", (String) manual[0], "FAMILY"),
+				"Duplicating must not modify the source family");
+		editor.writeValueEOF();
+		assertFalse(family.isEnabled());
 	}
 
 	@Test
