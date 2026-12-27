@@ -68,11 +68,24 @@ without changing its received/awaiting-pickup status.
 - After that correction, notification tests on all three engines, the selected-row
   test and stock-receiving layout tests pass together. New Derby test databases
   are explicitly dropped after testing rather than retained for the whole suite.
-- Final full local `ciCheck --continue` rerun and pull-request CI are pending.
+- Final local `ciCheck --continue` completes without heap exhaustion: formatting,
+  checksums, coverage and fast tests pass. Derby runs 178 tests with two failures:
+  the confirmed baseline release-notes focus timeout and a customer-account layout
+  edge assertion. The customer-account test passes in isolation on both this
+  branch and clean `origin/main`; no customer-account change is included.
+- Reusing the first run's disposable database state caused four external-suite
+  assertions about an empty database/backup lease. Recreated only the isolated
+  `pos-notification` containers and reran `externalDatabaseTest --rerun-tasks`:
+  all 21 external tests pass. Removed those containers with scoped
+  `docker compose ... down -v`; original local containers remain untouched.
+- Overall local `ciCheck` is not green because of the recorded UI-suite failures.
+  The complete PR #234 CI passes on implementation commit `7de6f959`: formatting,
+  fast tests, Derby tests, MySQL/PostgreSQL tests and checks are all green.
 
 ## Shipped
 
-Implemented on `feat/customer-order-notification` from current `origin/main`.
+Implemented on `feat/customer-order-notification` from current `origin/main`,
+submitted in PR #234.
 Replenishment entry/repository/panel, EN/ES/CA resources, V67/checksum, Gradle lanes
 and automated regression coverage are included. No automatic messaging or stock
-movement is introduced. Not merged to `main`; pull-request verification remains.
+movement is introduced. Not merged to `main`; awaiting review approval.
