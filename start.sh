@@ -19,7 +19,7 @@
 #    You should have received a copy of the GNU General Public License
 #    along with Openbravo POS.  If not, see <http://www.gnu.org/licenses/>.
 
-DIRNAME=`dirname $0`
+DIRNAME=`dirname "$0"`
 
 CP=$DIRNAME/retail-pos.jar
 CP=$CP:$DIRNAME/lib/*
@@ -53,4 +53,9 @@ if [ -d "$DIRNAME/runtime" ]; then
 else
   JAVA=java
 fi
-"$JAVA" -cp "$CP" -Djava.util.logging.config.file="$DIRNAME/logging.properties" -Ddirname.path="$DIRNAME/" com.openbravo.pos.forms.StartPOS
+# Avoid native Java2D Metal crashes on macOS; retain the default elsewhere.
+set --
+if [ "$(uname -s)" = Darwin ]; then
+  set -- -Dsun.java2d.metal=false -Dsun.java2d.opengl=true
+fi
+"$JAVA" "$@" -cp "$CP" -Djava.util.logging.config.file="$DIRNAME/logging.properties" -Ddirname.path="$DIRNAME/" com.openbravo.pos.forms.StartPOS
