@@ -26,6 +26,10 @@ views or saving a request, including received and delivered requests.
   Runtime application behaviour and unrelated test assertions stay unchanged.
   Cleanup covers the six replenishment test classes in the forms package; it
   does not alter runtime database/session shutdown or unrelated test fixtures.
+- User requested resolving the isolated Linux CI layout failures before the
+  already-authorized conditional rebase merge. Keep the existing visual
+  assertions and investigate theme initialization and queued Swing layout work;
+  do not simply skip tests, relax bounds, or retry until green.
 
 ## Done when
 
@@ -88,6 +92,28 @@ views or saving a request, including received and delivered requests.
   observed Mac keyboard/focus failure in `ReleaseNotesUiTest` remains (one
   failure, no skips). The final supplier fixture conversions were subsequently
   checked by the focused command above. Linux CI is still the merge gate.
+
+## Isolated Linux layout checks
+
+- CI runs `52092118779` and `52092123188` finish without OOM but expose a
+  deterministic stock-receiving heading failure at 320 px. One run also checks
+  the replenishment viewport before its deferred row-height/scroll work settles.
+- Reproduced the exact receiving failure (`358 > 284`) in a disposable Linux
+  Java 21/Xvfb container with the source mounted read-only and isolated Derby
+  test databases. An initial missing X11 native library was an environment
+  setup failure, not application evidence; it was installed before reproducing.
+- The receiving test installed plain FlatLaf but never registered the app's
+  theme defaults or applied its fonts. Initialize these explicitly, as the app
+  does, rather than inheriting them from a previously executed test class.
+- The replenishment scroll assertion still requires the selected row to
+  intersect the viewport. It now waits up to five seconds for that observable
+  condition on the EDT instead of assuming two event-queue passes are enough.
+  No production scroll/layout code or visual bounds assertions are relaxed.
+- All seven targeted tests pass both on macOS and in the isolated Linux Java
+  21/Xvfb container with the same per-class JVM isolation as CI.
+- Final `./gradlew check verifyTestLaneCoverage fastTest` passes on macOS.
+  The complete Linux check/fast/Derby run is also in progress in the disposable
+  container; CI must pass before the authorized rebase merge.
 
 ## Shipped
 

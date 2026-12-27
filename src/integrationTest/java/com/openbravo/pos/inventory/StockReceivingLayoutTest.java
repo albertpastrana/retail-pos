@@ -40,7 +40,9 @@ class StockReceivingLayoutTest {
 	@Test
 	void scanningAndReviewRemainUsableAtCounterWidthInAllLanguages() throws Exception {
 		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		RetailPOSTheme.registerDefaultsSource();
 		UIManager.setLookAndFeel(new FlatLightLaf());
+		RetailPOSTheme.applyFonts();
 		try {
 			String url = "jdbc:derby:memory:receivingLayout" + UUID.randomUUID() + ";create=true";
 			try (Connection c = DriverManager.getConnection(url); Statement sql = c.createStatement()) {

@@ -426,25 +426,7 @@ class ReplenishmentModesLayoutTest {
 					throw new AssertionError(failure);
 				}
 			});
-			SwingUtilities.invokeAndWait(() -> {
-				try {
-					layout(panel[0]);
-				} catch (Exception failure) {
-					throw new AssertionError(failure);
-				}
-			});
-			SwingUtilities.invokeAndWait(() -> {
-				try {
-					layout(panel[0]);
-					int row = table[0].getSelectedRow();
-					java.awt.Rectangle rowBounds = table[0].getCellRect(row, 0, true);
-					assertTrue(table[0].getVisibleRect().intersects(rowBounds),
-							"Selected row stays in the viewport after the detail dock opens: row=" + rowBounds
-									+ " visible=" + table[0].getVisibleRect() + " table=" + table[0].getSize());
-				} catch (Exception failure) {
-					throw new AssertionError(failure);
-				}
-			});
+			awaitSelectedRowVisible(panel[0], table[0]);
 		} finally {
 			resources.close();
 		}
@@ -817,5 +799,26 @@ class ReplenishmentModesLayoutTest {
 		for (Component child : root.getComponents())
 			if (child instanceof Container)
 				layout((Container) child);
+	}
+
+	private static void awaitSelectedRowVisible(ReplenishmentPanel panel, JTable table) throws Exception {
+		java.util.concurrent.atomic.AtomicBoolean visible = new java.util.concurrent.atomic.AtomicBoolean();
+		java.util.concurrent.atomic.AtomicReference<String> diagnostic = new java.util.concurrent.atomic.AtomicReference<>();
+		// Resizing rows and scrolling the selected row enqueue nested EDT callbacks.
+		// Wait for that observable result, not a fixed number of event-queue passes.
+		for (int attempt = 0; attempt < 100; attempt++) {
+			SwingUtilities.invokeAndWait(() -> {
+				layout(panel);
+				int row = table.getSelectedRow();
+				java.awt.Rectangle rowBounds = table.getCellRect(row, 0, true);
+				visible.set(row >= 0 && table.getVisibleRect().intersects(rowBounds));
+				diagnostic.set("Selected row stays in the viewport after the detail dock opens: row=" + rowBounds
+						+ " visible=" + table.getVisibleRect() + " table=" + table.getSize());
+			});
+			if (visible.get())
+				return;
+			Thread.sleep(50);
+		}
+		assertTrue(visible.get(), diagnostic.get());
 	}
 }
