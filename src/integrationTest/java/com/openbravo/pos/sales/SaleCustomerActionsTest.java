@@ -199,6 +199,88 @@ class SaleCustomerActionsTest {
 	}
 
 	@Test
+	void unknownPhoneCreationAssignsTheNewCustomerToTheCurrentSale() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				var panel = new JPanelTicketSales() {
+					@Override
+					protected void resetSouthComponent() {
+					}
+				};
+				var tax = new TaxInfo("tax", "Tax", "cat", new java.util.Date(0), null, null, 0, false, null);
+				var ticket = new TicketInfo();
+				var line = new TicketLineInfo("Fictional item", "cat", 2, 10, tax);
+				ticket.addLine(line);
+				var created = new CustomerInfoExt("new-customer");
+				AtomicInteger changed = new AtomicInteger();
+				panel.setTicketChangeListener(changed::incrementAndGet);
+				setField(panel, "m_oTicket", ticket);
+				setField(panel, "m_ticketlines", new JTicketLines());
+				setField(panel, "taxeslogic", new TaxesLogic(List.of(tax)));
+				setField(panel, "dlCustomers", new com.openbravo.pos.customers.DataLogicCustomers() {
+					@Override
+					public List<com.openbravo.pos.customers.CustomerInfo> searchCustomers(String query) {
+						assertThat(query).isEqualTo("655 774 567");
+						return List.of();
+					}
+					@Override
+					public List<com.openbravo.pos.customers.CustomerInfo> findCustomersByPhone(String phone) {
+						assertThat(phone).isEqualTo("655774567");
+						return List.of();
+					}
+					@Override
+					public CustomerInfoExt createCustomer(String name, String phone) {
+						created.setName(name);
+						created.setPhone(phone);
+						return created;
+					}
+				});
+				setField(panel, "dlSales", new com.openbravo.pos.forms.DataLogicSales() {
+					@Override
+					public CustomerInfoExt loadCustomerExt(String id) {
+						assertThat(id).isEqualTo(created.getId());
+						return created;
+					}
+				});
+				withDialog(() -> ((JButton) field(panel, "btnCustomer")).doClick(0), finder -> {
+					var searchField = finder.getClass().getDeclaredField("searchField");
+					searchField.setAccessible(true);
+					var search = (javax.swing.JTextField) searchField.get(finder);
+					search.setText("655 774 567");
+					search.postActionEvent();
+					withDialog(() -> buttons(finder).stream()
+							.filter(button -> AppLocal.getIntString("customer.new").equals(button.getText()))
+							.findFirst().orElseThrow().doClick(0), creation -> {
+								input(creation, "customer.name").setText("Maria");
+								assertThat(input(creation, "customer.phone").getText()).isEqualTo("655 774 567");
+								creation.getRootPane().getDefaultButton().doClick(0);
+							});
+				});
+				assertThat(ticket.getCustomer()).isSameAs(created);
+				assertThat(created.getName()).isEqualTo("Maria");
+				assertThat(created.getPhone()).isEqualTo("655774567");
+				assertThat(ticket.getLines()).containsExactly(line);
+				assertThat(changed.get()).isEqualTo(1);
+			} catch (Exception exception) {
+				throw new AssertionError(exception);
+			}
+		});
+	}
+
+	private static javax.swing.JTextField input(Container container, String labelKey) {
+		for (Component child : container.getComponents()) {
+			if (child instanceof javax.swing.JLabel label && AppLocal.getIntString(labelKey).equals(label.getText()))
+				return (javax.swing.JTextField) label.getLabelFor();
+			if (child instanceof Container nested) {
+				var field = input(nested, labelKey);
+				if (field != null)
+					return field;
+			}
+		}
+		return null;
+	}
+
+	@Test
 	void viewingUsesTheExistingScopedSaleHandoffAndClearsItAfterNavigation() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 			try {
@@ -251,12 +333,13 @@ class SaleCustomerActionsTest {
 		void accept(JDialog dialog) throws Exception;
 	}
 	private static void withDialog(CheckedRunnable open, DialogCheck check) throws Exception {
+		var alreadyOpen = java.util.Arrays.stream(Window.getWindows()).filter(Window::isShowing).toList();
 		AtomicReference<Throwable> failure = new AtomicReference<>();
 		AtomicInteger inspected = new AtomicInteger();
 		Timer timer = new Timer(40, null);
 		timer.addActionListener(event -> {
 			for (Window window : Window.getWindows()) {
-				if (!(window instanceof JDialog dialog) || !dialog.isShowing())
+				if (!(window instanceof JDialog dialog) || !dialog.isShowing() || alreadyOpen.contains(window))
 					continue;
 				timer.stop();
 				inspected.incrementAndGet();
