@@ -75,8 +75,12 @@ without leaving the received-orders summary.
   Coverage includes exact receipt scope, partial arrivals/FIFO, failed/repeated
   posts, notification persistence/atomic stale-group rollback, shared Unicode
   message persistence and rollback, and EN/ES/CA light/dark layouts at
-  1/1.25/1.5/2 scales. The full external lane and broader affected regression
-  subset are being rerun on freshly recreated disposable databases.
+  1/1.25/1.5/2 scales.
+- Final `spotlessCheck verifyTestLaneCoverage fastTest externalDatabaseTest`
+  plus the affected Derby subset all pass: 225 fast tests (one skipped),
+  56 affected Derby regression tests and all 23 external database tests.
+  External tests ran on freshly recreated disposable databases. Removed only
+  the isolated test containers/network with scoped `docker compose down -v`.
 - No live WhatsApp message, physical scanner/touch/keyboard interaction or live
   shop database is used for verification.
 
@@ -88,4 +92,4 @@ summary offers WhatsApp handoff and explicit atomic notification recording.
 Configuration owns the shared plain-text message in RESOURCES without a schema
 migration; received-order contacts in Replenishment reuse it. Generic customer
 contact links remain unchanged. Includes EN/ES/CA resources and database/UI tests.
-Pending pull-request review; not merged.
+Submitted in PR #236. Pending pull-request review; not merged.
