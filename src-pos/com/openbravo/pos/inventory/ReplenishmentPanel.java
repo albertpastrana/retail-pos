@@ -236,6 +236,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JButton detailSupplierChange;
 	private JButton closeDetail;
 	private JTextArea detailHint;
+	private JTextArea detailNotification;
+	private JButton notifyCustomer;
+	private JPanel notificationPanel;
 	private String draftSupplierId;
 	private JPanel selectionSuppliers;
 	private boolean loadingDetail;
@@ -905,7 +908,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		statusToggles.setName("replenishment.statusSegments");
 		statusToggles.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
 		ButtonGroup group = new ButtonGroup();
-		String[] statuses = {"OPEN", "PENDING", "ORDERED", "AWAITING_PICKUP", "HISTORY"};
+		String[] statuses = {"OPEN", "PENDING", "ORDERED", "AWAITING_NOTIFICATION", "AWAITING_PICKUP", "HISTORY"};
 		for (int i = 0; i < statuses.length; i++) {
 			final String status = statuses[i];
 			JToggleButton button = new JToggleButton(filterLabel(status)) {
@@ -2492,7 +2495,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		JPanel closeRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 		closeRow.add(closeDetail);
 		detail.add(closeRow, BorderLayout.NORTH);
-		JPanel contents = new JPanel();
+		JPanel contents = new FormFields();
 		contents.setLayout(new BoxLayout(contents, BoxLayout.Y_AXIS));
 		detailReference = new JLabel();
 		detailReference.setText(" ");
@@ -2527,6 +2530,19 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailHint.setRows(3);
 		detailHint.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
 		detailHint.setForeground(RetailPOSColors.inkMuted());
+		detailNotification = hintArea();
+		detailNotification.setName("replenishment.notification");
+		detailNotification.setRows(2);
+		detailNotification.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
+		detailNotification.setForeground(RetailPOSColors.inkMuted());
+		notifyCustomer = new JButton(AppLocal.getIntString("Replenishment.MarkNotified"));
+		notifyCustomer.setName("replenishment.notifyCustomer");
+		RetailPOSTheme.touchHeight(notifyCustomer, 48);
+		enableEnter(notifyCustomer);
+		notifyCustomer.addActionListener(e -> changeCustomerNotification());
+		notificationPanel = new JPanel(new BorderLayout(0, 4));
+		notificationPanel.add(detailNotification, BorderLayout.NORTH);
+		notificationPanel.add(notifyCustomer, BorderLayout.CENTER);
 		nextStep = new JButton() {
 			@Override
 			public Dimension getPreferredSize() {
@@ -2610,7 +2626,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		JScrollPane noteScroll = new JScrollPane(detailNote);
 		styleAreaScroll(noteScroll, detailNote);
 		for (javax.swing.JComponent component : new javax.swing.JComponent[]{detailReference, detailProduct,
-				detailCreated, statusLine, nextStep, detailHint, supplierLine, customerLine,
+				detailCreated, statusLine, nextStep, detailHint, supplierLine, customerLine, notificationPanel,
 				sectionLabel("Replenishment.Note"), noteScroll}) {
 			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
 			component.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -2831,7 +2847,47 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailUndo.setEnabled(dirty);
 		detailSave.setVisible(dirty);
 		detailUndo.setVisible(dirty);
+		notifyCustomer.setEnabled(!dirty);
+		notifyCustomer.setToolTipText(AppLocal
+				.getIntString(dirty ? "Replenishment.SaveBeforeNotification" : "Replenishment.NotificationHelp"));
 		detailSave.getParent().revalidate();
+	}
+	private void changeCustomerNotification() {
+		if (editingEntry == null || !notifyCustomer.isEnabled())
+			return;
+		String id = editingEntry.id;
+		try {
+			data.setCustomerNotified(editingEntry, editingEntry.notifiedAt == null,
+					app.getAppUserView().getUser().getId());
+			load(search.getText(), false, id);
+		} catch (BasicException ex) {
+			logStatusFailure("notification", editingEntry.status, id, ex);
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.NotificationChanged"));
+		}
+	}
+	private static String notificationSummary(ReplenishmentEntry entry) {
+		if (entry == null || entry.customerId == null || (!"RECEIVED".equals(entry.status) && entry.notifiedAt == null))
+			return "";
+		return entry.notifiedAt == null
+				? AppLocal.getIntString("Replenishment.AwaitingNotification")
+				: AppLocal.getIntString("Replenishment.Notified") + " · "
+						+ new SimpleDateFormat("dd/MM").format(entry.notifiedAt);
+	}
+	private void showNotification(ReplenishmentEntry entry) {
+		String summary = notificationSummary(entry);
+		notificationPanel.setVisible(!summary.isEmpty());
+		detailNotification.setText(entry.notifiedAt == null
+				? summary
+				: String.format(AppLocal.getIntString("Replenishment.NotificationDetails"),
+						new SimpleDateFormat("dd/MM/yy HH:mm").format(entry.notifiedAt),
+						valueOrEmpty(entry.notifierName).isBlank()
+								? AppLocal.getIntString("Replenishment.UnknownNotifier")
+								: entry.notifierName));
+		detailNotification.setToolTipText(detailNotification.getText());
+		notifyCustomer.setVisible("RECEIVED".equals(entry.status) && entry.customerId != null);
+		notifyCustomer.setText(AppLocal.getIntString(
+				entry.notifiedAt == null ? "Replenishment.MarkNotified" : "Replenishment.UndoNotification"));
+		notificationPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, notificationPanel.getPreferredSize().height));
 	}
 	private void showStatusMenu(JButton anchor) {
 		JPopupMenu menu = new JPopupMenu();
@@ -3175,6 +3231,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				? created + " · " + pickupWait(entry.receivedAt)
 				: created);
 		detailStatus.setText(statusLabel(entry.status));
+		showNotification(entry);
 		detailStatus.setForeground(RetailPOSColors.ink());
 		detailStatus.setIcon(new javax.swing.Icon() {
 			@Override
@@ -3419,6 +3476,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		return AppLocal.getIntString(switch (filter) {
 			case "OPEN" -> "Replenishment.Active";
 			case "AWAITING_PICKUP" -> "Replenishment.AwaitingPickup";
+			case "AWAITING_NOTIFICATION" -> "Replenishment.AwaitingNotification";
 			case "HISTORY" -> "Replenishment.History";
 			default -> "Replenishment." + filter.charAt(0) + filter.substring(1).toLowerCase(java.util.Locale.ROOT);
 		});
@@ -3452,6 +3510,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		for (ReplenishmentEntry entry : refreshed) {
 			customerWidth = Math.max(customerWidth, metrics.stringWidth(valueOrEmpty(entry.customerName)) + 16);
 			customerWidth = Math.max(customerWidth, phoneMetrics.stringWidth(valueOrEmpty(entry.customerPhone)) + 16);
+			customerWidth = Math.max(customerWidth, phoneMetrics.stringWidth(notificationSummary(entry)) + 16);
 		}
 		if (table.convertColumnIndexToView(2) >= 0)
 			table.getColumnModel().getColumn(table.convertColumnIndexToView(2))
@@ -3531,10 +3590,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			productHeight += table.getFontMetrics(RetailPOSTheme.PLEX_MONO_REGULAR.deriveFont(13f)).getHeight();
 			if (compactList)
 				productHeight += table.getFontMetrics(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f)).getHeight() + 4;
+			if (compactList && !notificationSummary(entry).isEmpty())
+				productHeight += table.getFontMetrics(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f)).getHeight();
 			int customerHeight = table.getFontMetrics(RetailPOSTheme.MANROPE_MEDIUM).getHeight();
 			if (!valueOrEmpty(entry.customerPhone).isBlank())
 				customerHeight += table.getFontMetrics(RetailPOSTheme.PLEX_MONO_REGULAR.deriveFont(13f)).getHeight()
 						+ 2;
+			if (!notificationSummary(entry).isEmpty())
+				customerHeight += table.getFontMetrics(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f)).getHeight() + 2;
 			int height = Math.max(48, Math.max(productHeight, customerHeight) + 8);
 			if (table.getRowHeight(row) != height)
 				table.setRowHeight(row, height);
@@ -3600,6 +3663,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private final class CustomerRenderer extends JPanel implements javax.swing.table.TableCellRenderer {
 		private final JLabel customerName = new JLabel();
 		private final JLabel phone = new JLabel();
+		private final JLabel notification = new JLabel();
 		CustomerRenderer() {
 			super(new GridBagLayout());
 			setOpaque(true);
@@ -3613,6 +3677,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			add(customerName, line);
 			line.gridy = 1;
 			add(phone, line);
+			line.gridy = 2;
+			notification.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
+			notification.setForeground(RetailPOSColors.inkMuted());
+			add(notification, line);
 		}
 		@Override
 		public void paint(java.awt.Graphics graphics) {
@@ -3633,6 +3701,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			customerName.setText(entry == null ? "" : valueOrEmpty(entry.customerName));
 			phone.setText(entry == null ? "" : valueOrEmpty(entry.customerPhone).trim());
 			phone.setVisible(!phone.getText().isEmpty());
+			notification.setText(notificationSummary(entry));
+			notification.setVisible(!notification.getText().isEmpty());
 			setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 4));
 			return this;
 		}
@@ -3641,6 +3711,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		private final JLabel reference = new JLabel();
 		private final JTextArea name = new JTextArea();
 		private final JLabel metadata = new JLabel();
+		private final JLabel notification = new JLabel();
 		ProductRenderer() {
 			super(new BorderLayout());
 			reference.setFont(RetailPOSTheme.PLEX_MONO_REGULAR.deriveFont(13f));
@@ -3655,7 +3726,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			add(name, BorderLayout.CENTER);
 			metadata.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
 			metadata.setForeground(RetailPOSColors.inkMuted());
-			add(metadata, BorderLayout.SOUTH);
+			notification.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
+			notification.setForeground(RetailPOSColors.inkMuted());
+			JPanel captions = new JPanel();
+			captions.setOpaque(false);
+			captions.setLayout(new BoxLayout(captions, BoxLayout.Y_AXIS));
+			captions.add(metadata);
+			captions.add(notification);
+			add(captions, BorderLayout.SOUTH);
 		}
 		@Override
 		public void paint(java.awt.Graphics graphics) {
@@ -3674,6 +3752,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				name.setText(valueOrEmpty((String) value));
 				reference.setVisible(false);
 				metadata.setVisible(false);
+				notification.setVisible(false);
 				setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 4));
 				return this;
 			}
@@ -3689,6 +3768,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 					: displayReference(entry.name, entry.reference, entry.brand));
 			reference.setVisible(true);
 			metadata.setVisible(compactList);
+			notification.setText(notificationSummary(entry));
+			notification.setVisible(compactList && !notification.getText().isEmpty());
 			metadata.setBackground(background);
 			String caption = (!isNamedSupplier() ? supplierName(entry.supplierId) : "");
 			if (!valueOrEmpty(entry.customerName).isBlank())
