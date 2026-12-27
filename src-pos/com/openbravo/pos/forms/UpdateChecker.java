@@ -1,5 +1,7 @@
 package com.openbravo.pos.forms;
 
+import com.openbravo.data.gui.JConfirmationDialog;
+
 import java.awt.Component;
 import java.awt.Desktop;
 import java.io.File;
@@ -297,20 +299,20 @@ public final class UpdateChecker {
 	private static void showUpdate(AppConfig config, Component parent, Release release) {
 		String message = AppLocal.getIntString("update.available", release.version, AppLocal.APP_VERSION);
 		if (release.packageFile != null) {
-			int choice = JOptionPane.showOptionDialog(parent, message, AppLocal.getIntString("update.title"),
-					JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null,
-					new Object[]{AppLocal.getIntString("update.later"), AppLocal.getIntString("update.install")},
-					AppLocal.getIntString("update.later"));
+			int choice = JConfirmationDialog.showOptions(parent, message, AppLocal.getIntString("update.title"),
+					JOptionPane.INFORMATION_MESSAGE,
+					new String[]{AppLocal.getIntString("update.later"), AppLocal.getIntString("update.install")}, 0,
+					false);
 			logger.info("Update dialog choice for local package: " + choice);
 			if (choice == 1) {
 				installAndRestart(parent, release.packageFile);
 			}
 			return;
 		}
-		int choice = JOptionPane.showOptionDialog(parent, message, AppLocal.getIntString("update.title"),
-				JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null,
-				new Object[]{AppLocal.getIntString("update.later"), AppLocal.getIntString("update.download")},
-				AppLocal.getIntString("update.later"));
+		int choice = JConfirmationDialog.showOptions(parent, message, AppLocal.getIntString("update.title"),
+				JOptionPane.INFORMATION_MESSAGE,
+				new String[]{AppLocal.getIntString("update.later"), AppLocal.getIntString("update.download")}, 0,
+				false);
 		logger.info("Update dialog choice for remote release: " + choice);
 		if (choice == 1) {
 			try {

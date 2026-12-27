@@ -46,6 +46,7 @@ import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.printer.*;
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.gui.JMessageDialog;
+import com.openbravo.data.gui.JConfirmationDialog;
 import com.openbravo.format.Formats;
 import com.openbravo.pos.customers.DataLogicCustomers;
 import com.openbravo.pos.scripting.ScriptEngine;
@@ -843,10 +844,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 				new Dimension(GIFT_RECEIPT_DIALOG_WIDTH, Math.max(300, lineHeight * visibleLines + 20)));
 		content.add(scroll, BorderLayout.CENTER);
 
-		Object[] options = {AppLocal.getIntString("button.print"), AppLocal.getIntString("button.cancelselection")};
-		int result = JOptionPane.showOptionDialog(this, content, AppLocal.getIntString("button.giftreceipt"),
-				JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
-		if (result != 0) {
+		if (!confirmGiftReceipt(this, content)) {
 			return;
 		}
 
@@ -880,6 +878,12 @@ public class JTicketsBagTicket extends JTicketsBag {
 			JMessageDialog.showMessage(this,
 					new MessageInf(MessageInf.SGN_NOTICE, AppLocal.getIntString("message.cannotprint"), e));
 		}
+	}
+
+	static boolean confirmGiftReceipt(Component parent, JComponent content) {
+		String[] options = {AppLocal.getIntString("button.cancelselection"), AppLocal.getIntString("button.print")};
+		return JConfirmationDialog.showOptions(parent, content, AppLocal.getIntString("button.giftreceipt"),
+				JOptionPane.PLAIN_MESSAGE, options, 1, false) == 1;
 	}
 
 	static String truncateGiftReceiptLabel(String label) {

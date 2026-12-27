@@ -154,7 +154,6 @@ public class JPasswordDialog extends javax.swing.JDialog {
 				jcmdOKActionPerformed(evt);
 			}
 		});
-		jPanel1.add(jcmdOK);
 
 		jcmdCancel
 				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
@@ -166,6 +165,7 @@ public class JPasswordDialog extends javax.swing.JDialog {
 			}
 		});
 		jPanel1.add(jcmdCancel);
+		jPanel1.add(jcmdOK);
 
 		getContentPane().add(jPanel1, java.awt.BorderLayout.SOUTH);
 

@@ -26,6 +26,7 @@ import javax.swing.JFileChooser;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.text.JTextComponent;
 import com.openbravo.pos.forms.AppLocal;
+import com.openbravo.data.gui.JPosFileChooser;
 
 public class DirectoryEvent implements ActionListener {
 
@@ -35,7 +36,7 @@ public class DirectoryEvent implements ActionListener {
 	/** Creates a new instance of DirectoryChooser */
 	public DirectoryEvent(JTextComponent TxtField) {
 		m_jTxtField = TxtField;
-		m_fc = new JFileChooser();
+		m_fc = new JPosFileChooser();
 
 		m_fc.resetChoosableFileFilters();
 		m_fc.addChoosableFileFilter(new FileFilter() {

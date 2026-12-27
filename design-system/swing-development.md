@@ -133,6 +133,24 @@ The existing templates (`Button.OpenDrawer.png`, `Button.Print.png`, the coin/ba
 
 SVGs use `stroke="currentColor"` and `fill="currentColor"` only for filled details. `PosIcons` applies `RetailPOSColors.ink()` through a `FlatSVGIcon` colour filter, so icons follow light and dark theme tokens without browser-only assumptions. Semantic colour is not available through this shared loader; use a separate intentional component or icon implementation when an icon must carry semantic meaning.
 
-## 6. What to leave alone for now
+## 6. Dialog actions: order, appearance, and keyboard safety
+
+Put cancellation or the safe action on the left, alternatives next, and the intended
+action on the right. Use `JConfirmationDialog.show(...)` for confirmations,
+`showOptions(...)` when callers need option indexes, and `showInput(...)` for text
+or selection prompts. The shared footer fixes the physical order: Swing's native
+option-array layout can reverse it on macOS.
+
+A keyboard default is not a visual priority. Shared confirmations retain their
+safe Enter default, while `RetailPOSColors.secondaryButton(...)` overrides its
+normal/default/focused/hover/pressed colors so Cancel stays secondary. The intended
+action uses `primaryButton(...)`, or `dangerButton(...)` for destructive changes.
+Do not change the global `Button.default.*` keys to fix one dialog.
+
+Use `JPosFileChooser` for the standard file/folder navigation. It keeps the
+supported FlatLaf chooser's navigation, filters, and action bindings, with a
+cancel-left/approve-right footer and touch-sized buttons.
+
+## 7. What to leave alone for now
 
 This maps tokens onto FlatLaf; it does not ask you to rebuild a screen's layout, replace SwingX components, or chase every Nimbus-era visual left in the app in one pass. Apply the theme file globally first (colours and type shift everywhere at once, for free), then work screen by screen on spacing and touch targets where the old layout fights the new numbers — the sales screen and its keypad first, since that's where a customer is standing and watching.

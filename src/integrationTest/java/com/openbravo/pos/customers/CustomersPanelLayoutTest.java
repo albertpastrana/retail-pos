@@ -537,8 +537,9 @@ class CustomersPanelLayoutTest {
 								panel);
 						Rectangle archiveBounds = SwingUtilities.convertRectangle(archiveButton.getParent(),
 								archiveButton.getBounds(), panel);
-						assertEquals(nameBounds.x, saveBounds.x);
+						assertEquals(nameBounds.x, cancelBounds.x);
 						assertEquals(saveBounds.y, cancelBounds.y);
+						assertTrue(cancelBounds.x + cancelBounds.width <= saveBounds.x);
 						assertEquals(nameBounds.x + nameBounds.width, archiveBounds.x + archiveBounds.width);
 						assertFalse(save.isEnabled());
 						phone.setText("600 000 000");

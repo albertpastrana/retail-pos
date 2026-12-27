@@ -12,6 +12,7 @@ import javax.swing.SwingUtilities;
 
 import com.openbravo.basic.BasicException;
 import com.openbravo.data.gui.MessageInf;
+import com.openbravo.data.gui.JConfirmationDialog;
 import com.openbravo.pos.forms.AppConfig;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.AppView;
@@ -43,14 +44,13 @@ public class DemoModeAction implements BeanFactoryApp, ProcessAction {
 		}
 
 		boolean hasDemo = config.getProperty(DemoMode.URL_KEY) != null;
-		Object[] options = hasDemo
-				? new Object[]{AppLocal.getIntString("Button.Cancel"), AppLocal.getIntString("Button.DemoContinue"),
+		String[] options = hasDemo
+				? new String[]{AppLocal.getIntString("Button.Cancel"), AppLocal.getIntString("Button.DemoContinue"),
 						AppLocal.getIntString("Button.DemoCopy"), AppLocal.getIntString("Button.DemoEmpty")}
-				: new Object[]{AppLocal.getIntString("Button.Cancel"), AppLocal.getIntString("Button.DemoCopy"),
+				: new String[]{AppLocal.getIntString("Button.Cancel"), AppLocal.getIntString("Button.DemoCopy"),
 						AppLocal.getIntString("Button.DemoEmpty")};
-		int choice = JOptionPane.showOptionDialog((Component) app, AppLocal.getIntString("message.demoselect"),
-				AppLocal.getIntString("Menu.DemoMode"), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null,
-				options, options[0]);
+		int choice = JConfirmationDialog.showOptions((Component) app, AppLocal.getIntString("message.demoselect"),
+				AppLocal.getIntString("Menu.DemoMode"), JOptionPane.QUESTION_MESSAGE, options, 0, false);
 		if (choice <= 0) {
 			return null;
 		}

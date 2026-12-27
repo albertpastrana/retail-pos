@@ -163,6 +163,41 @@ public final class RetailPOSColors {
 						+ toHex(brandStrong()) + "; pressedForeground: " + toHex(onBrand()));
 	}
 
+	/**
+	 * Secondary presentation is independent of the keyboard default. In particular,
+	 * a safe default action must not inherit FlatLaf's brand-filled default colors.
+	 * UI references also keep these styles correct after a theme switch.
+	 */
+	public static void secondaryButton(AbstractButton button) {
+		button.putClientProperty("FlatLaf.style", "background: $retailpos.surface100; foreground: $retailpos.ink; "
+				+ "focusedBackground: $retailpos.surface100; focusedForeground: $retailpos.ink; "
+				+ "hoverBackground: $retailpos.surface100; hoverForeground: $retailpos.ink; "
+				+ "pressedBackground: $retailpos.surface200; pressedForeground: $retailpos.ink; "
+				+ "borderColor: $retailpos.border; hoverBorderColor: $retailpos.borderStrong; "
+				+ "default.background: $retailpos.surface100; default.foreground: $retailpos.ink; "
+				+ "default.focusedBackground: $retailpos.surface100; default.focusedForeground: $retailpos.ink; "
+				+ "default.hoverBackground: $retailpos.surface100; default.hoverForeground: $retailpos.ink; "
+				+ "default.pressedBackground: $retailpos.surface200; default.pressedForeground: $retailpos.ink; "
+				+ "default.borderColor: $retailpos.border; default.focusedBorderColor: $retailpos.borderStrong; "
+				+ "default.hoverBorderColor: $retailpos.borderStrong; default.pressedBorderColor: $retailpos.borderStrong; "
+				+ "default.focusColor: $Component.focusColor; default.boldText: false");
+	}
+
+	/** A danger-outlined action, with readable text in both themes. */
+	public static void dangerButton(AbstractButton button) {
+		secondaryButton(button);
+		String text = toHex(dangerText());
+		button.putClientProperty("FlatLaf.style",
+				button.getClientProperty("FlatLaf.style") + "; foreground: " + text + "; focusedForeground: " + text
+						+ "; hoverForeground: " + text + "; pressedForeground: " + text + "; default.foreground: "
+						+ text + "; default.focusedForeground: " + text + "; default.hoverForeground: " + text
+						+ "; default.pressedForeground: " + text
+						+ "; borderColor: $retailpos.danger; hoverBorderColor: $retailpos.danger; "
+						+ "pressedBorderColor: $retailpos.danger; default.borderColor: $retailpos.danger; "
+						+ "default.focusedBorderColor: $retailpos.danger; default.hoverBorderColor: $retailpos.danger; "
+						+ "default.pressedBorderColor: $retailpos.danger");
+	}
+
 	public static String toHex(Color color) {
 		return String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
 	}

@@ -700,9 +700,9 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 		RetailPOSColors.primaryButton(save);
 		RetailPOSTheme.touchHeight(save, 48);
 		RetailPOSTheme.touchHeight(cancel, 48);
-		edit.add(save);
-		edit.add(javax.swing.Box.createHorizontalStrut(8));
 		edit.add(cancel);
+		edit.add(javax.swing.Box.createHorizontalStrut(8));
+		edit.add(save);
 		actions.add(edit, BorderLayout.WEST);
 		archive.setBorderPainted(false);
 		archive.setContentAreaFilled(false);

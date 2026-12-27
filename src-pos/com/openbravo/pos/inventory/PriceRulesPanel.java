@@ -117,8 +117,10 @@ public class PriceRulesPanel extends JPanel implements JPanelView, BeanFactoryAp
 				JOptionPane.showMessageDialog(this, AppLocal.getIntString("message.pricerules.nobrands"));
 				return;
 			}
-			Object selected = JOptionPane.showInputDialog(this, AppLocal.getIntString("message.pricerules.choosebrand"),
-					AppLocal.getIntString("button.pricerule.addbrand"), JOptionPane.PLAIN_MESSAGE, null,
+			Object selected = JConfirmationDialog.showInput(this,
+					AppLocal.getIntString("message.pricerules.choosebrand"),
+					AppLocal.getIntString("button.pricerule.addbrand"), JOptionPane.PLAIN_MESSAGE,
+					AppLocal.getIntString("confirm.cancel"), AppLocal.getIntString("button.pricerule.addbrand"),
 					choices.toArray(), choices.get(0));
 			if (selected != null) {
 				RuleRow defaults = model.getDefaultRow();

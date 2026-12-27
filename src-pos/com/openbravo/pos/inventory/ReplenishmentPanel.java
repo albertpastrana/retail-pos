@@ -1,5 +1,7 @@
 package com.openbravo.pos.inventory;
 
+import com.openbravo.data.gui.JPosFileChooser;
+
 import com.openbravo.basic.BasicException;
 import com.openbravo.pos.customers.CustomerInfo;
 import com.openbravo.pos.customers.DataLogicCustomers;
@@ -1791,15 +1793,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		return selected >= 0 && selected < phones.size() ? phones.get(selected) : "";
 	}
 	private boolean exportVisibleEntries(List<ReplenishmentEntry> exported, String text) {
-		JFileChooser chooser = new JFileChooser();
+		JFileChooser chooser = new JPosFileChooser();
 		chooser.setSelectedFile(new File(String.format(AppLocal.getIntString("Replenishment.ExportFileName"),
 				new SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()))));
 		if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION)
 			return false;
 		File target = chooser.getSelectedFile();
-		if (target.exists() && JOptionPane.showConfirmDialog(this,
-				AppLocal.getIntString("Replenishment.ConfirmOverwrite"), AppLocal.getIntString("Replenishment.Export"),
-				JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+		if (target.exists() && JConfirmationDialog.show(this, AppLocal.getIntString("Replenishment.ConfirmOverwrite"),
+				AppLocal.getIntString("Replenishment.Export"), AppLocal.getIntString("Button.Cancel"),
+				AppLocal.getIntString("Replenishment.Export"), true) != JOptionPane.YES_OPTION)
 			return false;
 		try {
 			ReplenishmentSharing.saveTextFile(data, exported, app.getAppUserView().getUser().getId(), target.toPath(),
