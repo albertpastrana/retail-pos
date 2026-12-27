@@ -25,10 +25,10 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 
 	public List<ReplenishmentEntry> awaitingPickup(String customerId) throws BasicException {
 		List<ReplenishmentEntry> result = new ArrayList<>();
-		try (PreparedStatement ps = connection()
-				.prepareStatement("SELECT R.*, P.NAME AS CREATOR_NAME, CU.PHONE AS CUSTOMER_PHONE "
+		try (PreparedStatement ps = connection().prepareStatement(
+				"SELECT R.*, P.NAME AS CREATOR_NAME, N.NAME AS NOTIFIER_NAME, CU.PHONE AS CUSTOMER_PHONE "
 						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN PEOPLE P ON P.ID=R.CREATED_BY "
-						+ "LEFT JOIN CUSTOMERS CU ON CU.ID=R.CUSTOMER_ID "
+						+ "LEFT JOIN PEOPLE N ON N.ID=R.NOTIFIED_BY " + "LEFT JOIN CUSTOMERS CU ON CU.ID=R.CUSTOMER_ID "
 						+ "WHERE R.CUSTOMER_ID=? AND R.STATUS='RECEIVED' ORDER BY R.ID")) {
 			ps.setString(1, customerId);
 			try (ResultSet rs = ps.executeQuery()) {
@@ -116,9 +116,9 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		String pattern = "%" + term + "%";
 		String digits = CustomerInfo.normalizePhone(term);
 		String phonePattern = digits.isEmpty() ? "!" : "%" + digits + "%";
-		String sql = "SELECT R.*, P.NAME AS CREATOR_NAME, CU.PHONE AS CUSTOMER_PHONE, C.BRAND AS CATALOGUE_BRAND, C.FAMILY AS CATALOGUE_FAMILY "
+		String sql = "SELECT R.*, P.NAME AS CREATOR_NAME, N.NAME AS NOTIFIER_NAME, CU.PHONE AS CUSTOMER_PHONE, C.BRAND AS CATALOGUE_BRAND, C.FAMILY AS CATALOGUE_FAMILY "
 				+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN PRODUCTS C ON C.ID = R.PRODUCT_ID "
-				+ "LEFT JOIN PEOPLE P ON P.ID = R.CREATED_BY "
+				+ "LEFT JOIN PEOPLE P ON P.ID = R.CREATED_BY " + "LEFT JOIN PEOPLE N ON N.ID = R.NOTIFIED_BY "
 				+ "LEFT JOIN CUSTOMERS CU ON CU.ID = R.CUSTOMER_ID WHERE ("
 				+ "UPPER(COALESCE(PRODUCT_REFERENCE,'')) LIKE UPPER(?) "
 				+ "OR UPPER(COALESCE(PRODUCT_NAME,'')) LIKE UPPER(?) "
@@ -137,6 +137,8 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 					case "OPEN" ->
 						"AND (STATUS IN ('PENDING', 'ORDERED') OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL)) ";
 					case "AWAITING_PICKUP" -> "AND STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL ";
+					case "AWAITING_NOTIFICATION" ->
+						"AND STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL AND NOTIFIED_AT IS NULL ";
 					case "HISTORY" -> "AND (STATUS='DELIVERED' OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NULL)) ";
 					case "PENDING", "ORDERED", "RECEIVED", "DELIVERED" -> "AND STATUS = '" + status + "' ";
 					default -> "";
@@ -371,13 +373,52 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		}
 	}
 
+	/**
+	 * Record an external notification, never send a message or change order status.
+	 */
+	public void setCustomerNotified(ReplenishmentEntry expected, boolean notified, String user) throws BasicException {
+		if (!"RECEIVED".equals(expected.status) || expected.customerId == null || user == null || user.isBlank()
+				|| notified == (expected.notifiedAt != null))
+			throw new BasicException("Replenishment.NotificationChanged");
+		try (PreparedStatement ps = connection().prepareStatement(
+				"UPDATE REPLENISHMENT_ENTRIES SET NOTIFIED_AT=?, NOTIFIED_BY=?, UPDATED_AT=?, UPDATED_BY=? "
+						+ "WHERE ID=? AND STATUS='RECEIVED' AND CUSTOMER_ID=? AND UPDATED_AT=? AND "
+						+ (notified ? "NOTIFIED_AT IS NULL" : "NOTIFIED_AT=?"))) {
+			Timestamp now = new Timestamp(Math.max(System.currentTimeMillis(), expected.updatedAt.getTime() + 1));
+			ps.setTimestamp(1, notified ? now : null);
+			ps.setString(2, notified ? user : null);
+			ps.setTimestamp(3, now);
+			ps.setString(4, user);
+			ps.setString(5, expected.id);
+			ps.setString(6, expected.customerId);
+			ps.setTimestamp(7, timestamp(expected.updatedAt));
+			if (!notified)
+				ps.setTimestamp(8, timestamp(expected.notifiedAt));
+			if (ps.executeUpdate() != 1)
+				throw new BasicException("Replenishment.NotificationChanged");
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+	}
+
+	// Status is validated against the fixed enum before constructing this
+	// expression.
+	// Put these assignments before CUSTOMER_ID: MySQL evaluates SET from left to
+	// right.
+	private String notificationAssignments(String status, boolean changeCustomer) {
+		String keep = "'" + status + "' IN ('RECEIVED','DELIVERED')" + (changeCustomer ? " AND ?=CUSTOMER_ID" : "");
+		return "NOTIFIED_AT=CASE WHEN " + keep + " THEN NOTIFIED_AT ELSE NULL END, " + "NOTIFIED_BY=CASE WHEN " + keep
+				+ " THEN NOTIFIED_BY ELSE NULL END, ";
+	}
+
 	public void updateStatus(String id, String status, String user) throws BasicException {
 		if (!isValidStatus(status))
 			throw new BasicException("Invalid replenishment status");
-		try (PreparedStatement ps = connection().prepareStatement(
-				"UPDATE REPLENISHMENT_ENTRIES SET RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
-						+ openKeyExpression()
-						+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED'))")) {
+		try (PreparedStatement ps = connection().prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET "
+				+ notificationAssignments(status, false)
+				+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
+				+ openKeyExpression()
+				+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED'))")) {
 			ps.setString(1, status);
 			Timestamp now = new Timestamp(System.currentTimeMillis());
 			ps.setTimestamp(2, now);
@@ -411,10 +452,11 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			boolean autoCommit = c.getAutoCommit();
 			try {
 				c.setAutoCommit(false);
-				try (PreparedStatement ps = c.prepareStatement(
-						"UPDATE REPLENISHMENT_ENTRIES SET RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
-								+ openKeyExpression()
-								+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED'))")) {
+				try (PreparedStatement ps = c.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET "
+						+ notificationAssignments(status, false)
+						+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
+						+ openKeyExpression()
+						+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED'))")) {
 					Timestamp now = new Timestamp(System.currentTimeMillis());
 					for (String id : ids) {
 						ps.setString(1, status);
@@ -483,7 +525,9 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		if (!isValidStatus(e.status) || ("DELIVERED".equals(e.status) && e.customerId == null))
 			throw new BasicException("Only customer orders can be delivered");
 		try (PreparedStatement ps = connection().prepareStatement(
-				"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_ID=?, PRODUCT_REFERENCE=?, PRODUCT_NAME=?, PRODUCT_EAN=?, MANUAL_DESCRIPTION=?, MANUAL_EAN=?, NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED')) AND UPDATED_AT=? AND STATUS=?")) {
+				"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_ID=?, PRODUCT_REFERENCE=?, PRODUCT_NAME=?, PRODUCT_EAN=?, MANUAL_DESCRIPTION=?, MANUAL_EAN=?, NOTE=?, "
+						+ notificationAssignments(e.status, true)
+						+ "CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED')) AND UPDATED_AT=? AND STATUS=?")) {
 			ps.setString(1, e.productId);
 			ps.setString(2, e.reference);
 			ps.setString(3, e.name);
@@ -492,23 +536,25 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			ps.setString(6, e.manualEan);
 			ps.setString(7, e.note);
 			ps.setString(8, e.customerId);
-			ps.setString(9, e.customerName);
-			ps.setString(10, e.status);
-			Timestamp now = new Timestamp(System.currentTimeMillis());
-			ps.setTimestamp(11, now);
+			ps.setString(9, e.customerId);
+			ps.setString(10, e.customerId);
+			ps.setString(11, e.customerName);
 			ps.setString(12, e.status);
-			ps.setString(13, e.status);
+			Timestamp now = new Timestamp(System.currentTimeMillis());
+			ps.setTimestamp(13, now);
 			ps.setString(14, e.status);
-			ps.setString(15,
+			ps.setString(15, e.status);
+			ps.setString(16, e.status);
+			ps.setString(17,
 					"RECEIVED".equals(e.status) || "DELIVERED".equals(e.status) || e.productId == null
 							? "I:" + e.id
 							: openKey(e.productId, e.customerId, e.id));
-			ps.setTimestamp(16, now);
-			ps.setString(17, user);
-			ps.setString(18, e.id);
-			ps.setString(19, e.status);
-			ps.setTimestamp(20, timestamp(e.updatedAt));
-			ps.setString(21, expectedStatus);
+			ps.setTimestamp(18, now);
+			ps.setString(19, user);
+			ps.setString(20, e.id);
+			ps.setString(21, e.status);
+			ps.setTimestamp(22, timestamp(e.updatedAt));
+			ps.setString(23, expectedStatus);
 			if (ps.executeUpdate() != 1)
 				throw new BasicException("Selected request changed; reload before saving");
 			e.updatedAt = now;
@@ -524,14 +570,18 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	public void updateDetails(String id, String note, String customerId, String customerName, String user)
 			throws BasicException {
 		try (PreparedStatement ps = connection().prepareStatement(
-				"UPDATE REPLENISHMENT_ENTRIES SET NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (STATUS <> 'DELIVERED' OR ? IS NOT NULL)")) {
-			ps.setString(1, note);
+				"UPDATE REPLENISHMENT_ENTRIES SET NOTIFIED_AT=CASE WHEN ?=CUSTOMER_ID THEN NOTIFIED_AT ELSE NULL END, "
+						+ "NOTIFIED_BY=CASE WHEN ?=CUSTOMER_ID THEN NOTIFIED_BY ELSE NULL END, "
+						+ "NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (STATUS <> 'DELIVERED' OR ? IS NOT NULL)")) {
+			ps.setString(1, customerId);
 			ps.setString(2, customerId);
-			ps.setString(3, customerName);
-			ps.setTimestamp(4, new Timestamp(System.currentTimeMillis()));
-			ps.setString(5, user);
-			ps.setString(6, id);
-			ps.setString(7, customerId);
+			ps.setString(3, note);
+			ps.setString(4, customerId);
+			ps.setString(5, customerName);
+			ps.setTimestamp(6, new Timestamp(System.currentTimeMillis()));
+			ps.setString(7, user);
+			ps.setString(8, id);
+			ps.setString(9, customerId);
 			if (ps.executeUpdate() == 0)
 				throw new BasicException("Cannot remove the customer from a delivered order");
 		} catch (SQLException ex) {
@@ -581,13 +631,15 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			String expectedStatus) throws BasicException {
 		if (!isValidStatus(status) || ("DELIVERED".equals(status) && customerId == null))
 			throw new BasicException("Invalid customer order status");
-		try (PreparedStatement ps = connection()
-				.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, "
-						+ (changeSupplier ? "SUPPLIER_ID=?, " : "")
-						+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
-						+ openKeyExpression()
-						+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR STATUS IN ('RECEIVED', 'DELIVERED')) AND UPDATED_AT=? AND STATUS=?")) {
+		try (PreparedStatement ps = connection().prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET "
+				+ notificationAssignments(status, true) + "NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, "
+				+ (changeSupplier ? "SUPPLIER_ID=?, " : "")
+				+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
+				+ openKeyExpression()
+				+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR STATUS IN ('RECEIVED', 'DELIVERED')) AND UPDATED_AT=? AND STATUS=?")) {
 			int param = 1;
+			ps.setString(param++, customerId);
+			ps.setString(param++, customerId);
 			ps.setString(param++, note);
 			ps.setString(param++, customerId);
 			ps.setString(param++, customerName);
@@ -651,9 +703,9 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	}
 	private ReplenishmentEntry get(String id) throws SQLException {
 		try (PreparedStatement ps = connection().prepareStatement(
-				"SELECT R.*, P.NAME AS CREATOR_NAME, CU.PHONE AS CUSTOMER_PHONE, C.BRAND AS CATALOGUE_BRAND, C.FAMILY AS CATALOGUE_FAMILY "
+				"SELECT R.*, P.NAME AS CREATOR_NAME, N.NAME AS NOTIFIER_NAME, CU.PHONE AS CUSTOMER_PHONE, C.BRAND AS CATALOGUE_BRAND, C.FAMILY AS CATALOGUE_FAMILY "
 						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN PRODUCTS C ON C.ID = R.PRODUCT_ID "
-						+ "LEFT JOIN PEOPLE P ON P.ID = R.CREATED_BY "
+						+ "LEFT JOIN PEOPLE P ON P.ID = R.CREATED_BY " + "LEFT JOIN PEOPLE N ON N.ID = R.NOTIFIED_BY "
 						+ "LEFT JOIN CUSTOMERS CU ON CU.ID = R.CUSTOMER_ID WHERE R.ID=?")) {
 			ps.setString(1, id);
 			try (ResultSet rs = ps.executeQuery()) {
@@ -679,6 +731,9 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		e.customerPhone = r.getString("CUSTOMER_PHONE");
 		e.status = r.getString("STATUS");
 		e.receivedAt = r.getTimestamp("RECEIVED_AT");
+		e.notifiedAt = r.getTimestamp("NOTIFIED_AT");
+		e.notifiedBy = r.getString("NOTIFIED_BY");
+		e.notifierName = r.getString("NOTIFIER_NAME");
 		e.createdAt = r.getTimestamp("CREATED_AT");
 		e.updatedAt = r.getTimestamp("UPDATED_AT");
 		e.createdBy = r.getString("CREATED_BY");
