@@ -37,6 +37,7 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Rectangle;
 import java.time.Duration;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -65,6 +66,7 @@ import javax.swing.JPopupMenu;
 import com.openbravo.data.gui.JConfirmationDialog;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JViewport;
 import javax.swing.JDialog;
 import javax.swing.BoxLayout;
 import javax.swing.JSplitPane;
@@ -907,9 +909,23 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			@Override
 			public void doLayout() {
 				super.doLayout();
+				if (!(getParent() instanceof JViewport viewport))
+					return;
 				for (Component child : getComponents()) {
 					if (child instanceof JToggleButton button && button.isSelected()) {
-						scrollRectToVisible(button.getBounds());
+						// scrollRectToVisible validates this view again while its parent
+						// is still validating, recursively re-entering doLayout on a
+						// displayable window. Move the horizontal viewport directly.
+						Rectangle visible = viewport.getViewRect();
+						Rectangle selected = button.getBounds();
+						int x = visible.x;
+						if (selected.x < visible.x)
+							x = selected.x;
+						else if (selected.x + selected.width > visible.x + visible.width)
+							x = selected.x + selected.width - visible.width;
+						x = Math.max(0, Math.min(x, getWidth() - visible.width));
+						if (x != visible.x)
+							viewport.setViewPosition(new java.awt.Point(x, visible.y));
 						break;
 					}
 				}
