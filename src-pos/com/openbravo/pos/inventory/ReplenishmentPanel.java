@@ -3138,13 +3138,13 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				clearForm();
 				if (administrationMode)
 					creatingRequest = false;
-				load("", false);
+				load(search.getText(), false);
 			} else {
 				String id = editingEntry.id;
 				data.updateDetailsAndStatus(id, formNoteArea.getText().trim(), customerId,
 						formCustomer == null ? null : customerDisplayName(formCustomer), formStatus,
 						app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
-				load("", false, id);
+				load(search.getText(), false, id);
 			}
 		} catch (BasicException ex) {
 			logStatusFailure("save", formStatus, editingEntry == null ? null : editingEntry.id, ex);
@@ -4063,7 +4063,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		updateStatusSegmentStyles();
 		queueFilterLabel.setText("ENCARGO".equals(filter) ? AppLocal.getIntString("stock.welcome.customers") : " ");
 		queueFilterLabel.setVisible("ENCARGO".equals(filter));
-		load("", false);
+		load(search.getText(), false);
 	}
 
 	/** Start a manual request from a code with no matching product. */
