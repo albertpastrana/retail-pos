@@ -150,6 +150,16 @@ class ReplenishmentModesLayoutTest {
 										"Switching views preserves the visible search");
 								assertEquals(0, table.getRowCount());
 								assertFalse(field(panel, "historyFilters", JPanel.class).isVisible());
+								for (String queue : new String[]{"RECEIVED", "DELIVERED", "ALL", "ENCARGO"}) {
+									panel.showQueue(queue);
+									int expected = "DELIVERED".equals(queue) ? 1 : 0;
+									assertEquals("Old store", search.getText());
+									assertEquals(expected, table.getRowCount(), "Queue keeps text filter: " + queue);
+									assertEquals("Old store", field(panel, "displayedSearch", String.class));
+									assertTrue(statuses.get("HISTORY").getText()
+											.endsWith("ENCARGO".equals(queue) ? "(0)" : "(1)"));
+									assertTrue(statuses.get("AWAITING_PICKUP").getText().endsWith("(0)"));
+								}
 								panel.activate();
 								assertEquals(2, table.getRowCount(), "Returning defaults to active work");
 							} catch (Exception failure) {
@@ -200,6 +210,119 @@ class ReplenishmentModesLayoutTest {
 			UIManager.setLookAndFeel(originalTheme);
 			session.close();
 		}
+	}
+
+	@Test
+	void savingRequestsKeepsTextFilterForExistingAndNewRequests() throws Exception {
+		String url = "jdbc:derby:memory:replenishmentSaveSearch" + UUID.randomUUID() + ";create=true";
+		DatabaseMigrator.migrate(url, null, null);
+		Session session = new Session(url, null, null);
+		try {
+			DataLogicReplenishment data = new DataLogicReplenishment();
+			data.init(session);
+			// Each status has a non-matching row which must never leak into the list.
+			for (String status : new String[]{"PENDING", "ORDERED", "RECEIVED", "DELIVERED"}) {
+				ReplenishmentEntry other = new ReplenishmentEntry();
+				other.manualDescription = "Other request";
+				other.customerId = "customer";
+				other.customerName = "Other customer";
+				other.createdBy = "2";
+				data.add(other);
+				if (!"PENDING".equals(status))
+					data.updateStatus(other.id, "RECEIVED", "2");
+				if (!"PENDING".equals(status) && !"RECEIVED".equals(status))
+					data.updateStatus(other.id, status, "2");
+			}
+			AppUser user = new AppUser("2", "Marta", null, null, AppUser.ROLE_SELLER, null);
+			AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{AppUserView.class},
+					(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+			AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+					(proxy, method, args) -> {
+						if ("getAppUserView".equals(method.getName()))
+							return view;
+						if ("getBean".equals(method.getName())) {
+							if (args[0] == DataLogicReplenishment.class)
+								return data;
+							if (args[0] == DataLogicSales.class)
+								return new DataLogicSales();
+							if (args[0] == DataLogicCustomers.class)
+								return new DataLogicCustomers();
+							throw new BeanFactoryException();
+						}
+						return null;
+					});
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					for (boolean admin : new boolean[]{false, true}) {
+						user.setAdministrationMode(admin);
+						for (boolean customerOrder : new boolean[]{false, true}) {
+							ReplenishmentPanel panel = new ReplenishmentPanel();
+							panel.init(app);
+							panel.activate();
+							javax.swing.JTextField search = field(panel, "search", javax.swing.JTextField.class);
+							JTable table = field(panel, "table", JTable.class);
+							java.util.Map<String, javax.swing.JToggleButton> statuses = field(panel, "statusButtons",
+									java.util.Map.class);
+							String term = "Needle " + admin + " " + customerOrder;
+							search.setText(term);
+							search.postActionEvent();
+							assertEquals(0, table.getRowCount());
+							panel.startManualEntry("");
+							field(panel, "formDescription", javax.swing.text.JTextComponent.class).setText(term);
+							if (customerOrder) {
+								com.openbravo.pos.customers.CustomerInfo customer = new com.openbravo.pos.customers.CustomerInfo(
+										"customer");
+								customer.setName("Customer");
+								Field customerField = ReplenishmentPanel.class.getDeclaredField("formCustomer");
+								customerField.setAccessible(true);
+								customerField.set(panel, customer);
+							}
+							field(panel, "save", javax.swing.JButton.class).doClick();
+							assertFilteredRequest(panel, data, term, 1);
+							for (String status : customerOrder
+									? new String[]{"ORDERED", "RECEIVED", "DELIVERED"}
+									: new String[]{"ORDERED", "RECEIVED"}) {
+								table.setRowSelectionInterval(0, 0);
+								field(panel,
+										"form" + status.charAt(0)
+												+ status.substring(1).toLowerCase(java.util.Locale.ROOT),
+										javax.swing.JToggleButton.class).doClick();
+								field(panel, "save", javax.swing.JButton.class).doClick();
+								assertFilteredRequest(panel, data, term, 0);
+								String target = switch (status) {
+									case "RECEIVED" -> customerOrder ? "AWAITING_PICKUP" : "HISTORY";
+									case "DELIVERED" -> "HISTORY";
+									default -> status;
+								};
+								statuses.get(target).doClick();
+								assertFilteredRequest(panel, data, term, 1);
+								assertTrue(statuses.get(target).getText().endsWith("(1)"));
+							}
+						}
+					}
+				} catch (Exception failure) {
+					throw new AssertionError(failure);
+				}
+			});
+		} finally {
+			session.close();
+		}
+	}
+
+	private static void assertFilteredRequest(ReplenishmentPanel panel, DataLogicReplenishment data, String term,
+			int expected) throws Exception {
+		assertEquals(term, field(panel, "search", javax.swing.JTextField.class).getText());
+		assertEquals(term, field(panel, "displayedSearch", String.class), "Exports use the displayed text filter");
+		JTable table = field(panel, "table", JTable.class);
+		assertEquals(expected, table.getRowCount());
+		java.util.List<ReplenishmentEntry> entries = field(panel, "entries", java.util.List.class);
+		assertEquals(expected, entries.size());
+		assertTrue(entries.stream().allMatch(entry -> term.equals(entry.manualDescription)));
+		assertEquals(entries.stream().map(entry -> entry.id).sorted().toList(),
+				data.listForExport(term, field(panel, "selectedType", String.class),
+						field(panel, "selectedStatus", String.class), field(panel, "selectedSupplier", String.class))
+						.stream().map(entry -> entry.id).sorted().toList());
 	}
 
 	@Test
