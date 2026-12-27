@@ -22,13 +22,16 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ReplenishmentStatusTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
 	@Test
 	void activeWorkHistoryAndExportsFollowRequestTypeAndUpdatedPeriod() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentHistory" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -88,7 +91,7 @@ class ReplenishmentStatusTest {
 			assertEquals(2, data.list("", "ALL", "OPEN").size());
 			assertTrue(data.list("", "ALL", "HISTORY").isEmpty());
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 
@@ -99,8 +102,7 @@ class ReplenishmentStatusTest {
 	@Test
 	void checkboxColumnTogglesRowsWithoutModifierKeys() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentCheckboxClick" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -132,7 +134,7 @@ class ReplenishmentStatusTest {
 					});
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel panel = new ReplenishmentPanel();
+					ReplenishmentPanel panel = resources.newPanel();
 					panel.init(app);
 					panel.activate();
 					JTable table = first(panel, JTable.class);
@@ -152,15 +154,14 @@ class ReplenishmentStatusTest {
 				}
 			});
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 
 	@Test
 	void bulkStatusIsAtomicAndRespectsDeliveryRules() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentBulk" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -189,14 +190,13 @@ class ReplenishmentStatusTest {
 			data.deleteAll(List.of(first.id, second.id));
 			assertEquals(0, data.list("", "ALL", "ALL").size());
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 	@Test
 	void refreshingSelectedRequestKeepsUnsavedNote() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentRefresh" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -224,7 +224,7 @@ class ReplenishmentStatusTest {
 					});
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel panel = new ReplenishmentPanel();
+					ReplenishmentPanel panel = resources.newPanel();
 					panel.init(app);
 					panel.activate();
 					JTable table = first(panel, JTable.class);
@@ -241,7 +241,7 @@ class ReplenishmentStatusTest {
 				}
 			});
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 	private static <T extends Component> T first(Container root, Class<T> type) {
@@ -279,9 +279,8 @@ class ReplenishmentStatusTest {
 	@Test
 	void onlyCustomerOrdersCanBeDelivered() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentStatus" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
 		DataLogicReplenishment data = new DataLogicReplenishment();
-		data.init(new Session(url, null, null));
+		data.init(resources.openDatabase(url));
 
 		ReplenishmentEntry replenishment = entry(null);
 		data.add(replenishment);
@@ -312,8 +311,7 @@ class ReplenishmentStatusTest {
 	@Test
 	void storeReplenishmentAndCustomerOrderCanShareAProduct() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentTypes" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -341,16 +339,15 @@ class ReplenishmentStatusTest {
 			assertEquals("REPLENISHMENT_STORE_ALREADY_EXISTS", duplicate.getMessage());
 			assertEquals(3, data.list("", "ALL", "PENDING").size());
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 
 	@Test
 	void editingSavedRequestPreservesProductAndStatusAndResolvesCreatorName() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentEdit" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
 		DataLogicReplenishment data = new DataLogicReplenishment();
-		data.init(new Session(url, null, null));
+		data.init(resources.openDatabase(url));
 		ReplenishmentEntry request = entry(null);
 		request.createdBy = "2";
 		request.manualEan = "12345";
@@ -371,9 +368,8 @@ class ReplenishmentStatusTest {
 	@Test
 	void formSavesCustomerNoteAndStatusTogetherWithoutChangingProduct() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentForm" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
 		DataLogicReplenishment data = new DataLogicReplenishment();
-		data.init(new Session(url, null, null));
+		data.init(resources.openDatabase(url));
 		ReplenishmentEntry order = entry(null);
 		order.manualEan = "56789";
 		data.add(order);

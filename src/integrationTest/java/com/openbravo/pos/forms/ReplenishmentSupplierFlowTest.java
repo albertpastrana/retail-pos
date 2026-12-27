@@ -28,13 +28,16 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ReplenishmentSupplierFlowTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
 	@Test
 	void creatingFromDetailAndBulkAssignsAndDeletingRestoresAllView() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentSupplierFlow" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		Locale previous = Locale.getDefault();
 		try {
 			AppLocal.setLocale(new Locale("ca"));
@@ -69,7 +72,7 @@ class ReplenishmentSupplierFlowTest {
 					});
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel panel = new ReplenishmentPanel();
+					ReplenishmentPanel panel = resources.newPanel();
 					panel.init(app);
 					panel.activate();
 					panel.setSize(1280, 750);
@@ -138,7 +141,7 @@ class ReplenishmentSupplierFlowTest {
 			});
 		} finally {
 			AppLocal.setLocale(previous);
-			session.close();
+			resources.close();
 		}
 	}
 	private static JDialog form(ReplenishmentPanel panel, String supplierId, Consumer<ReplenishmentSupplier> onCreated)

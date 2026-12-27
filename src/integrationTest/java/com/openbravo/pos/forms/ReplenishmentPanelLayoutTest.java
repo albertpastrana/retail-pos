@@ -43,8 +43,12 @@ import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ReplenishmentPanelLayoutTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
 	@Test
 	void fourContextCardsAndSupplierNavigationFitBothThemesAndThreeLanguages() throws Exception {
 		java.util.List<java.util.logging.LogRecord> styleErrors = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -65,8 +69,7 @@ class ReplenishmentPanelLayoutTest {
 		};
 		flatLaf.addHandler(styleHandler);
 		String url = "jdbc:derby:memory:replenishmentLayout" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		Locale previous = Locale.getDefault();
 		javax.swing.LookAndFeel previousTheme = UIManager.getLookAndFeel();
 		try {
@@ -157,7 +160,7 @@ class ReplenishmentPanelLayoutTest {
 					AppLocal.setLocale(locale);
 					SwingUtilities.invokeAndWait(() -> {
 						try {
-							ReplenishmentPanel panel = new ReplenishmentPanel();
+							ReplenishmentPanel panel = resources.newPanel();
 							panel.init(app);
 							panel.activate();
 							assertEquals(null, label(panel, AppLocal.getIntString("Replenishment.ScreenTitle")),
@@ -501,7 +504,7 @@ class ReplenishmentPanelLayoutTest {
 			AppLocal.setLocale(new Locale("ca"));
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel empty = new ReplenishmentPanel();
+					ReplenishmentPanel empty = resources.newPanel();
 					empty.init(app);
 					empty.activate();
 					empty.setSize(1440, 750);
@@ -517,7 +520,7 @@ class ReplenishmentPanelLayoutTest {
 			flatLaf.removeHandler(styleHandler);
 			AppLocal.setLocale(previous);
 			UIManager.setLookAndFeel(previousTheme);
-			session.close();
+			resources.close();
 		}
 	}
 	private static void checkContext(ReplenishmentPanel panel, JPanel cards, JTable table, int index, String mode,
