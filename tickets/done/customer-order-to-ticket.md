@@ -73,6 +73,15 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   without an editor load their own snapshot. A concurrent tax-list edit must not
   make persistence and the activated sale disagree. The failure message must
   mention applicable tax configuration as well as catalogue registration/pricing.
+- Fifth review: a pickup reclaim must warn about the whole resulting manual
+  handoff, including earlier reminders when the new requests all resolve.
+  Pickup-only properties stay on shared drafts and are excluded from permanent
+  receipt attributes without mutating the live draft on save/failure.
+- During failed-pickup recovery, ordinary edits do not replace the retry target.
+  Park any separate edited draft before recovering the original. Explicit New,
+  Cancel or selecting another sale continues to acknowledge a different flow.
+- Install pickup drafts with their transaction's chosen date, preserving ordinary
+  activation-time date refresh for other sales.
 
 ## Done when
 
@@ -183,6 +192,14 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   tax calculation use the same activated snapshot and totals. Missing-tax failures
   are checked in EN/ES/CA and leave orders Received with no draft writes.
   This verifies checkout calculation, not physical payment completion.
+- Fifth review fixes pass formatting, all previous targeted integration suites,
+  plus Derby customer-visit/receipt and on-demand cash suites, fast/check/coverage.
+  Regressions verify previous reminders are returned on a fully resolvable pickup,
+  permanent receipt loading excludes pickup metadata while shared/live drafts
+  retain it, edited replacement drafts are parked without redirecting recovery,
+  and real Sales installation preserves the saved pickup date/tax across a
+  validity boundary while ordinary activation still refreshes the date.
+  Catalan pickup documentation now uses the Orders view's `Entregat` label.
 
 ## Shipped
 

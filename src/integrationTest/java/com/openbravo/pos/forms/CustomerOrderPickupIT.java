@@ -19,6 +19,132 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void aResolvablePickupRepeatsTheEarlierManualHandoffWhenReclaiming() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var first = f.order("customer", "RECEIVED", null);
+			var original = f.pickup
+					.transfer("customer", List.of(first.id), new TicketInfo(), "sale", false, true, "till", "0")
+					.ticket();
+			original.setCustomer(null);
+			assertTrue(f.receipts.parkSharedTicket("sale", original, "till"));
+			var next = f.order("other", "RECEIVED", "product");
+			var result = f.pickup.transfer("other", List.of(next.id), new TicketInfo(), "sale", true, true, "till",
+					"0");
+			assertEquals(List.of("Anna: Manual request"), result.manualProducts());
+			assertEquals(result.manualProducts(), CustomerOrderPickup.manualProducts(result.ticket()));
+			assertEquals(1, result.ticket().getLinesCount());
+		}
+	}
+
+	@Test
+	void paidReceiptExcludesTheTemporaryHandoffWithoutMutatingTheDraft() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var manual = f.order("customer", "RECEIVED", null);
+			var product = f.order("customer", "RECEIVED", "product");
+			var result = f.pickup.transfer("customer", List.of(manual.id, product.id), f.ticket(), "sale", false, true,
+					"till", "0");
+			var draft = result.ticket();
+			draft.setCustomer(f.sales.loadCustomerExt("other"));
+			draft.setProperty("ticket.note", "Keep this receipt note");
+			assertTrue(f.receipts.saveSharedTicket("sale", draft, "till"));
+			try (var sql = f.session.getConnection().createStatement()) {
+				sql.executeUpdate(
+						"INSERT INTO CLOSEDCASH VALUES ('pickup-cash','pickup-host',1,CURRENT_TIMESTAMP,NULL)");
+			}
+			draft.setActiveCash("pickup-cash");
+			draft.getPayments().add(new com.openbravo.pos.payment.PaymentInfoCash(draft.getTotal(), draft.getTotal()));
+			f.sales.saveTicket(draft, "0");
+			var receipt = f.sales.loadTicket(TicketInfo.RECEIPT_NORMAL, draft.getTicketId());
+			assertEquals("Keep this receipt note", receipt.getProperty("ticket.note"));
+			assertFalse(CustomerOrderPickup.isPickup(receipt));
+			assertTrue(receipt.getProperties().stringPropertyNames().stream()
+					.noneMatch(key -> key.startsWith("customer.pickup")));
+			assertEquals(List.of("Anna: Manual request"), CustomerOrderPickup.manualProducts(draft));
+			assertEquals(List.of("Anna: Manual request"),
+					CustomerOrderPickup.manualProducts(f.receipts.getSharedTicket("sale")));
+		}
+	}
+
+	@Test
+	void editingTheReplacementDraftDoesNotRedirectFailedPickupRecovery() throws Exception {
+		for (boolean navigate : new boolean[]{false, true}) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "RECEIVED", "product");
+				SwingUtilities.invokeAndWait(() -> {
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(f.app(), editor);
+					try {
+						bag.activate();
+						editor.ticket.addLine(f.ticket().getLine(0));
+						String originalId = bag.getCurrentTicketId();
+						bag.deactivate();
+						bag.activate();
+						assertThrows(BasicException.class,
+								() -> bag.pickupCustomerOrders("customer", List.of("stale")));
+						String replacementId = bag.getCurrentTicketId();
+						editor.ticket.addLine(f.ticket().getLine(0));
+						editor.ticket.getLine(0).setPrice(99);
+						editor.listener.run();
+						if (navigate) {
+							bag.deactivate();
+							bag.activate();
+						}
+						var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+						assertEquals(originalId, result.sharedId());
+						assertEquals(2, result.ticket().getLinesCount());
+						assertEquals(99, f.receipts.getSharedTicket(replacementId).getLine(0).getPrice());
+						assertEquals(2, f.receipts.getSharedTicketList().size());
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					} finally {
+						bag.deactivate();
+					}
+				});
+			}
+		}
+	}
+
+	@Test
+	void realPickupInstallationPreservesItsDateAcrossATaxValidityBoundary() throws Exception {
+		try (Fixture f = new Fixture()) {
+			SwingUtilities.invokeAndWait(() -> {
+				var editor = new JPanelTicketSales() {
+					{
+						m_App = f.app();
+					}
+					@Override
+					protected void resetSouthComponent() {
+						// No catalogue is needed to exercise real ticket installation.
+					}
+				};
+				try {
+					Date boundary = new Date(System.currentTimeMillis() - 60_000);
+					var taxes = new TaxesLogic(List.of(
+							new TaxInfo("pickup-tax", "Earlier", "pickup-tax", new Date(0), null, null, 0.21, false, 0),
+							new TaxInfo("later-tax", "Later", "pickup-tax", boundary, null, null, 0.10, false, 0)));
+					var taxField = JPanelTicket.class.getDeclaredField("taxeslogic");
+					taxField.setAccessible(true);
+					taxField.set(editor, taxes);
+					var linesField = JPanelTicket.class.getDeclaredField("m_ticketlines");
+					linesField.setAccessible(true);
+					linesField.set(editor, new JTicketLines());
+					var persisted = f.ticket();
+					persisted.setDate(new Date(boundary.getTime() - 1000));
+					assertTrue(f.receipts.saveSharedTicket("boundary", persisted, "till"));
+					editor.setActivePickupTicket(f.receipts.getSharedTicket("boundary"));
+					assertEquals(persisted.getDate(), editor.getActiveTicket().getDate());
+					assertEquals(0.21, editor.getActiveTicket().getLine(0).getTaxRate(), 0.00001);
+					editor.setActiveTicket(f.ticket(), null);
+					assertTrue(editor.getActiveTicket().getDate().after(boundary));
+					assertEquals(0.10, editor.getActiveTicket().getLine(0).getTaxRate(), 0.00001);
+				} catch (Exception ex) {
+					throw new RuntimeException(ex);
+				}
+			});
+		}
+	}
+
+	@Test
 	void pickupKeepsTheActivatedSalesTaxSnapshotThroughCheckoutCalculation() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var order = f.order("customer", "RECEIVED", "product");

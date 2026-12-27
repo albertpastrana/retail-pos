@@ -96,7 +96,7 @@ public class JTicketsBagShared extends JTicketsBag {
 			return false;
 		}
 		TicketInfo current = m_panelticket.getActiveTicket();
-		if (!pickupRecovery || current != null && (current.getLinesCount() > 0 || current.getCustomer() != null)) {
+		if (!pickupRecovery) {
 			suspendedTicket = current;
 			suspendedTicketId = m_sCurrentTicket;
 			suspendedTicketPersisted = currentTicketPersisted;
@@ -182,7 +182,8 @@ public class JTicketsBagShared extends JTicketsBag {
 
 		// save current ticket, if exists,
 		TicketInfo ticket = m_panelticket.getActiveTicket();
-		if (m_sCurrentTicket != null && ticket != null && (ticket.getLinesCount() > 0 || currentTicketPersisted)) {
+		if (m_sCurrentTicket != null && ticket != null && (ticket.getLinesCount() > 0 || currentTicketPersisted
+				|| pickupRecovery && ticket.getCustomer() != null)) {
 			try {
 				if (!dlReceipts.parkSharedTicket(m_sCurrentTicket, ticket, host, !currentTicketPersisted)) {
 					currentTicketPersisted = true;
@@ -201,7 +202,8 @@ public class JTicketsBagShared extends JTicketsBag {
 	}
 
 	private void saveActiveTicket() {
-		pickupFromSuspended = false;
+		if (!pickupRecovery)
+			pickupFromSuspended = false;
 		TicketInfo ticket = m_panelticket.getActiveTicket();
 		if (m_sCurrentTicket == null || ticket == null) {
 			return;
@@ -517,11 +519,15 @@ public class JTicketsBagShared extends JTicketsBag {
 		TicketInfo source = m_panelticket.getActiveTicket();
 		String sourceId = m_sCurrentTicket;
 		boolean reclaim = currentTicketPersisted;
+		if (pickupRecovery && suspendedTicket != null && source != null && source != suspendedTicket
+				&& (source.getLinesCount() > 0 || source.getCustomer() != null || currentTicketPersisted)
+				&& !saveCurrentTicket())
+			throw new BasicException(AppLocal.getIntString(MESSAGE_NO_TICKET));
 		// Activation creates an empty sale. Recover the exact sale we left,
 		// including an empty one with a customer, rather than choosing a seller's
 		// arbitrary parked sale.
-		if (pickupFromSuspended && source != null && source.getLinesCount() == 0 && source.getCustomer() == null
-				&& suspendedTicket != null) {
+		if (source != null && suspendedTicket != null && (pickupRecovery
+				|| pickupFromSuspended && source.getLinesCount() == 0 && source.getCustomer() == null)) {
 			source = suspendedTicket;
 			sourceId = suspendedTicketId;
 			reclaim = suspendedTicketPersisted;
