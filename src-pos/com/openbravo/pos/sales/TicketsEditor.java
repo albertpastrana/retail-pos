@@ -23,6 +23,10 @@ import com.openbravo.pos.ticket.TicketInfo;
 
 public interface TicketsEditor {
 
+	default TaxesLogic getTaxSnapshot() {
+		return null;
+	}
+
 	default void validateAccountRestore(TicketInfo ticket) throws com.openbravo.basic.BasicException {
 	}
 

@@ -68,6 +68,11 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   identity when different from the sale customer. Do not copy request notes,
   supplier/contact data or order history. Reading that sale handoff does not grant
   pickup/delivery authority, which still requires Sales and Replenishment.
+- Fourth review: pickup uses the activated Sales editor's tax snapshot, also used
+  for ticket installation and checkout calculation. Standalone service callers
+  without an editor load their own snapshot. A concurrent tax-list edit must not
+  make persistence and the activated sale disagree. The failure message must
+  mention applicable tax configuration as well as catalogue registration/pricing.
 
 ## Done when
 
@@ -172,6 +177,12 @@ pickup to a sale, assigns the customer and marks those orders delivered.
   subsequent navigation/retry, and stale direct updates when the stored timestamp
   is unchanged (whole-second precision). Shared handoff readership and its
   deliberately minimal fields are documented. Fresh remote CI/review still required.
+- Fourth review correction passes formatting and the same expanded integration,
+  fast/check/coverage suites. The tax regression changes the database rate after
+  Sales activation, then verifies pickup storage, editor installation and checkout
+  tax calculation use the same activated snapshot and totals. Missing-tax failures
+  are checked in EN/ES/CA and leave orders Received with no draft writes.
+  This verifies checkout calculation, not physical payment completion.
 
 ## Shipped
 

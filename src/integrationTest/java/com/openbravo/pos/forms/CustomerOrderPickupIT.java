@@ -19,6 +19,90 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void pickupKeepsTheActivatedSalesTaxSnapshotThroughCheckoutCalculation() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", "product");
+			SwingUtilities.invokeAndWait(() -> {
+				var editor = new JPanelTicketSales() {
+					private TicketInfo active;
+					@Override
+					public TicketInfo getActiveTicket() {
+						return active;
+					}
+					@Override
+					public void setActiveTicket(TicketInfo ticket, Object extension) {
+						active = ticket;
+						// Same tax refresh as JPanelTicket's installation, without unrelated UI.
+						if (ticket != null)
+							for (var line : ticket.getLines())
+								line.setTaxInfo(getTaxSnapshot().getTaxInfo(line.getProductTaxCategoryID(),
+										ticket.getDate(), ticket.getCustomer()));
+					}
+				};
+				JTicketsBagShared bag = null;
+				try {
+					var snapshot = new TaxesLogic(f.sales.getTaxList().list());
+					var taxField = JPanelTicket.class.getDeclaredField("taxeslogic");
+					taxField.setAccessible(true);
+					taxField.set(editor, snapshot);
+					bag = new JTicketsBagShared(f.app(), editor);
+					bag.activate();
+					editor.getActiveTicket().addLine(f.ticket().getLine(0));
+					try (var sql = f.session.getConnection().createStatement()) {
+						sql.executeUpdate("UPDATE TAXES SET RATE=0.10 WHERE ID='pickup-tax'");
+					}
+					assertEquals(0.10, new TaxesLogic(f.sales.getTaxList().list())
+							.getTaxInfo("pickup-tax", new Date(), null).getRate(), 0.00001);
+					var result = bag.pickupCustomerOrders("customer", List.of(order.id));
+					TicketInfo saved = f.receipts.getSharedTicket(result.sharedId());
+					assertSame(snapshot, editor.getTaxSnapshot());
+					for (int index = 0; index < saved.getLinesCount(); index++) {
+						assertEquals(0.21, saved.getLine(index).getTaxRate(), 0.00001);
+						assertEquals(saved.getLine(index).getTaxRate(),
+								editor.getActiveTicket().getLine(index).getTaxRate(), 0.00001);
+					}
+					// Checkout uses this same Sales TaxesLogic instance to calculate totals.
+					editor.getTaxSnapshot().calculateTaxes(editor.getActiveTicket());
+					assertEquals(saved.getTotal(), editor.getActiveTicket().getTotal(), 0.00001);
+					assertEquals(20.57, saved.getTotal(), 0.00001);
+				} catch (Exception ex) {
+					throw new RuntimeException(ex);
+				} finally {
+					if (bag != null)
+						bag.deactivate();
+				}
+			});
+		}
+	}
+
+	@Test
+	void missingTaxReportsConfigurationAndLeavesOrdersUndeliveredInEveryLanguage() throws Exception {
+		var previous = java.util.Locale.getDefault();
+		try (Fixture f = new Fixture()) {
+			var order = f.order("customer", "RECEIVED", "product");
+			try (var sql = f.session.getConnection().createStatement()) {
+				sql.executeUpdate("DELETE FROM TAXES WHERE ID='pickup-tax'");
+			}
+			for (String language : List.of("en", "es", "ca")) {
+				AppLocal.setLocale(java.util.Locale.forLanguageTag(language));
+				var failure = assertThrows(CustomerOrderPickup.PickupException.class, () -> f.pickup
+						.transfer("customer", List.of(order.id), new TicketInfo(), "sale", false, true, "till", "0"));
+				assertEquals(AppLocal.getIntString("customers.pickup.missingProduct", "Requested product"),
+						failure.getMessage());
+				assertTrue(failure.getMessage().contains(switch (language) {
+					case "ca" -> "impost";
+					case "es" -> "impuesto";
+					default -> "tax";
+				}));
+				assertEquals("RECEIVED", f.status(order));
+				assertTrue(f.receipts.getSharedTicketList().isEmpty());
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+		}
+	}
+
+	@Test
 	void aPickupBeforeBagActivationDoesNotEraseTheSuspendedSale() throws Exception {
 		for (boolean assigned : new boolean[]{false, true}) {
 			try (Fixture f = new Fixture()) {

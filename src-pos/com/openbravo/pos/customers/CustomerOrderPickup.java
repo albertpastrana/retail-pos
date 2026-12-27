@@ -56,13 +56,20 @@ public final class CustomerOrderPickup {
 	private final DataLogicSales sales;
 	private final DataLogicReceipts receipts;
 	private final DataLogicReplenishment orders;
+	private final TaxesLogic taxSnapshot;
 
 	public CustomerOrderPickup(Session session, DataLogicSales sales, DataLogicReceipts receipts,
 			DataLogicReplenishment orders) {
+		this(session, sales, receipts, orders, null);
+	}
+
+	public CustomerOrderPickup(Session session, DataLogicSales sales, DataLogicReceipts receipts,
+			DataLogicReplenishment orders, TaxesLogic taxSnapshot) {
 		this.session = session;
 		this.sales = sales;
 		this.receipts = receipts;
 		this.orders = orders;
+		this.taxSnapshot = taxSnapshot;
 	}
 
 	public Result transfer(String customerId, List<String> expectedIds, TicketInfo current, String currentId,
@@ -90,7 +97,7 @@ public final class CustomerOrderPickup {
 				}
 				draft.setCustomer(customer);
 				draft.setDate(new java.util.Date());
-				TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
+				TaxesLogic taxes = taxSnapshot == null ? new TaxesLogic(sales.getTaxList().list()) : taxSnapshot;
 				List<String> manualProducts = new ArrayList<>();
 				for (ReplenishmentEntry entry : received) {
 					ProductInfoExt product = entry.productId == null
