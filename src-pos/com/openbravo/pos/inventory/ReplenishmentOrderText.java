@@ -6,12 +6,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Supplier-facing text. Never include customer, note or seller data. */
+/**
+ * Supplier-facing text by default; internal details require explicit opt-in.
+ */
 final class ReplenishmentOrderText {
 	private ReplenishmentOrderText() {
 	}
 
 	static String format(List<ReplenishmentEntry> entries) {
+		return format(entries, false, false);
+	}
+
+	static String format(List<ReplenishmentEntry> entries, boolean includeNotes, boolean includeCustomer) {
 		StringBuilder text = new StringBuilder();
 		String brand = null;
 		String family = null;
@@ -41,8 +47,18 @@ final class ReplenishmentOrderText {
 			if (!reference.isEmpty() && !name.isEmpty())
 				text.append(" - ");
 			text.append(name).append('\n');
+			if (includeCustomer)
+				appendDetail(text, "Replenishment.CustomerColumn", entry.customerName);
+			if (includeNotes)
+				appendDetail(text, "Replenishment.Note", entry.note);
 		}
 		return text.toString();
+	}
+
+	private static void appendDetail(StringBuilder text, String labelKey, String value) {
+		String detail = clean(value);
+		if (!detail.isEmpty())
+			text.append("  ").append(AppLocal.getIntString(labelKey)).append(": ").append(detail).append('\n');
 	}
 
 	/** Keep catalogue order, but never include an entry that was not displayed. */

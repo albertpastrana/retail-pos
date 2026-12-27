@@ -1632,9 +1632,20 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		scopeRow.add(selectedScope);
 		optionCell.gridy = 2;
 		options.add(scopeRow, optionCell);
+		JPanel detailRow = new JPanel(new GridLayout(1, 0, 12, 0));
+		detailRow.setOpaque(false);
+		JCheckBox includeNotes = sharingDetailOption("Replenishment.IncludeNotes");
+		JCheckBox includeCustomer = sharingDetailOption("Replenishment.IncludeCustomerName");
+		for (JCheckBox detail : new JCheckBox[]{includeNotes, includeCustomer}) {
+			detail.setOpaque(false);
+			detail.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(15f));
+			detailRow.add(detail);
+		}
+		optionCell.gridy = 3;
+		options.add(detailRow, optionCell);
 		JLabel messageLabel = sectionLabel("Replenishment.MessageEyebrow");
 		messageLabel.setForeground(RetailPOSColors.inkMuted());
-		optionCell.gridy = 3;
+		optionCell.gridy = 4;
 		options.add(messageLabel, optionCell);
 		JLabel phoneLabel = new JLabel();
 		phoneLabel.setFont(RetailPOSTheme.PLEX_MONO_REGULAR.deriveFont(13f));
@@ -1708,7 +1719,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			confirm.setEnabled(!scope.isEmpty() && (!whatsapp || phone.length() >= 8 && phone.length() <= 15));
 		};
 		Runnable scopeChanged = () -> {
-			String order = ReplenishmentOrderText.format(selectedScope.isSelected() ? chosen : all);
+			String order = ReplenishmentOrderText.format(selectedScope.isSelected() ? chosen : all,
+					includeNotes.isSelected(), includeCustomer.isSelected());
 			message.setText(channelButtons.get("WHATSAPP").isSelected()
 					? AppLocal.getIntString("Replenishment.WhatsAppIntro") + "\n\n" + order
 					: order);
@@ -1719,6 +1731,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			button.addActionListener(e -> scopeChanged.run());
 		allScope.addActionListener(e -> scopeChanged.run());
 		selectedScope.addActionListener(e -> scopeChanged.run());
+		includeNotes.addActionListener(e -> scopeChanged.run());
+		includeCustomer.addActionListener(e -> scopeChanged.run());
 		cancel.addActionListener(e -> dialog.dispose());
 		confirm.addActionListener(e -> {
 			List<ReplenishmentEntry> scope = selectedScope.isSelected() ? chosen : all;
@@ -1743,6 +1757,17 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		dialog.pack();
 		dialog.setLocationRelativeTo(this);
 		return dialog;
+	}
+	private static JCheckBox sharingDetailOption(String labelKey) {
+		return new JCheckBox(AppLocal.getIntString(labelKey)) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				// CheckBox UI does not honour FlatLaf's minimumHeight client property.
+				size.height = Math.max(size.height, com.formdev.flatlaf.util.UIScale.scale(48));
+				return size;
+			}
+		};
 	}
 	private ReplenishmentSupplier singleSupplier(List<ReplenishmentEntry> scope) {
 		if (scope.isEmpty() || scope.get(0).supplierId == null)

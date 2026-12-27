@@ -13,6 +13,38 @@ import org.junit.jupiter.api.Test;
 
 class ReplenishmentExportOrderTest {
 	@Test
+	void optionalDetailsAreIndependentLocalizedAndNeverIncludePhones() {
+		java.util.Locale original = java.util.Locale.getDefault();
+		try {
+			ReplenishmentEntry entry = new ReplenishmentEntry();
+			entry.manualDescription = "Jumper";
+			entry.customerName = "  Maria\r\nFerrer ";
+			entry.customerPhone = "PRIVATE-PHONE";
+			entry.creatorName = "PRIVATE-SELLER";
+			entry.note = "  Blau\tclar\nsi us plau ";
+			for (java.util.Locale locale : List.of(java.util.Locale.ENGLISH, new java.util.Locale("es"),
+					new java.util.Locale("ca"))) {
+				com.openbravo.pos.forms.AppLocal.setLocale(locale);
+				String base = ReplenishmentOrderText.format(List.of(entry));
+				String customer = "  " + com.openbravo.pos.forms.AppLocal.getIntString("Replenishment.CustomerColumn")
+						+ ": Maria Ferrer\n";
+				String note = "  " + com.openbravo.pos.forms.AppLocal.getIntString("Replenishment.Note")
+						+ ": Blau clar si us plau\n";
+				assertEquals(base, ReplenishmentOrderText.format(List.of(entry), false, false));
+				assertEquals(base + customer, ReplenishmentOrderText.format(List.of(entry), false, true));
+				assertEquals(base + note, ReplenishmentOrderText.format(List.of(entry), true, false));
+				assertEquals(base + customer + note, ReplenishmentOrderText.format(List.of(entry), true, true));
+			}
+			entry.note = " \n\t ";
+			entry.customerName = null;
+			assertEquals(ReplenishmentOrderText.format(List.of(entry)),
+					ReplenishmentOrderText.format(List.of(entry), true, true));
+		} finally {
+			com.openbravo.pos.forms.AppLocal.setLocale(original);
+		}
+	}
+
+	@Test
 	void exportSortsFilteredEntriesByCatalogueBrandAndFamilyWithoutChangingListOrder() throws Exception {
 		Session session = new Session("jdbc:derby:memory:replenishmentExport" + UUID.randomUUID() + ";create=true",
 				null, null);

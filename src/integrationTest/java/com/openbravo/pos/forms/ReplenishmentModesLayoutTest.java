@@ -37,6 +37,183 @@ class ReplenishmentModesLayoutTest {
 	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
 
 	@Test
+	void sharingDetailsStayOptInAcrossChannelsScopesLocalesAndThemes() throws Exception {
+		org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+		Session session = resources
+				.openDatabase("jdbc:derby:memory:replenishmentShareDetails" + UUID.randomUUID() + ";create=true");
+		DataLogicReplenishment data = new DataLogicReplenishment();
+		data.init(session);
+		for (String name : new String[]{"First item", "Second item"}) {
+			ReplenishmentEntry entry = new ReplenishmentEntry();
+			entry.manualDescription = name;
+			entry.createdBy = "2";
+			entry.customerId = "customer";
+			entry.customerName = "Maria Ferrer";
+			entry.note = "Blau clar";
+			data.add(entry);
+		}
+		AppUser user = new AppUser("2", "Marta", null, null, AppUser.ROLE_SELLER, null);
+		user.setAdministrationMode(true);
+		AppUserView view = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{AppUserView.class},
+				(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+		AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+				(proxy, method, args) -> {
+					if ("getAppUserView".equals(method.getName()))
+						return view;
+					if ("getBean".equals(method.getName())) {
+						if (args[0] == DataLogicReplenishment.class)
+							return data;
+						if (args[0] == DataLogicSales.class)
+							return new DataLogicSales();
+						if (args[0] == DataLogicCustomers.class)
+							return new DataLogicCustomers();
+						throw new BeanFactoryException();
+					}
+					return null;
+				});
+		Locale originalLocale = Locale.getDefault();
+		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		String originalScale = System.getProperty("flatlaf.uiScale");
+		Method resetScale = com.formdev.flatlaf.util.UIScale.class.getDeclaredMethod("tests_uninitialize");
+		resetScale.setAccessible(true);
+		try {
+			RetailPOSTheme.registerDefaultsSource();
+			for (String scale : new String[]{"1.0", "1.25", "1.5", "2.0"}) {
+				System.setProperty("flatlaf.uiScale", scale);
+				resetScale.invoke(null);
+				for (javax.swing.LookAndFeel theme : new javax.swing.LookAndFeel[]{new FlatLightLaf(),
+						new FlatDarkLaf()}) {
+					UIManager.setLookAndFeel(theme);
+					RetailPOSTheme.applyFonts();
+					for (Locale locale : new Locale[]{Locale.ENGLISH, new Locale("es"), new Locale("ca")}) {
+						AppLocal.setLocale(locale);
+						SwingUtilities.invokeAndWait(() -> {
+							try {
+								ReplenishmentPanel panel = resources.newPanel();
+								panel.init(app);
+								panel.activate();
+								JTable table = field(panel, "table", JTable.class);
+								table.setRowSelectionInterval(0, 0);
+								Method create = ReplenishmentPanel.class.getDeclaredMethod("createSendDialog",
+										String.class);
+								create.setAccessible(true);
+								javax.swing.JDialog dialog = (javax.swing.JDialog) create.invoke(panel, "PRINT");
+								try {
+									layout(dialog);
+									java.util.List<Component> components = new java.util.ArrayList<>();
+									collectShareComponents(dialog, components);
+									javax.swing.JCheckBox notes = components.stream()
+											.filter(c -> c instanceof javax.swing.JCheckBox box && box.getText()
+													.equals(AppLocal.getIntString("Replenishment.IncludeNotes")))
+											.map(c -> (javax.swing.JCheckBox) c).findFirst().orElseThrow();
+									javax.swing.JCheckBox customer = components.stream()
+											.filter(c -> c instanceof javax.swing.JCheckBox box && box.getText()
+													.equals(AppLocal.getIntString("Replenishment.IncludeCustomerName")))
+											.map(c -> (javax.swing.JCheckBox) c).findFirst().orElseThrow();
+									javax.swing.JTextArea preview = components.stream()
+											.filter(c -> c instanceof javax.swing.JTextArea)
+											.map(c -> (javax.swing.JTextArea) c).findFirst().orElseThrow();
+									assertFalse(notes.isSelected());
+									assertFalse(customer.isSelected());
+									assertFalse(preview.getText().contains("Maria Ferrer"));
+									assertFalse(preview.getText().contains("Blau clar"));
+									notes.doClick();
+									assertTrue(preview.getText().contains("Blau clar"));
+									assertFalse(preview.getText().contains("Maria Ferrer"));
+									customer.doClick();
+									assertTrue(preview.getText().contains("Maria Ferrer"));
+									assertTrue(preview.isEditable());
+									assertFalse(
+											preview.getText().contains("First item")
+													&& preview.getText().contains("Second item"),
+											"Selection limits the export");
+									for (String key : new String[]{"Replenishment.TextFile",
+											"Replenishment.WhatsAppChannel", "Replenishment.Print"}) {
+										components.stream()
+												.filter(c -> c instanceof javax.swing.JToggleButton button
+														&& button.getText().equals(AppLocal.getIntString(key)))
+												.map(c -> (javax.swing.JToggleButton) c).findFirst().orElseThrow()
+												.doClick();
+										assertTrue(preview.getText().contains("Maria Ferrer"));
+										assertTrue(preview.getText().contains("Blau clar"));
+									}
+									components.stream()
+											.filter(c -> c instanceof javax.swing.JToggleButton button && button
+													.getText()
+													.equals(String.format(
+															AppLocal.getIntString("Replenishment.AllVisible"), 2)))
+											.map(c -> (javax.swing.JToggleButton) c).findFirst().orElseThrow()
+											.doClick();
+									assertTrue(preview.getText().contains("First item"));
+									assertTrue(preview.getText().contains("Second item"));
+									notes.doClick();
+									assertFalse(preview.getText().contains("Blau clar"));
+									assertTrue(preview.getText().contains("Maria Ferrer"));
+									customer.doClick();
+									assertFalse(preview.getText().contains("Maria Ferrer"));
+									notes.doClick();
+									customer.doClick();
+									for (javax.swing.JCheckBox box : new javax.swing.JCheckBox[]{notes, customer}) {
+										assertTrue(box.isFocusable());
+										assertTrue(box.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48));
+										assertTrue(box.getWidth() >= box.getPreferredSize().width, box.getText());
+										assertTrue(box.getInputMap(javax.swing.JComponent.WHEN_FOCUSED)
+												.get(javax.swing.KeyStroke.getKeyStroke("pressed SPACE")) != null);
+									}
+									for (int width : new int[]{dialog.getWidth(), dialog.getWidth() + 120}) {
+										dialog.setSize(width, dialog.getHeight());
+										layout(dialog);
+										BufferedImage image = new BufferedImage(width, dialog.getHeight(),
+												BufferedImage.TYPE_INT_RGB);
+										java.awt.Graphics2D graphics = image.createGraphics();
+										dialog.getContentPane().printAll(graphics);
+										graphics.dispose();
+										Path output = Path.of("build", "reports", "replenishment-screenshots", "share-"
+												+ theme.getName() + "-" + locale + "-" + scale + "-" + width + ".png");
+										Files.createDirectories(output.getParent());
+										ImageIO.write(image, "png", output.toFile());
+									}
+								} finally {
+									dialog.dispose();
+								}
+								javax.swing.JDialog reopened = (javax.swing.JDialog) create.invoke(panel, "TEXT");
+								try {
+									java.util.List<Component> components = new java.util.ArrayList<>();
+									collectShareComponents(reopened, components);
+									assertTrue(components.stream().filter(c -> c instanceof javax.swing.JCheckBox)
+											.noneMatch(c -> ((javax.swing.JCheckBox) c).isSelected()));
+								} finally {
+									reopened.dispose();
+								}
+							} catch (Exception failure) {
+								throw new AssertionError(failure);
+							}
+						});
+					}
+				}
+			}
+		} finally {
+			if (originalScale == null)
+				System.clearProperty("flatlaf.uiScale");
+			else
+				System.setProperty("flatlaf.uiScale", originalScale);
+			resetScale.invoke(null);
+			AppLocal.setLocale(originalLocale);
+			UIManager.setLookAndFeel(originalTheme);
+			RetailPOSTheme.applyFonts();
+		}
+	}
+
+	private static void collectShareComponents(Container parent, java.util.List<Component> components) {
+		for (Component child : parent.getComponents()) {
+			components.add(child);
+			if (child instanceof Container container)
+				collectShareComponents(container, components);
+		}
+	}
+
+	@Test
 	void cleanupReleasesTimersWindowsAndMemoryDatabaseEvenWhenTestFails() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentCleanup" + UUID.randomUUID() + ";create=true";
 		resources.openDatabase(url);
