@@ -56,6 +56,8 @@ iconutil -c icns "$work/RetailPOS.iconset" -o "$work/RetailPOS.icns"
   --java-options '-Ddirname.path=$APPDIR' \
   --java-options '-Djava.util.logging.config.file=$APPDIR/logging.properties' \
   --java-options '-Dretailpos.macosApp=true' \
+  --java-options '-Dsun.java2d.metal=false' \
+  --java-options '-Dsun.java2d.opengl=true' \
   --java-options '-Dapple.awt.application.name="Retail POS"'
 
 bash "$root/scripts/verify-macos-app.sh" "$work/images/Retail POS.app" "$architecture"

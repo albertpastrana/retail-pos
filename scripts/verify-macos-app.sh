@@ -10,6 +10,8 @@ test -x "$app/Contents/runtime/Contents/Home/bin/java"
 test -x "$app/Contents/runtime/Contents/Home/lib/jspawnhelper"
 test -f "$app/Contents/Resources/Retail POS.icns"
 test -d "$app/Contents/app/licensing"
+grep -Fxq 'java-options=-Dsun.java2d.metal=false' "$app/Contents/app/Retail POS.cfg"
+grep -Fxq 'java-options=-Dsun.java2d.opengl=true' "$app/Contents/app/Retail POS.cfg"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" \
   | /usr/bin/grep -qx 'com.retailpos.desktop'
 file "$app/Contents/MacOS/Retail POS" | /usr/bin/grep -q "$architecture"

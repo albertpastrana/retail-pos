@@ -38,6 +38,23 @@ and remote services may include connection details.
 
 ## Temporary Diagnostics
 
+### macOS graphics crashes
+
+Native macOS packages and the macOS `start.sh` launcher disable Java2D Metal
+(`-Dsun.java2d.metal=false`) and request OpenGL (`-Dsun.java2d.opengl=true`).
+This mitigates observed native JVM crashes in
+`Java_sun_java2d_metal_MTLRenderQueue_flushBuffer` on an Apple Silicon Mac.
+The layout and business behaviour are unchanged; rendering performance and
+small visual details may differ. Java may fall back to software rendering if
+OpenGL is unavailable. Other operating systems retain their default pipeline.
+
+This is not proof that all graphics crashes are resolved. Collect macOS
+DiagnosticReports and any `hs_err_pid*.log` JVM fatal-error reports alongside
+the application logs if a crash recurs. Existing installations must install
+a new package to receive the launcher defaults; no user configuration is changed.
+
+### Diagnostic log levels
+
 Use `FINE` for short-lived diagnostics and remove the change after the issue is
 understood. If temporary production diagnostics are required, document the
 event name, expected duration, affected installations, and the redaction
