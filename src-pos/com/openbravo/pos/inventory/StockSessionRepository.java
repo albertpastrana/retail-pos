@@ -56,7 +56,7 @@ final class StockSessionRepository {
 	List<Session> openSessions() throws SQLException {
 		List<Session> sessions = new ArrayList<>();
 		try (PreparedStatement sql = connection.prepareStatement("SELECT S.ID,S.TYPE,S.NAME,S.SUPPLIER,"
-				+ "S.DELIVERYNOTE,S.LOCATION,S.DATESTART,COUNT(L.ID) AS LINES FROM STOCKSESSION S "
+				+ "S.DELIVERYNOTE,S.LOCATION,S.DATESTART,COUNT(L.ID) AS LINE_COUNT FROM STOCKSESSION S "
 				+ "LEFT JOIN STOCKSESSIONLINE L ON L.STOCKSESSION=S.ID WHERE S.STATUS='OPEN' "
 				+ "GROUP BY S.ID,S.TYPE,S.NAME,S.SUPPLIER,S.DELIVERYNOTE,S.LOCATION,S.DATESTART "
 				+ "ORDER BY S.DATESTART DESC"); ResultSet rs = sql.executeQuery()) {
@@ -68,7 +68,7 @@ final class StockSessionRepository {
 
 	Session get(String id) throws SQLException {
 		try (PreparedStatement sql = connection.prepareStatement("SELECT S.ID,S.TYPE,S.NAME,S.SUPPLIER,"
-				+ "S.DELIVERYNOTE,S.LOCATION,S.DATESTART,COUNT(L.ID) AS LINES FROM STOCKSESSION S "
+				+ "S.DELIVERYNOTE,S.LOCATION,S.DATESTART,COUNT(L.ID) AS LINE_COUNT FROM STOCKSESSION S "
 				+ "LEFT JOIN STOCKSESSIONLINE L ON L.STOCKSESSION=S.ID WHERE S.ID=? AND S.STATUS='OPEN' "
 				+ "GROUP BY S.ID,S.TYPE,S.NAME,S.SUPPLIER,S.DELIVERYNOTE,S.LOCATION,S.DATESTART")) {
 			sql.setString(1, id);
@@ -87,7 +87,7 @@ final class StockSessionRepository {
 		s.note = rs.getString("DELIVERYNOTE");
 		s.location = rs.getString("LOCATION");
 		s.started = rs.getTimestamp("DATESTART");
-		s.lines = rs.getInt("LINES");
+		s.lines = rs.getInt("LINE_COUNT");
 		return s;
 	}
 
@@ -401,7 +401,7 @@ final class StockSessionRepository {
 		}
 	}
 
-	void post(String session, String user) throws SQLException {
+	List<String> post(String session, String user) throws SQLException {
 		boolean auto = connection.getAutoCommit();
 		try {
 			if (auto)
@@ -479,21 +479,13 @@ final class StockSessionRepository {
 					diary.setString(8, session);
 					diary.executeUpdate();
 				}
-				try (PreparedStatement ordered = connection.prepareStatement(
-						"UPDATE REPLENISHMENT_ENTRIES " + "SET STATUS='RECEIVED',OPEN_PRODUCT_ID=NULL,OPEN_UNIQUE_KEY="
-								+ (connection.getMetaData().getDatabaseProductName().equalsIgnoreCase("MySQL")
-										? "CONCAT('I:', ID)"
-										: "'I:' || ID")
-								+ ",RECEIVED_AT=?,UPDATED_AT=?,UPDATED_BY=? "
-								+ "WHERE OPEN_PRODUCT_ID=? AND STATUS='ORDERED'")) {
-					Timestamp now = new Timestamp(System.currentTimeMillis());
-					ordered.setTimestamp(1, now);
-					ordered.setTimestamp(2, now);
-					ordered.setString(3, user);
-					ordered.setString(4, line.product);
-					ordered.executeUpdate();
-				}
 			}
+			java.util.Map<String, Double> receivedUnits = new java.util.LinkedHashMap<>();
+			for (Line line : lines)
+				receivedUnits.merge(line.product, line.units, Double::sum);
+			List<String> receivedCustomers = new ArrayList<>();
+			for (var product : receivedUnits.entrySet())
+				receivedCustomers.addAll(receiveOrdered(product.getKey(), product.getValue(), user));
 			try (PreparedStatement finish = connection
 					.prepareStatement("UPDATE STOCKSESSION SET STATUS='POSTED',DATEEND=? WHERE ID=?")) {
 				finish.setTimestamp(1, new Timestamp(System.currentTimeMillis()));
@@ -502,6 +494,7 @@ final class StockSessionRepository {
 			}
 			if (auto)
 				connection.commit();
+			return receivedCustomers;
 		} catch (SQLException | RuntimeException ex) {
 			if (auto)
 				connection.rollback();
@@ -510,5 +503,49 @@ final class StockSessionRepository {
 			if (auto)
 				connection.setAutoCommit(true);
 		}
+	}
+
+	/** Reserve at most one received unit per customer request, oldest first. */
+	private List<String> receiveOrdered(String product, double units, String user) throws SQLException {
+		List<String> customers = new ArrayList<>();
+		List<String> candidates = new ArrayList<>();
+		try (PreparedStatement ps = connection
+				.prepareStatement("SELECT ID FROM REPLENISHMENT_ENTRIES WHERE OPEN_PRODUCT_ID=? "
+						+ "AND STATUS='ORDERED' ORDER BY CREATED_AT,ID")) {
+			ps.setString(1, product);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next())
+					candidates.add(rs.getString(1));
+			}
+		}
+		// Derby cannot combine ORDER BY and FOR UPDATE. Lock/recheck each candidate
+		// in the same deterministic order instead, on every supported engine.
+		try (PreparedStatement lock = connection.prepareStatement(
+				"SELECT CUSTOMER_ID FROM REPLENISHMENT_ENTRIES WHERE ID=? AND OPEN_PRODUCT_ID=? AND STATUS='ORDERED' FOR UPDATE");
+				PreparedStatement ps = connection.prepareStatement(
+						"UPDATE REPLENISHMENT_ENTRIES SET STATUS='RECEIVED',OPEN_PRODUCT_ID=NULL,OPEN_UNIQUE_KEY=?,"
+								+ "RECEIVED_AT=?,UPDATED_AT=?,UPDATED_BY=?,NOTIFIED_AT=NULL,NOTIFIED_BY=NULL "
+								+ "WHERE ID=? AND STATUS='ORDERED'")) {
+			Timestamp now = new Timestamp(System.currentTimeMillis());
+			for (String id : candidates) {
+				lock.setString(1, id);
+				lock.setString(2, product);
+				try (ResultSet rs = lock.executeQuery()) {
+					if (rs.next() && (rs.getString(1) == null || customers.size() < units)) {
+						boolean customer = rs.getString(1) != null;
+						ps.setString(1, "I:" + id);
+						ps.setTimestamp(2, now);
+						ps.setTimestamp(3, now);
+						ps.setString(4, user);
+						ps.setString(5, id);
+						if (ps.executeUpdate() != 1)
+							throw new SQLException("Ordered request changed during receipt");
+						if (customer)
+							customers.add(id);
+					}
+				}
+			}
+		}
+		return customers;
 	}
 }

@@ -8,6 +8,8 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Insets;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -44,6 +46,19 @@ public final class CustomerWhatsApp extends JButton {
 		open(parent, linkFor(phone), CustomerWhatsApp::browse);
 	}
 
+	public static void open(Component parent, String phone, String message) {
+		open(parent, linkFor(phone, message), CustomerWhatsApp::browse);
+	}
+
+	public static URI linkFor(String phone, String message) {
+		URI recipient = linkFor(phone);
+		return recipient == null
+				? null
+				: message == null || message.isBlank()
+						? recipient
+						: URI.create(recipient + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8));
+	}
+
 	private static void browse(URI uri) throws Exception {
 		if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE))
 			throw new UnsupportedOperationException();
@@ -58,7 +73,9 @@ public final class CustomerWhatsApp extends JButton {
 		} catch (Exception exception) {
 			JPanel fallback = new JPanel(new BorderLayout(8, 8));
 			fallback.add(new JLabel(AppLocal.getIntString("customer.whatsapp.browserUnavailable")), BorderLayout.NORTH);
-			JTextField url = new JTextField(link.toString());
+			// A prefilled message can make the URI long; keep it horizontally
+			// scrollable instead of expanding the fallback beyond the screen.
+			JTextField url = new JTextField(link.toString(), 40);
 			url.setEditable(false);
 			url.selectAll();
 			fallback.add(url, BorderLayout.CENTER);

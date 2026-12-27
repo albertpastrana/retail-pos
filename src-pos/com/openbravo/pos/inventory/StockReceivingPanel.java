@@ -1038,12 +1038,15 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			return;
 		try {
 			logger.info("event=stock_receipt_post_start lines=" + lines.size());
-			repository.post(session.id, app.getAppUserView().getUser().getId());
+			List<String> receivedOrders = repository.post(session.id, app.getAppUserView().getUser().getId());
 			logger.info("event=stock_receipt_post_success lines=" + lines.size());
 			session = null;
 			reviewing = false;
 			refresh();
-			JOptionPane.showMessageDialog(this, tr("receiving.posted"));
+			if (receivedOrders.isEmpty())
+				JOptionPane.showMessageDialog(this, tr("receiving.posted"));
+			else
+				ReceiptNotificationsPanel.show(this, app, receivedOrders);
 		} catch (IllegalStateException e) {
 			sessionClosed();
 		} catch (IllegalArgumentException e) {
