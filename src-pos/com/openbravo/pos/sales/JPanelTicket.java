@@ -452,6 +452,11 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 		}
 	}
 
+	@Override
+	public TaxesLogic getTaxSnapshot() {
+		return taxeslogic;
+	}
+
 	private void refreshTicket() {
 		updateCustomerButton();
 
