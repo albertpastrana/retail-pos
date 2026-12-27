@@ -130,6 +130,18 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef.getDocument().addDocumentListener(dirty);
 		m_jCode.getDocument().addDocumentListener(dirty);
 		brandEditor().getDocument().addDocumentListener(dirty);
+		m_jFamily.getDocument().addDocumentListener(dirty);
+		m_jFamily.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent e) {
+				familyChanged();
+			}
+			public void removeUpdate(DocumentEvent e) {
+				familyChanged();
+			}
+			public void changedUpdate(DocumentEvent e) {
+				familyChanged();
+			}
+		});
 		DocumentListener familyPreview = new DocumentListener() {
 			public void insertUpdate(DocumentEvent e) {
 				updateFamilyPreview();
@@ -297,6 +309,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	public void writeValueEOF() {
 		m_jDuplicate.setEnabled(false);
 		storedModel = null;
+		useReferenceModel = true;
 		batchOtherBaseline = null;
 
 		reportlock = true;
@@ -368,6 +381,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	public void writeValueInsert() {
 		m_jDuplicate.setEnabled(false);
 		storedModel = null;
+		useReferenceModel = true;
 		batchOtherBaseline = null;
 
 		reportlock = true;
@@ -403,7 +417,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef.setEnabled(true);
 		m_jCode.setEnabled(true);
 		m_jName.setEnabled(true);
-		m_jFamily.setEnabled(false);
+		m_jFamily.setEnabled(true);
 		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
@@ -476,6 +490,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef.setEnabled(false);
 		m_jCode.setEnabled(false);
 		m_jName.setEnabled(false);
+		m_jFamily.setEnabled(false);
 		m_jBrand.setEnabled(false);
 		m_jComment.setEnabled(false);
 		m_jVoucher.setEnabled(false);
@@ -549,6 +564,8 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	}
 
 	private String storedModel;
+	private boolean useReferenceModel = true;
+	private boolean updatingFamily;
 
 	public void writeValueEdit(Object value) {
 		writeValueEdit(value, null);
@@ -560,6 +577,8 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		reportlock = true;
 		Object[] myprod = (Object[]) value;
 		storedModel = CatalogFamily.model((String) myprod[17], (String) myprod[18]);
+		// Existing empty families are intentional too; only new records use defaults.
+		useReferenceModel = false;
 		m_jTitle.setText(Formats.STRING.formatValue(myprod[1]) + " - " + Formats.STRING.formatValue(myprod[3]));
 		m_id = myprod[0];
 		LOGGER.info("event=product_edit_loaded product_id=" + m_id + " code=" + Formats.STRING.formatValue(myprod[2]));
@@ -598,7 +617,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		m_jRef.setEnabled(true);
 		m_jCode.setEnabled(true);
 		m_jName.setEnabled(true);
-		m_jFamily.setEnabled(false);
+		m_jFamily.setEnabled(true);
 		m_jBrand.setEnabled(true);
 		m_jComment.setEnabled(true);
 		m_jVoucher.setEnabled(true);
@@ -715,7 +734,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		// Keep the editor extras after the products row fields; FAMILY and BRAND are
 		// fields 17 and 18; the statistics flag is field 19.
 		myprod[18] = brandValue();
-		myprod[17] = CatalogFamily.of(storedModel == null ? m_jRef.getText() : storedModel, (String) myprod[18]);
+		myprod[17] = CatalogFamily.of(useReferenceModel ? m_jRef.getText() : storedModel, (String) myprod[18]);
 		myprod[19] = m_jExcludeStats.isSelected();
 		myprod[20] = Formats.DOUBLE.parseValue(m_jStock.getText());
 		myprod[21] = m_App.getInventoryLocation();
@@ -735,10 +754,23 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 		return value.isEmpty() ? null : value;
 	}
 
+	private void familyChanged() {
+		if (!reportlock && !updatingFamily) {
+			storedModel = CatalogFamily.model(m_jFamily.getText().strip(), brandValue());
+			useReferenceModel = false;
+			m_jFamily.setToolTipText(m_jFamily.getText());
+		}
+	}
+
 	private void updateFamilyPreview() {
 		if (!reportlock) {
-			m_jFamily.setText(CatalogFamily.of(storedModel == null ? m_jRef.getText() : storedModel, brandValue()));
-			m_jFamily.setToolTipText(m_jFamily.getText());
+			updatingFamily = true;
+			try {
+				m_jFamily.setText(CatalogFamily.of(useReferenceModel ? m_jRef.getText() : storedModel, brandValue()));
+				m_jFamily.setToolTipText(m_jFamily.getText());
+			} finally {
+				updatingFamily = false;
+			}
 		}
 	}
 
