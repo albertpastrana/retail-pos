@@ -48,6 +48,7 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 	private AppConfig config;
 	private DataLogicSystem loyaltyDataLogic;
 	private JPanelConfigPayment paymentPanel;
+	private JPanelConfigNotifications notificationsPanel;
 	private Session loyaltySession;
 	private Session settingsSession;
 
@@ -70,6 +71,8 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 		m_panelconfig.add(new JPanelConfigLocale());
 		paymentPanel = new JPanelConfigPayment();
 		m_panelconfig.add(paymentPanel);
+		notificationsPanel = new JPanelConfigNotifications();
+		m_panelconfig.add(notificationsPanel);
 
 		// paneles auxiliares
 		for (PanelConfig c : m_panelconfig) {
@@ -109,6 +112,7 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 		}
 		loadLoyaltyDatabaseProperties();
 		loadExternalVoucherDatabaseProperties();
+		loadPickupMessage();
 
 		// paneles auxiliares
 		for (PanelConfig c : m_panelconfig) {
@@ -119,6 +123,7 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 	private boolean saveProperties() {
 		AppConfig pending = config.copy();
 		boolean voucherNameChanged = paymentPanel.hasChanged();
+		boolean pickupMessageChanged = notificationsPanel.hasChanged();
 
 		// paneles auxiliares
 		for (PanelConfig c : m_panelconfig) {
@@ -127,6 +132,8 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 
 		try {
 			if (settingsSession == null) {
+				if (pickupMessageChanged)
+					throw new SQLException(AppLocal.getIntString("pickup.config.unavailable"));
 				preserveRecoveryVoucherName(config, pending, voucherNameChanged);
 				ConfigurationStore.saveForDatabaseRecovery(pending);
 				config.apply(pending);
@@ -149,6 +156,9 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 			settingsSession.begin();
 			try {
 				TerminalConfiguration.save(pending, settingsSession);
+				if (pickupMessageChanged)
+					com.openbravo.pos.inventory.PickupMessageSettings.save(settingsSession.getConnection(),
+							pending.getProperty(com.openbravo.pos.inventory.PickupMessageSettings.KEY));
 				BackupPolicy.save(settingsSession, "true".equals(pending.getProperty("backup.daily")), hour, retention,
 						owner);
 				if (loyaltyDataLogic != null || voucherNameChanged) {
@@ -171,6 +181,7 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 			pending.setProperty(LoyaltyStamps.ELIGIBLE_SPEND_PER_STAMP_KEY, null);
 			pending.setProperty(LoyaltyStamps.REDEMPTION_VALUE_KEY, null);
 			pending.setProperty(ExternalVoucher.NAME_KEY, null);
+			pending.setProperty(com.openbravo.pos.inventory.PickupMessageSettings.KEY, null);
 			ConfigurationStore.save(pending);
 			config.apply(pending);
 			for (PanelConfig c : m_panelconfig) {
@@ -189,6 +200,18 @@ public class JPanelConfiguration extends JPanel implements JPanelView {
 	static void preserveRecoveryVoucherName(AppConfig current, AppConfig pending, boolean edited) {
 		if (!edited) {
 			pending.setProperty(ExternalVoucher.NAME_KEY, current.getProperty(ExternalVoucher.NAME_KEY));
+		}
+	}
+
+	private void loadPickupMessage() {
+		try {
+			if (settingsSession == null)
+				throw new SQLException("Database unavailable");
+			config.setProperty(com.openbravo.pos.inventory.PickupMessageSettings.KEY,
+					com.openbravo.pos.inventory.PickupMessageSettings.load(settingsSession.getConnection()));
+			notificationsPanel.setAvailable(true);
+		} catch (SQLException ex) {
+			notificationsPanel.setAvailable(false);
 		}
 	}
 

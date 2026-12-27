@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.swing.JLabel;
+import javax.swing.JButton;
 import javax.swing.JTable;
 import javax.swing.KeyStroke;
 import javax.swing.SortOrder;
@@ -43,6 +44,44 @@ import javax.swing.table.TableRowSorter;
 import org.junit.jupiter.api.Test;
 
 class ReplenishmentCustomerWhatsAppTest {
+	@Test
+	void receivedOrderContactsUsePickupMessageWhileOtherContactsStayGeneric() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				Probe panel = fixture();
+				List<ReplenishmentEntry> rows = field(panel, "visibleRows", List.class);
+				ReplenishmentEntry entry = rows.get(0);
+				entry.status = "RECEIVED";
+				entry.customerId = "customer";
+				JTable table = field(panel, "table", JTable.class);
+				int column = table.convertColumnIndexToView(2);
+				click(table, 0, column, 0, MouseEvent.BUTTON1);
+				assertEquals(List.of("612345678"), panel.pickupPhones);
+				assertTrue(panel.opened.isEmpty());
+				table.setRowSelectionInterval(0, 0);
+				table.getActionMap().get("customerWhatsApp").actionPerformed(null);
+				assertEquals(2, panel.pickupPhones.size());
+				set(panel, "editingEntry", entry);
+				var show = ReplenishmentPanel.class.getDeclaredMethod("showNotification", ReplenishmentEntry.class);
+				show.setAccessible(true);
+				show.invoke(panel, entry);
+				JButton pickup = field(panel, "pickupWhatsApp", JButton.class);
+				assertTrue(pickup.isVisible());
+				assertFalse(field(panel, "detailCustomerWhatsApp", CustomerWhatsApp.class).isVisible());
+				pickup.doClick();
+				assertEquals(3, panel.pickupPhones.size());
+				entry.status = "ORDERED";
+				show.invoke(panel, entry);
+				assertFalse(pickup.isVisible());
+				assertTrue(field(panel, "detailCustomerWhatsApp", CustomerWhatsApp.class).isVisible());
+				click(table, 0, column, 0, MouseEvent.BUTTON1);
+				assertEquals(1, panel.opened.size());
+			} catch (Exception ex) {
+				throw new RuntimeException(ex);
+			}
+		});
+	}
+
 	@Test
 	void customerClickUsesClickedRowAfterSortingAndColumnReorderingWithoutChangingSelection() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
@@ -271,6 +310,12 @@ class ReplenishmentCustomerWhatsAppTest {
 
 	private static final class Probe extends ReplenishmentPanel {
 		private final List<URI> opened = new ArrayList<>();
+		private final List<String> pickupPhones = new ArrayList<>();
+
+		@Override
+		protected void openPickupWhatsApp(String phone) {
+			pickupPhones.add(phone);
+		}
 
 		@Override
 		protected void openCustomerWhatsApp(String phone) {

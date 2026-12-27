@@ -120,7 +120,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				ReplenishmentEntry pressed = pressedCustomer;
 				pressedCustomer = null;
 				if (plainLeft && contact == pressed && event.getClickCount() == 1)
-					openCustomerWhatsApp(contact.customerPhone);
+					openCustomerContact(contact);
 				return;
 			}
 			if (event.getID() == java.awt.event.MouseEvent.MOUSE_CLICKED && plainLeft && contact != null)
@@ -238,6 +238,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JTextArea detailHint;
 	private JTextArea detailNotification;
 	private JButton notifyCustomer;
+	private JButton pickupWhatsApp;
 	private JPanel notificationPanel;
 	private String draftSupplierId;
 	private JPanel selectionSuppliers;
@@ -406,6 +407,21 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 
 	protected void openCustomerWhatsApp(String phone) {
 		CustomerWhatsApp.open(this, phone);
+	}
+
+	private void openCustomerContact(ReplenishmentEntry entry) {
+		if ("RECEIVED".equals(entry.status) && entry.customerId != null)
+			openPickupWhatsApp(entry.customerPhone);
+		else
+			openCustomerWhatsApp(entry.customerPhone);
+	}
+
+	protected void openPickupWhatsApp(String phone) {
+		try {
+			CustomerWhatsApp.open(this, phone, PickupMessageSettings.load(app.getSession().getConnection()));
+		} catch (java.sql.SQLException ex) {
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("pickup.receipt.messageFailed"));
+		}
 	}
 	private static javax.swing.Icon warningDot() {
 		return new javax.swing.Icon() {
@@ -1169,7 +1185,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 						if (row >= 0 && row < table.getRowCount() && table.isRowSelected(row) && !isGroupRow(row)) {
 							ReplenishmentEntry entry = visibleRows.get(table.convertRowIndexToModel(row));
 							if (CustomerWhatsApp.linkFor(entry.customerPhone) != null)
-								openCustomerWhatsApp(entry.customerPhone);
+								openCustomerContact(entry);
 						}
 					}
 				});
@@ -2543,6 +2559,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		notificationPanel = new JPanel(new BorderLayout(0, 4));
 		notificationPanel.add(detailNotification, BorderLayout.NORTH);
 		notificationPanel.add(notifyCustomer, BorderLayout.CENTER);
+		pickupWhatsApp = new JButton(AppLocal.getIntString("customer.whatsapp.open"), PosIcons.whatsApp());
+		pickupWhatsApp.setName("replenishment.pickupWhatsApp");
+		RetailPOSTheme.touchHeight(pickupWhatsApp, 48);
+		enableEnter(pickupWhatsApp);
+		pickupWhatsApp.addActionListener(event -> {
+			if (editingEntry != null && pickupWhatsApp.isEnabled())
+				openPickupWhatsApp(editingEntry.customerPhone);
+		});
+		notificationPanel.add(pickupWhatsApp, BorderLayout.SOUTH);
 		nextStep = new JButton() {
 			@Override
 			public Dimension getPreferredSize() {
@@ -2848,8 +2873,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailSave.setVisible(dirty);
 		detailUndo.setVisible(dirty);
 		notifyCustomer.setEnabled(!dirty);
+		pickupWhatsApp.setEnabled(!dirty && CustomerWhatsApp.linkFor(editingEntry.customerPhone) != null);
 		notifyCustomer.setToolTipText(AppLocal
 				.getIntString(dirty ? "Replenishment.SaveBeforeNotification" : "Replenishment.NotificationHelp"));
+		pickupWhatsApp.setToolTipText(AppLocal.getIntString(dirty
+				? "Replenishment.SaveBeforeNotification"
+				: CustomerWhatsApp.linkFor(editingEntry.customerPhone) == null
+						? "pickup.receipt.missingPhone"
+						: "pickup.receipt.help"));
 		detailSave.getParent().revalidate();
 	}
 	private void changeCustomerNotification() {
@@ -2885,6 +2916,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 								: entry.notifierName));
 		detailNotification.setToolTipText(detailNotification.getText());
 		notifyCustomer.setVisible("RECEIVED".equals(entry.status) && entry.customerId != null);
+		pickupWhatsApp.setVisible("RECEIVED".equals(entry.status) && entry.customerId != null);
+		detailCustomerWhatsApp.setVisible(!pickupWhatsApp.isVisible());
 		notifyCustomer.setText(AppLocal.getIntString(
 				entry.notifiedAt == null ? "Replenishment.MarkNotified" : "Replenishment.UndoNotification"));
 		notificationPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, notificationPanel.getPreferredSize().height));

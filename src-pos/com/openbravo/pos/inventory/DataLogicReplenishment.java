@@ -401,6 +401,43 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 		}
 	}
 
+	/**
+	 * Exact receipt scope, reread to avoid displaying stale contact/status data.
+	 */
+	public List<ReplenishmentEntry> receivedCustomerOrders(List<String> ids) throws BasicException {
+		List<ReplenishmentEntry> result = new ArrayList<>();
+		try {
+			for (String id : ids) {
+				ReplenishmentEntry entry = get(id);
+				if (entry != null && "RECEIVED".equals(entry.status) && entry.customerId != null)
+					result.add(entry);
+			}
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+		return result;
+	}
+
+	/**
+	 * One customer confirmation is all-or-nothing, including stale-write guards.
+	 */
+	public void notifyCustomerOrders(List<ReplenishmentEntry> entries, String user) throws BasicException {
+		if (entries.isEmpty())
+			return;
+		String customer = entries.get(0).customerId;
+		new com.openbravo.data.loader.Transaction<Void>(session) {
+			@Override
+			public Void transact() throws BasicException {
+				for (ReplenishmentEntry entry : entries) {
+					if (customer == null || !customer.equals(entry.customerId))
+						throw new BasicException("Replenishment.NotificationChanged");
+					setCustomerNotified(entry, true, user);
+				}
+				return null;
+			}
+		}.execute();
+	}
+
 	// Status is validated against the fixed enum before constructing this
 	// expression.
 	// Put these assignments before CUSTOMER_ID: MySQL evaluates SET from left to
@@ -619,6 +656,8 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			String supplierId, String status, String user, boolean changeSupplier) throws BasicException {
 		try {
 			var expected = get(id);
+			if (expected == null)
+				throw new BasicException("Selected request changed; reload before saving");
 			updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, changeSupplier,
 					expected.updatedAt, expected.status);
 		} catch (SQLException ex) {
@@ -709,8 +748,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 						+ "LEFT JOIN CUSTOMERS CU ON CU.ID = R.CUSTOMER_ID WHERE R.ID=?")) {
 			ps.setString(1, id);
 			try (ResultSet rs = ps.executeQuery()) {
-				rs.next();
-				return read(rs, true);
+				return rs.next() ? read(rs, true) : null;
 			}
 		}
 	}

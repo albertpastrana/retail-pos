@@ -328,6 +328,8 @@ val fastTestPatterns = listOf(
 )
 
 val derbyTestPatterns = listOf(
+	"com.openbravo.pos.inventory.ReceiptNotificationIT.derby",
+	"com.openbravo.pos.inventory.ReceiptNotificationsUiTest",
 	"com.openbravo.pos.forms.ReplenishmentNotificationIT.derby",
 	"com.openbravo.pos.forms.ReplenishmentNotificationUiTest",
 	"com.openbravo.pos.sales.SaleCustomerActionsTest",
@@ -393,6 +395,8 @@ val derbyTestPatterns = listOf(
 )
 
 val externalDatabaseTestPatterns = listOf(
+	"com.openbravo.pos.inventory.ReceiptNotificationIT.mysql",
+	"com.openbravo.pos.inventory.ReceiptNotificationIT.postgres",
 	"com.openbravo.pos.forms.ReplenishmentNotificationIT.mysql",
 	"com.openbravo.pos.forms.ReplenishmentNotificationIT.postgres",
 	"com.openbravo.pos.forms.ProductStatisticsIT.mysql",
