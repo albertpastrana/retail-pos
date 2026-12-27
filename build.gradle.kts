@@ -331,6 +331,7 @@ val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.ReplenishmentNotificationIT.derby",
 	"com.openbravo.pos.forms.ReplenishmentNotificationUiTest",
 	"com.openbravo.pos.sales.SaleCustomerActionsTest",
+	"com.openbravo.pos.customers.CustomerFinderUiTest",
 	"com.openbravo.pos.forms.CustomerOrderPickupIT",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.browserFailureShowsSelectableLink",
 	"com.openbravo.pos.inventory.ReplenishmentCustomerWhatsAppTest",
