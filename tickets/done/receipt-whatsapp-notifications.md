@@ -6,10 +6,11 @@ Related: `tickets/done/customer-order-notification.md`, `tickets/done/batch-stoc
 
 ## Goal
 
-Before posting a receipt, the review identifies matching customer orders so
-staff can separate them. After posting, staff can open
-WhatsApp with a configurable generic message, and explicitly record notification
-without leaving the received-orders summary.
+Before posting a receipt, staff can review matching customer orders, open
+WhatsApp with a configurable generic message and explicitly stage notification
+marks from customer cards. Confirmation persists stock, received status and
+checked notification marks atomically; the post-receipt worklist handles any
+customers still unnotified.
 
 ## Context
 
@@ -23,8 +24,9 @@ without leaving the received-orders summary.
   strict writes and uncached reads. No schema migration is necessary.
 - Use the same message for received-order WhatsApp actions in Replenishment.
   Other customer-contact links remain generic.
-- Pending requests and unlinked manual requests are not auto-received. Match
-  only ordered product requests. Receive oldest customer requests first, at most
+- Unlinked manual requests are not auto-received. Match ordered product requests
+  first, then pending linked customer requests (the user may physically receive
+  an order that was never marked ordered). Receive oldest requests first, at most
   one request per received unit; store replenishment arrival does not reserve a
   customer unit. Return the exact affected IDs from the posting transaction.
 - Opening WhatsApp never marks notifications. Explicit confirmation records the
@@ -33,11 +35,18 @@ without leaving the received-orders summary.
 - Updated after the local preview: show customer-order matches during receipt
   review, before confirmation, not only in the final summary. This is read-only:
   no receipt, order or notification state changes until confirmation.
-- Review distinguishes ordered requests covered by the received units, pending
-  requests not yet ordered, and ordered requests without enough received units.
-  The latter two remain unchanged on posting. Do not silently hide these matches.
-- WhatsApp and notification recording remain after successful posting only;
-  cancelling/backing out of review cannot notify customers or mark orders received.
+- Review uses customer cards and labels, not selectable text fields. Each card
+  offers Open WhatsApp and an explicit Already notified checkbox for requests
+  covered by the incoming units, including pending linked customer requests.
+  Requests without enough units remain visible but cannot be notified here.
+- Opening WhatsApp never checks the box automatically. Checked notification
+  intent is kept in the current receipt draft and persisted atomically with
+  receipt confirmation, including the operator/time. Cancelling leaves database
+  stock/order/notification state unchanged. Draft checkboxes are not persisted
+  across application restarts; their label explicitly says "save on confirmation".
+- Posting revalidates the exact request/customer/status/version of checked
+  requests and that incoming units still cover them. Stale or uncovered marks
+  roll back the entire post instead of being silently dropped.
 - No scan-time popups/indicators.
   Missing/invalid phones are explained; existing customer editing remains the
   place to correct contact details. No automatic messages or WhatsApp API.
@@ -106,7 +115,7 @@ migration; received-order contacts in Replenishment reuse it. Generic customer
 contact links remain unchanged. Includes EN/ES/CA resources and database/UI tests.
 Submitted in PR #236. Pending pull-request review; not merged.
 
-## Review-stage follow-up
+## Initial review-stage follow-up (superseded below)
 
 - The receipt review now shows a read-only customer-order notice with names,
   products and the expected outcome before stock confirmation. Pending requests
@@ -124,3 +133,32 @@ Submitted in PR #236. Pending pull-request review; not merged.
   1/1.25/1.5/2 scales; rendered the actual receipt-review screen and inspected
   `build/receiving-ca-review.png`. Failure and empty-notice states are covered.
   Scoped disposable database containers have been removed again.
+
+## Customer-card follow-up
+
+- Replaced the review textarea with non-selectable JLabel customer cards. Each
+  customer has Open WhatsApp and an explicit Already notified checkbox with a
+  visible "saved on confirmation" explanation. Same-customer requests share one
+  handoff; invalid phones and insufficient units disable the appropriate actions.
+- Pending linked customer requests are now eligible after ordered requests, FIFO
+  within each status and limited to the actual incoming units. This covers the
+  user's observed pending-but-physically-received product. Pending store
+  replenishments and unlinked manual requests remain unchanged.
+- Notification checkboxes stage intent only. Confirmation locks and validates
+  request/customer/status/version, receives the covered orders and records
+  notification/operator/time in the stock transaction. Stale/uncovered requests
+  roll back stock, statuses and notifications. Draft marks can be unchecked or
+  explicitly cleared; they are not persisted across application restarts.
+- Opening WhatsApp refreshes the included orders/current phone and never checks
+  the box. When all received customer orders were marked during review, the
+  redundant post-confirmation notification worklist is skipped.
+- Formatting, lane coverage and 225 fast tests (one skipped) pass. Final focused
+  coverage passes eight Derby receipt/UI tests plus both MySQL/PostgreSQL tests.
+  The full 23-test external lane also passed during this follow-up. New assertions
+  cover pending-order notification, quantity/customer/version races, atomic stock
+  rollback, persisted notification metadata, explicit draft-only checkboxes and
+  the absence of selectable text components in review cards.
+- EN/ES/CA light/dark layouts and 1/1.25/1.5/2 scales pass. Reviewed the actual
+  Catalan receipt-review screenshot and Catalan dark customer-card rendering under
+  `build/reports/receipt-notifications/`. Confirmation stays beside the cards,
+  rather than being pushed below them. Disposable database containers removed.

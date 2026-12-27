@@ -96,6 +96,14 @@ class ReceiptNotificationIT {
 			assertNotNull(repo.get(receipt.id));
 			assertEquals("ORDERED", reload(data, first).status);
 			assertNull(reload(data, first).notifiedAt);
+			// A mark from a previous review cannot over-allocate reduced quantities.
+			repo.quantity(receipt.id, reviewLines.get(0).id, 1);
+			assertThrows(IllegalArgumentException.class, () -> repo.post(receipt.id, "2", List.of(preview.get(1))));
+			assertEquals("ORDERED", reload(data, first).status, "Failed post rolls back received statuses too");
+			assertEquals(0.0, stockUnits(connection, product), "Failed notification intent cannot post stock");
+			assertNull(reload(data, second).notifiedAt);
+			assertNotNull(repo.get(receipt.id));
+			repo.quantity(receipt.id, reviewLines.get(0).id, 2);
 			try (var ps = connection.prepareStatement("SELECT COUNT(*) FROM STOCKDIARY WHERE STOCKSESSION=?")) {
 				ps.setString(1, receipt.id);
 				try (var rows = ps.executeQuery()) {
@@ -147,6 +155,40 @@ class ReceiptNotificationIT {
 			assertNull(reload(data, later).notifiedAt);
 			assertThrows(BasicException.class,
 					() -> data.notifyCustomerOrders(List.of(reload(data, first), reload(data, later)), "2"));
+
+			// A pending linked customer request can be contacted from review as well.
+			var pendingReceipt = repo.open("Supplier", "Pending customer arrival", "0", "2");
+			receipts.add(pendingReceipt.id);
+			repo.scanProduct(pendingReceipt.id, product, product, 1, true);
+			var pendingReview = repo.previewCustomerOrders(repo.lines(pendingReceipt.id, false));
+			assertEquals(1, pendingReview.size());
+			assertTrue(pendingReview.get(0).included());
+			assertEquals("PENDING", pendingReview.get(0).status());
+			assertNull(reload(data, pending).notifiedAt, "Review and draft checkboxes do not write notifications");
+			data.updateDetails(pending.id, "Changed customer", customer + "-changed", "Other customer", "2");
+			assertThrows(IllegalArgumentException.class, () -> repo.post(pendingReceipt.id, "2", pendingReview));
+			assertEquals("PENDING", reload(data, pending).status);
+			assertNull(reload(data, pending).notifiedAt);
+			assertNotNull(repo.get(pendingReceipt.id));
+			assertEquals(3.0, stockUnits(connection, product));
+			data.updateDetails(pending.id, "", customer, "Clienta", "2");
+			var stalePending = repo.previewCustomerOrders(repo.lines(pendingReceipt.id, false));
+			try (var ps = connection.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET UPDATED_AT=? WHERE ID=?")) {
+				ps.setTimestamp(1, new Timestamp(stalePending.get(0).updatedAt().getTime() + 2000));
+				ps.setString(2, pending.id);
+				ps.executeUpdate();
+			}
+			assertThrows(IllegalArgumentException.class, () -> repo.post(pendingReceipt.id, "2", stalePending));
+			assertEquals(3.0, stockUnits(connection, product));
+			assertNull(reload(data, pending).notifiedAt);
+			var currentPending = repo.previewCustomerOrders(repo.lines(pendingReceipt.id, false));
+			assertEquals(List.of(pending.id), repo.post(pendingReceipt.id, "2", currentPending));
+			assertEquals("RECEIVED", reload(data, pending).status);
+			assertNotNull(reload(data, pending).notifiedAt);
+			assertEquals("2", reload(data, pending).notifiedBy);
+			assertNotNull(reload(data, pending).notifierName);
+			assertEquals(4.0, stockUnits(connection, product));
+			assertThrows(IllegalStateException.class, () -> repo.post(pendingReceipt.id, "2", currentPending));
 
 			String text = "Hola! Ja és aquí ☺\nGràcies! & fins aviat + 100%";
 			connection.setAutoCommit(false);
@@ -211,5 +253,15 @@ class ReceiptNotificationIT {
 
 	private static ReplenishmentEntry reload(DataLogicReplenishment data, ReplenishmentEntry entry) throws Exception {
 		return data.list("", "ALL", "ALL").stream().filter(row -> row.id.equals(entry.id)).findFirst().orElseThrow();
+	}
+
+	private static double stockUnits(java.sql.Connection connection, String product) throws Exception {
+		try (var ps = connection.prepareStatement("SELECT COALESCE(SUM(UNITS),0) FROM STOCKCURRENT WHERE PRODUCT=?")) {
+			ps.setString(1, product);
+			try (var rows = ps.executeQuery()) {
+				rows.next();
+				return rows.getDouble(1);
+			}
+		}
 	}
 }

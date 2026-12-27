@@ -125,7 +125,14 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private final JPanel listHeading = new JPanel(new BorderLayout(0, 8));
 	private final JPanel reviewOrders = new JPanel(new BorderLayout(0, 6));
 	private final JLabel reviewOrdersTitle = new JLabel(tr("receiving.customerOrders"));
-	private final JTextArea reviewOrdersDetails = new JTextArea(6, 30);
+	private final ReceiptOrderReviewPanel reviewOrderCards = new ReceiptOrderReviewPanel(this::openReviewWhatsApp,
+			this::markReviewNotified);
+	private final java.util.Map<String, StockSessionRepository.CustomerOrderPreview> reviewNotified = new java.util.LinkedHashMap<>();
+	private String reviewedSession;
+	private final JButton clearReviewNotified = button("receiving.clearNotificationDraft", () -> {
+		reviewNotified.clear();
+		refresh();
+	});
 	private boolean reviewOrdersFailed;
 	private final JLabel totals = new JLabel();
 	private final JLabel checked = new JLabel();
@@ -344,11 +351,29 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 				BorderFactory.createLineBorder(RetailPOSColors.border()), BorderFactory.createEmptyBorder(8, 8, 8, 8)));
 		reviewOrdersTitle.setForeground(RetailPOSColors.warning());
 		reviewOrders.add(reviewOrdersTitle, BorderLayout.NORTH);
-		reviewOrdersDetails.setName("receiving.customerOrders.details");
-		reviewOrdersDetails.setEditable(false);
-		reviewOrdersDetails.setLineWrap(true);
-		reviewOrdersDetails.setWrapStyleWord(true);
-		reviewOrders.add(new JScrollPane(reviewOrdersDetails), BorderLayout.CENTER);
+		JScrollPane orderScroll = new JScrollPane(reviewOrderCards) {
+			@Override
+			public Dimension getPreferredSize() {
+				Dimension size = super.getPreferredSize();
+				// Normally use a third of the screen, but allow one complete customer
+				// card (including both actions/help) up to half the available height.
+				int height = StockReceivingPanel.this.getHeight();
+				int firstCard = reviewOrderCards.getComponentCount() == 0
+						? 0
+						: reviewOrderCards.getComponent(0).getPreferredSize().height + 8;
+				int limit = Math.max(120, Math.max(height / 3, Math.min(height / 2, firstCard)));
+				size.height = Math.min(size.height, limit);
+				size.width = 0;
+				return size;
+			}
+		};
+		orderScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+		orderScroll.setBorder(BorderFactory.createEmptyBorder());
+		reviewOrderCards.setName("receiving.customerOrders.cards");
+		reviewOrders.add(orderScroll, BorderLayout.CENTER);
+		clearReviewNotified.setName("receiving.clearNotificationDraft");
+		clearReviewNotified.setVisible(false);
+		reviewOrders.add(clearReviewNotified, BorderLayout.SOUTH);
 		reviewOrders.setVisible(false);
 		listHeading.add(listHeader, BorderLayout.NORTH);
 		listHeading.add(reviewOrders, BorderLayout.CENTER);
@@ -543,7 +568,9 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	}
 
 	private void alignToolsWithTable() {
-		int topInset = compact ? 4 : listHeading.getPreferredSize().height + 4;
+		// In review, keep confirmation beside the customer cards rather than
+		// pushing every action below a potentially tall list of customer orders.
+		int topInset = compact ? 4 : (reviewing ? listHeader : listHeading).getPreferredSize().height + 4;
 		if (actions.getInsets().top != topInset)
 			actions.setBorder(BorderFactory.createEmptyBorder(topInset, 14, 4, 4));
 	}
@@ -788,7 +815,11 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private void refreshReviewOrders() {
 		reviewOrdersFailed = false;
 		reviewOrders.setVisible(false);
-		reviewOrdersDetails.setText("");
+		String currentSession = session == null ? null : session.id;
+		if (!java.util.Objects.equals(reviewedSession, currentSession)) {
+			reviewNotified.clear();
+			reviewedSession = currentSession;
+		}
 		if (!reviewing || session == null)
 			return;
 		try {
@@ -797,7 +828,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		} catch (SQLException ex) {
 			reviewOrdersFailed = true;
 			reviewOrdersTitle.setText(tr("receiving.customerOrders"));
-			reviewOrdersDetails.setText(tr("receiving.customerOrdersFailed"));
+			reviewOrderCards.showError();
 			reviewOrders.setVisible(true);
 			logger.log(Level.WARNING, "event=stock_receipt_review_orders_failed", ex);
 		}
@@ -805,19 +836,50 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 
 	private void showReviewOrders(List<StockSessionRepository.CustomerOrderPreview> matches) {
 		reviewOrdersTitle.setText(tr("receiving.customerOrders") + " (" + matches.size() + ")");
-		StringBuilder text = new StringBuilder(tr("receiving.customerOrdersHelp"));
-		for (StockSessionRepository.CustomerOrderPreview match : matches) {
-			String outcome = match.included()
-					? "receiving.customerOrderIncluded"
-					: "PENDING".equals(match.status())
-							? "receiving.customerOrderPending"
-							: "receiving.customerOrderShort";
-			text.append("\n\n").append(match.customer()).append(" — ").append(match.product()).append("\n")
-					.append(tr(outcome));
+		// Never silently discard a recorded draft mark. A stale/removed request is
+		// revalidated by posting and rolls back the transaction if it no longer fits.
+		reviewOrderCards.setOrders(matches, reviewNotified.keySet());
+		clearReviewNotified.setVisible(!reviewNotified.isEmpty());
+		reviewOrders.setVisible(!matches.isEmpty() || !reviewNotified.isEmpty());
+	}
+
+	private void markReviewNotified(List<StockSessionRepository.CustomerOrderPreview> orders, boolean notified) {
+		for (var order : orders) {
+			if (notified)
+				reviewNotified.put(order.id(), order);
+			else
+				reviewNotified.remove(order.id());
 		}
-		reviewOrdersDetails.setText(text.toString());
-		reviewOrdersDetails.setCaretPosition(0);
-		reviewOrders.setVisible(!matches.isEmpty());
+		clearReviewNotified.setVisible(!reviewNotified.isEmpty());
+		reviewOrders.revalidate();
+	}
+
+	private void openReviewWhatsApp(List<StockSessionRepository.CustomerOrderPreview> expected) {
+		if (expected.isEmpty() || session == null)
+			return;
+		try {
+			var current = repository.previewCustomerOrders(repository.lines(session.id, false));
+			String customer = expected.get(0).customerId();
+			var actual = current.stream()
+					.filter(order -> expected.stream().anyMatch(old -> old.id().equals(order.id()))).toList();
+			if (actual.size() != expected.size() || actual.stream()
+					.anyMatch(order -> !order.included() || !java.util.Objects.equals(customer, order.customerId()))) {
+				refresh();
+				warn(tr("receiving.customerOrdersChanged"));
+				return;
+			}
+			if (com.openbravo.pos.customers.CustomerWhatsApp.linkFor(actual.get(0).phone()) == null) {
+				refresh();
+				warn(tr("pickup.receipt.missingPhone"));
+				return;
+			}
+			com.openbravo.pos.customers.CustomerWhatsApp.open(this, actual.get(0).phone(),
+					PickupMessageSettings.load(app.getSession().getConnection()));
+		} catch (SQLException ex) {
+			warn(tr("pickup.receipt.messageFailed"));
+		} catch (IllegalStateException ex) {
+			sessionClosed();
+		}
 	}
 
 	private void drawActions(int unknown, int unticked) {
@@ -1095,12 +1157,15 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			return;
 		try {
 			logger.info("event=stock_receipt_post_start lines=" + lines.size());
-			List<String> receivedOrders = repository.post(session.id, app.getAppUserView().getUser().getId());
+			java.util.Set<String> markedNotifications = java.util.Set.copyOf(reviewNotified.keySet());
+			List<String> receivedOrders = repository.post(session.id, app.getAppUserView().getUser().getId(),
+					new java.util.ArrayList<>(reviewNotified.values()));
+			reviewNotified.clear();
 			logger.info("event=stock_receipt_post_success lines=" + lines.size());
 			session = null;
 			reviewing = false;
 			refresh();
-			if (receivedOrders.isEmpty())
+			if (receivedOrders.isEmpty() || markedNotifications.containsAll(receivedOrders))
 				JOptionPane.showMessageDialog(this, tr("receiving.posted"));
 			else
 				ReceiptNotificationsPanel.show(this, app, receivedOrders);
@@ -1108,7 +1173,9 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			sessionClosed();
 		} catch (IllegalArgumentException e) {
 			logger.warning("event=stock_receipt_post_rejected reason=" + e.getClass().getSimpleName());
-			warn(tr("receiving.postError") + " " + e.getMessage());
+			warn("Receipt customer orders changed".equals(e.getMessage())
+					? tr("receiving.customerOrdersChanged")
+					: tr("receiving.postError") + " " + e.getMessage());
 			refresh();
 		} catch (SQLException e) {
 			logger.log(Level.SEVERE, "event=stock_receipt_post_failed", e);
