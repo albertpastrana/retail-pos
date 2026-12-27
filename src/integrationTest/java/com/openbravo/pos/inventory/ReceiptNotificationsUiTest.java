@@ -27,6 +27,42 @@ import org.junit.jupiter.api.Test;
 
 class ReceiptNotificationsUiTest {
 	@Test
+	void failedReviewLookupIsVisibleAndCannotConfirmBlindly() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				java.sql.Connection offline = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
+						getClass().getClassLoader(), new Class<?>[]{java.sql.Connection.class},
+						(proxy, method, args) -> {
+							throw new java.sql.SQLException("offline");
+						});
+				StockReceivingPanel panel = new StockReceivingPanel();
+				StockSessionRepository.Line line = new StockSessionRepository.Line();
+				line.product = "product";
+				line.units = 1;
+				var fields = java.util.Map.of("repository", new StockSessionRepository(offline), "session",
+						new StockSessionRepository.Session(), "lines", List.of(line), "reviewing", true);
+				for (var value : fields.entrySet()) {
+					var field = StockReceivingPanel.class.getDeclaredField(value.getKey());
+					field.setAccessible(true);
+					field.set(panel, value.getValue());
+				}
+				var refresh = StockReceivingPanel.class.getDeclaredMethod("refreshReviewOrders");
+				refresh.setAccessible(true);
+				refresh.invoke(panel);
+				assertTrue(named(panel, "receiving.customerOrders", JPanel.class).isVisible());
+				assertEquals(AppLocal.getIntString("receiving.customerOrdersFailed"),
+						named(panel, "receiving.customerOrders.details", JTextArea.class).getText());
+				var actions = StockReceivingPanel.class.getDeclaredMethod("drawActions", int.class, int.class);
+				actions.setAccessible(true);
+				actions.invoke(panel, 0, 0);
+				assertFalse(named(panel, "receiving.post", JButton.class).isEnabled());
+			} catch (Exception ex) {
+				throw new RuntimeException(ex);
+			}
+		});
+	}
+
+	@Test
 	void handoffNeverMarksAndOnlyExplicitConfirmationMarksTheDisplayedCustomer() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 			try {
@@ -162,6 +198,33 @@ class ReceiptNotificationsUiTest {
 								assertFalse(message.isEnabled());
 								config.setAvailable(true);
 								assertTrue(message.isEnabled());
+								StockReceivingPanel receiving = new StockReceivingPanel();
+								JPanel notice = named(receiving, "receiving.customerOrders", JPanel.class);
+								assertFalse(notice.isVisible());
+								var showReview = StockReceivingPanel.class.getDeclaredMethod("showReviewOrders",
+										List.class);
+								showReview.setAccessible(true);
+								showReview.invoke(receiving,
+										List.of(new StockSessionRepository.CustomerOrderPreview("1",
+												"Samarreta blava · M", "Montserrat Ferrer", "ORDERED", true),
+												new StockSessionRepository.CustomerOrderPreview("2",
+														"Samarreta blava · M", "Anna", "PENDING", false),
+												new StockSessionRepository.CustomerOrderPreview("3",
+														"Samarreta blava · M", "Joana", "ORDERED", false)));
+								assertTrue(notice.isVisible(), "Alert is available before posting");
+								notice.setSize(640, 230);
+								layout(notice);
+								JTextArea reviewDetails = named(notice, "receiving.customerOrders.details",
+										JTextArea.class);
+								assertFalse(reviewDetails.isEditable());
+								for (String key : new String[]{"receiving.customerOrderIncluded",
+										"receiving.customerOrderPending", "receiving.customerOrderShort"})
+									assertTrue(reviewDetails.getText().contains(AppLocal.getIntString(key)));
+								assertTrue(reviewDetails.getText().contains("Montserrat Ferrer"));
+								JLabel title = (JLabel) notice.getComponent(0);
+								assertTrue(title.getWidth() >= title.getPreferredSize().width);
+								showReview.invoke(receiving, List.of());
+								assertFalse(notice.isVisible());
 								if (scale.equals("1") || scale.equals("2")) {
 									Path dir = Path.of("build/reports/receipt-notifications");
 									Files.createDirectories(dir);

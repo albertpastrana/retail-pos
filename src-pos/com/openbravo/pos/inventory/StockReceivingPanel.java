@@ -122,6 +122,11 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private final JPanel top = new JPanel(new BorderLayout(12, 6));
 	private final JPanel topActions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 0));
 	private final JPanel listHeader = new JPanel(new GridBagLayout());
+	private final JPanel listHeading = new JPanel(new BorderLayout(0, 8));
+	private final JPanel reviewOrders = new JPanel(new BorderLayout(0, 6));
+	private final JLabel reviewOrdersTitle = new JLabel(tr("receiving.customerOrders"));
+	private final JTextArea reviewOrdersDetails = new JTextArea(6, 30);
+	private boolean reviewOrdersFailed;
 	private final JLabel totals = new JLabel();
 	private final JLabel checked = new JLabel();
 	private final JComboBox<String> sort = new JComboBox<>(
@@ -334,7 +339,20 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		table.getColumnModel().getColumn(4).setCellEditor(new DefaultCellEditor(quantityEditor));
 		listHeader.setBorder(BorderFactory.createEmptyBorder(4, 4, 8, 4));
 		layoutListHeader(false);
-		list.add(listHeader, BorderLayout.NORTH);
+		reviewOrders.setName("receiving.customerOrders");
+		reviewOrders.setBorder(BorderFactory.createCompoundBorder(
+				BorderFactory.createLineBorder(RetailPOSColors.border()), BorderFactory.createEmptyBorder(8, 8, 8, 8)));
+		reviewOrdersTitle.setForeground(RetailPOSColors.warning());
+		reviewOrders.add(reviewOrdersTitle, BorderLayout.NORTH);
+		reviewOrdersDetails.setName("receiving.customerOrders.details");
+		reviewOrdersDetails.setEditable(false);
+		reviewOrdersDetails.setLineWrap(true);
+		reviewOrdersDetails.setWrapStyleWord(true);
+		reviewOrders.add(new JScrollPane(reviewOrdersDetails), BorderLayout.CENTER);
+		reviewOrders.setVisible(false);
+		listHeading.add(listHeader, BorderLayout.NORTH);
+		listHeading.add(reviewOrders, BorderLayout.CENTER);
+		list.add(listHeading, BorderLayout.NORTH);
 		JScrollPane tableScroll = new JScrollPane(table);
 		tableScroll.setColumnHeaderView(table.getTableHeader());
 		list.add(tableScroll, BorderLayout.CENTER);
@@ -525,7 +543,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	}
 
 	private void alignToolsWithTable() {
-		int topInset = compact ? 4 : listHeader.getPreferredSize().height + 4;
+		int topInset = compact ? 4 : listHeading.getPreferredSize().height + 4;
 		if (actions.getInsets().top != topInset)
 			actions.setBorder(BorderFactory.createEmptyBorder(topInset, 14, 4, 4));
 	}
@@ -723,6 +741,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			if (session != null)
 				session = repository.get(session.id);
 			lines = session == null ? List.of() : repository.lines(session.id, sort.getSelectedIndex() == 1);
+			refreshReviewOrders();
 			model.setRowCount(0);
 			int ticks = 0, unknown = 0;
 			double units = 0;
@@ -766,6 +785,41 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		}
 	}
 
+	private void refreshReviewOrders() {
+		reviewOrdersFailed = false;
+		reviewOrders.setVisible(false);
+		reviewOrdersDetails.setText("");
+		if (!reviewing || session == null)
+			return;
+		try {
+			List<StockSessionRepository.CustomerOrderPreview> matches = repository.previewCustomerOrders(lines);
+			showReviewOrders(matches);
+		} catch (SQLException ex) {
+			reviewOrdersFailed = true;
+			reviewOrdersTitle.setText(tr("receiving.customerOrders"));
+			reviewOrdersDetails.setText(tr("receiving.customerOrdersFailed"));
+			reviewOrders.setVisible(true);
+			logger.log(Level.WARNING, "event=stock_receipt_review_orders_failed", ex);
+		}
+	}
+
+	private void showReviewOrders(List<StockSessionRepository.CustomerOrderPreview> matches) {
+		reviewOrdersTitle.setText(tr("receiving.customerOrders") + " (" + matches.size() + ")");
+		StringBuilder text = new StringBuilder(tr("receiving.customerOrdersHelp"));
+		for (StockSessionRepository.CustomerOrderPreview match : matches) {
+			String outcome = match.included()
+					? "receiving.customerOrderIncluded"
+					: "PENDING".equals(match.status())
+							? "receiving.customerOrderPending"
+							: "receiving.customerOrderShort";
+			text.append("\n\n").append(match.customer()).append(" — ").append(match.product()).append("\n")
+					.append(tr(outcome));
+		}
+		reviewOrdersDetails.setText(text.toString());
+		reviewOrdersDetails.setCaretPosition(0);
+		reviewOrders.setVisible(!matches.isEmpty());
+	}
+
 	private void drawActions(int unknown, int unticked) {
 		actions.removeAll();
 		alignToolsWithTable();
@@ -798,7 +852,10 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 				code.requestFocusInWindow();
 			}));
 			JButton post = button("receiving.post", this::post);
-			post.setEnabled(unknown == 0 && !lines.isEmpty());
+			post.setName("receiving.post");
+			post.setEnabled(unknown == 0 && !lines.isEmpty() && !reviewOrdersFailed);
+			if (reviewOrdersFailed)
+				post.setToolTipText(tr("receiving.customerOrdersFailed"));
 			RetailPOSColors.primaryButton(post);
 			buttons.add(post);
 			actions.add(buttons, BorderLayout.SOUTH);
