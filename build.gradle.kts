@@ -445,7 +445,10 @@ tasks.register("verifyTestLaneCoverage") {
 }
 
 registerTestLane("fastTest", "Run tests that do not require a database service.", fastTestPatterns)
-registerTestLane("derbyTest", "Run tests backed by local, in-memory or temporary Derby.", derbyTestPatterns)
+registerTestLane("derbyTest", "Run tests backed by local, in-memory or temporary Derby.", derbyTestPatterns).configure {
+	// Bound retained embedded databases and Swing state without increasing the heap.
+	forkEvery = 1
+}
 registerTestLane("visualE2eTest", "Run the real Swing application on a desktop and capture every E2E step.", visualE2eTestPatterns).configure {
 	systemProperty("pos.e2e.exportDocsImages", providers.gradleProperty("exportDocsImages").orElse("false").get())
 }

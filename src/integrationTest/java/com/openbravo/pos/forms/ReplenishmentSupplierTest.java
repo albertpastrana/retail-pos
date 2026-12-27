@@ -16,15 +16,18 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 
 class ReplenishmentSupplierTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
 	@Test
 	void suppliersSurviveMigrationAndAssignmentAndOnlyIncludedPendingRequestsAdvance(@TempDir Path temporary)
 			throws Exception {
 		String url = "jdbc:derby:memory:replenishmentSupplier" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -76,7 +79,7 @@ class ReplenishmentSupplierTest {
 			assertEquals(3, data.list("", "ALL", "ALL", "NONE").size());
 			assertEquals(0, data.suppliers().size());
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 

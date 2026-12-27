@@ -3,6 +3,7 @@ package com.openbravo.pos.forms;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
@@ -29,13 +30,60 @@ import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ReplenishmentModesLayoutTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
+	@Test
+	void cleanupReleasesTimersWindowsAndMemoryDatabaseEvenWhenTestFails() throws Exception {
+		String url = "jdbc:derby:memory:replenishmentCleanup" + UUID.randomUUID() + ";create=true";
+		resources.openDatabase(url);
+		javax.swing.Timer timer = new javax.swing.Timer(60_000, event -> {
+		});
+		javax.swing.JDialog[] dialog = new javax.swing.JDialog[1];
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				ReplenishmentPanel panel = resources.newPanel();
+				Field timerField = ReplenishmentPanel.class.getDeclaredField("filterTimer");
+				timerField.setAccessible(true);
+				timerField.set(panel, timer);
+				timer.start();
+				if (!java.awt.GraphicsEnvironment.isHeadless()) {
+					dialog[0] = new javax.swing.JDialog();
+					dialog[0].pack();
+					assertTrue(dialog[0].isDisplayable());
+				}
+			} catch (Exception failure) {
+				throw new AssertionError(failure);
+			}
+		});
+		assertTrue(timer.isRunning());
+		assertThrows(IllegalStateException.class, () -> {
+			try {
+				throw new IllegalStateException("Simulated assertion/setup failure");
+			} finally {
+				resources.close();
+			}
+		});
+		assertFalse(timer.isRunning());
+		SwingUtilities.invokeAndWait(() -> {
+			if (dialog[0] != null)
+				assertFalse(dialog[0].isDisplayable());
+		});
+		java.sql.SQLException dropped = assertThrows(java.sql.SQLException.class,
+				() -> java.sql.DriverManager.getConnection(url.replace(";create=true", "")));
+		assertEquals("XJ004", dropped.getSQLState(), "Closing the fixture actually drops its memory DB");
+		resources.close(); // Cleanup is safe when both a finally block and JUnit call it.
+		assertThrows(IllegalArgumentException.class,
+				() -> resources.openDatabase("jdbc:derby:do-not-touch;create=true"));
+	}
+
 	@Test
 	void activePickupAndHistoryFiltersMatchCountsAcrossModesLocalesAndThemes() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentHistoryUI" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		Locale originalLocale = Locale.getDefault();
 		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
 		try {
@@ -92,7 +140,7 @@ class ReplenishmentModesLayoutTest {
 						user.setAdministrationMode(admin);
 						SwingUtilities.invokeAndWait(() -> {
 							try {
-								ReplenishmentPanel panel = new ReplenishmentPanel();
+								ReplenishmentPanel panel = resources.newPanel();
 								panel.init(app);
 								panel.activate();
 								JTable table = field(panel, "table", JTable.class);
@@ -171,7 +219,7 @@ class ReplenishmentModesLayoutTest {
 			}
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel panel = new ReplenishmentPanel();
+					ReplenishmentPanel panel = resources.newPanel();
 					panel.init(app);
 					panel.activate();
 					JTable table = field(panel, "table", JTable.class);
@@ -208,15 +256,14 @@ class ReplenishmentModesLayoutTest {
 		} finally {
 			AppLocal.setLocale(originalLocale);
 			UIManager.setLookAndFeel(originalTheme);
-			session.close();
+			resources.close();
 		}
 	}
 
 	@Test
 	void savingRequestsKeepsTextFilterForExistingAndNewRequests() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentSaveSearch" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -257,7 +304,7 @@ class ReplenishmentModesLayoutTest {
 					for (boolean admin : new boolean[]{false, true}) {
 						user.setAdministrationMode(admin);
 						for (boolean customerOrder : new boolean[]{false, true}) {
-							ReplenishmentPanel panel = new ReplenishmentPanel();
+							ReplenishmentPanel panel = resources.newPanel();
 							panel.init(app);
 							panel.activate();
 							javax.swing.JTextField search = field(panel, "search", javax.swing.JTextField.class);
@@ -306,7 +353,7 @@ class ReplenishmentModesLayoutTest {
 				}
 			});
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 
@@ -328,8 +375,7 @@ class ReplenishmentModesLayoutTest {
 	@Test
 	void selectedRequestRemainsVisibleWhenDetailDockNarrowsScrolledList() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentScroll" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -363,7 +409,7 @@ class ReplenishmentModesLayoutTest {
 			JTable[] table = new JTable[1];
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					panel[0] = new ReplenishmentPanel();
+					panel[0] = resources.newPanel();
 					panel[0].init(app);
 					panel[0].activate();
 					panel[0].setSize(1000, 480);
@@ -400,7 +446,7 @@ class ReplenishmentModesLayoutTest {
 				}
 			});
 		} finally {
-			session.close();
+			resources.close();
 		}
 	}
 
@@ -416,10 +462,9 @@ class ReplenishmentModesLayoutTest {
 	@Test
 	void salesAndAdministrationRebuildFromApplicationMode() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentModes" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
 		Locale originalLocale = Locale.getDefault();
 		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -465,7 +510,7 @@ class ReplenishmentModesLayoutTest {
 					AppLocal.setLocale(locale);
 					SwingUtilities.invokeAndWait(() -> {
 						try {
-							ReplenishmentPanel panel = new ReplenishmentPanel();
+							ReplenishmentPanel panel = resources.newPanel();
 							panel.init(app);
 							user.setAdministrationMode(false);
 							panel.activate();
@@ -551,7 +596,7 @@ class ReplenishmentModesLayoutTest {
 		} finally {
 			AppLocal.setLocale(originalLocale);
 			UIManager.setLookAndFeel(originalTheme);
-			session.close();
+			resources.close();
 		}
 	}
 	private static void assertSales(ReplenishmentPanel panel) throws Exception {
@@ -758,7 +803,12 @@ class ReplenishmentModesLayoutTest {
 	private static void capture(ReplenishmentPanel panel, Path directory, String mode, javax.swing.LookAndFeel theme,
 			Locale locale, int width) throws Exception {
 		BufferedImage image = new BufferedImage(width, 750, BufferedImage.TYPE_INT_RGB);
-		panel.paint(image.getGraphics());
+		java.awt.Graphics2D graphics = image.createGraphics();
+		try {
+			panel.paint(graphics);
+		} finally {
+			graphics.dispose();
+		}
 		ImageIO.write(image, "png", directory.resolve(mode + "-" + (theme instanceof FlatDarkLaf ? "dark" : "light")
 				+ "-" + locale.getLanguage() + "-" + width + ".png").toFile());
 	}

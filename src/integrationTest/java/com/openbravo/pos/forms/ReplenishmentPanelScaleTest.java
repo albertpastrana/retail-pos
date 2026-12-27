@@ -21,16 +21,19 @@ import javax.swing.AbstractButton;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
 class ReplenishmentPanelScaleTest {
+	@RegisterExtension
+	final ReplenishmentTestResources resources = new ReplenishmentTestResources();
+
 	@Test
 	void buttonTextAndIconFitAfterScaling() throws Exception {
 		String previousScale = System.getProperty("flatlaf.uiScale");
 		Locale previousLocale = Locale.getDefault();
 		javax.swing.LookAndFeel previousTheme = UIManager.getLookAndFeel();
 		String url = "jdbc:derby:memory:replenishmentScale" + UUID.randomUUID() + ";create=true";
-		DatabaseMigrator.migrate(url, null, null);
-		Session session = new Session(url, null, null);
+		Session session = resources.openDatabase(url);
 		try {
 			DataLogicReplenishment data = new DataLogicReplenishment();
 			data.init(session);
@@ -65,7 +68,7 @@ class ReplenishmentPanelScaleTest {
 			AppLocal.setLocale(new Locale("ca"));
 			SwingUtilities.invokeAndWait(() -> {
 				try {
-					ReplenishmentPanel panel = new ReplenishmentPanel();
+					ReplenishmentPanel panel = resources.newPanel();
 					panel.init(app);
 					panel.activate();
 					panel.setSize(980, 750);
@@ -105,7 +108,7 @@ class ReplenishmentPanelScaleTest {
 					AppLocal.setLocale(new Locale(language));
 					SwingUtilities.invokeAndWait(() -> {
 						try {
-							ReplenishmentPanel panel = new ReplenishmentPanel();
+							ReplenishmentPanel panel = resources.newPanel();
 							panel.init(app);
 							panel.activate();
 							AbstractButton history = namedButton(panel, "replenishment.filter.HISTORY");
@@ -148,7 +151,7 @@ class ReplenishmentPanelScaleTest {
 			AppLocal.setLocale(previousLocale);
 			UIManager.setLookAndFeel(previousTheme);
 			RetailPOSTheme.applyFonts();
-			session.close();
+			resources.close();
 		}
 	}
 	private static AbstractButton namedButton(Container root, String name) {
