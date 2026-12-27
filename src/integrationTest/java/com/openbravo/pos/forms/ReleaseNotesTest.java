@@ -24,7 +24,8 @@ class ReleaseNotesTest {
 	@Test
 	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
 		ReleaseNotes notes = new ReleaseNotes();
-		assertThat(notes.versions()).containsExactly("3.6.0", "3.5.0", "3.4.0", "3.3.0", "3.2.0", "3.1.0", "3.0.0");
+		assertThat(notes.versions()).containsExactly("3.6.1", "3.6.0", "3.5.0", "3.4.0", "3.3.0", "3.2.0", "3.1.0",
+				"3.0.0");
 		ReleaseNotes.Note english = notes.note("3.1.0", Locale.ENGLISH);
 		assertThat(english.markdown()).contains("Back up the shop database before upgrading.");
 		assertThat(english.summary())
@@ -33,6 +34,15 @@ class ReleaseNotesTest {
 				.doesNotContain("Managers can rename it", "Portable packages");
 		for (String language : new String[]{"ca", "es", "en"}) {
 			Locale locale = Locale.forLanguageTag(language);
+			ReleaseNotes.Note patch = notes.note("3.6.1", locale);
+			assertThat(patch.language()).isEqualTo(language);
+			String patchLead = switch (language) {
+				case "ca" -> "Obre Reposició sense bloquejos i mantén visible el filtre seleccionat.";
+				case "es" -> "Abre Reposición sin bloqueos y mantén visible el filtro seleccionado.";
+				default -> "Open Replenishment without freezes and keep the selected filter visible.";
+			};
+			assertThat(patch.markdown()).contains(patchLead, "3.5.0", "3.6.0", "V66", "V67", "StackOverflowError");
+			assertThat(patch.summary()).contains(patchLead);
 			ReleaseNotes.Note release = notes.note("3.6.0", locale);
 			assertThat(release.language()).isEqualTo(language);
 			String releaseLead = switch (language) {
