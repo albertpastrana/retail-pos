@@ -54,3 +54,22 @@ inside doLayout. Layout, selected-filter visibility and existing offscreen UI
 coverage are preserved. Includes a dedicated native-viewport test and test-lane
 registration. Implemented independently of the WhatsApp PR, from origin/main
 e0f1dd8b; pending PR review, not merged.
+
+## Release follow-up
+
+- The same exception was observed again on 3.6.0 when opening Replenishment.
+  PR #237 had not been merged, so the version tag did not include this fix.
+- Rebased the existing correction onto freshly fetched origin/main 3fa7def8.
+  Resolved only the test-lane registration conflict, retaining all newer tests.
+  No duplicate fix or production database access is needed.
+- The v3.6.0 release run 52158960796 did not publish. Its ARM job never acquired
+  a hosted runner; GitHub's annotations report macOS arm64 capacity constraints.
+  Other platform packages and integration checks passed. This is separate from
+  the confirmed Swing bug, not an ARM compilation failure.
+- Do not rerun publication of the known-broken v3.6.0 tag. Keep the existing
+  immutable tag; prepare a corrected version after the fix is approved and merged.
+- Post-rebase `spotlessApply`, `check`, `verifyTestLaneCoverage`, all
+  `*Replenishment*` Derby tests (including the native-viewport regression) and
+  `fastTest` passed. Native macOS emitted AWT accessibility peer warnings during
+  the broader UI suite, but no test failed. Physical interaction and a production
+  application relaunch were not performed. Rebased-head CI remains the merge gate.
