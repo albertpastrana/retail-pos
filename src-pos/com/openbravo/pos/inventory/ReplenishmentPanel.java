@@ -3100,16 +3100,43 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		if (status == null || editingEntry == null)
 			return;
 		String id = editingEntry.id;
+		String previousStatus = editingEntry.status;
+		CustomerInfo customer = formCustomer;
 		try {
 			data.updateDetailsSupplierAndStatus(id, detailNote.getText().trim(),
 					formCustomer == null ? null : formCustomer.getId(),
 					formCustomer == null ? null : customerDisplayName(formCustomer), draftSupplierId, status,
 					app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
 			load(search.getText(), false, id);
+			offerReceivedWhatsApp(previousStatus, status, customer);
 		} catch (BasicException ex) {
 			logStatusFailure("next-step", status, id, ex);
 			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.StatusUpdateFailed"));
 		}
+	}
+	private void offerReceivedWhatsApp(String previousStatus, String status, CustomerInfo customer) {
+		if (!("PENDING".equals(previousStatus) || "ORDERED".equals(previousStatus)) || !"RECEIVED".equals(status)
+				|| customer == null || CustomerWhatsApp.linkFor(customer.getPhone()) == null)
+			return;
+		JButton later = new JButton(AppLocal.getIntString("Replenishment.NotNow"));
+		JButton open = new JButton(AppLocal.getIntString("customer.whatsapp.open"), PosIcons.whatsApp());
+		for (JButton button : new JButton[]{later, open}) {
+			RetailPOSTheme.touchHeight(button, 48);
+			enableEnter(button);
+		}
+		JOptionPane pane = new JOptionPane(AppLocal.getIntString("Replenishment.ReceivedWhatsAppPrompt"),
+				JOptionPane.QUESTION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, new Object[]{later, open}, later);
+		later.addActionListener(event -> pane.setValue(JOptionPane.NO_OPTION));
+		open.addActionListener(event -> pane.setValue(JOptionPane.YES_OPTION));
+		JDialog dialog = pane.createDialog(this, AppLocal.getIntString("Replenishment.FormReceived"));
+		dialog.getRootPane().setDefaultButton(later);
+		try {
+			dialog.setVisible(true);
+		} finally {
+			dialog.dispose();
+		}
+		if (Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue()))
+			openPickupWhatsApp(customer.getPhone());
 	}
 	private void markSelectedPending() {
 		List<ReplenishmentEntry> selected = selectedEntries();
@@ -3257,10 +3284,14 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				load(search.getText(), false);
 			} else {
 				String id = editingEntry.id;
+				String previousStatus = editingEntry.status;
+				String savedStatus = formStatus;
+				CustomerInfo customer = formCustomer;
 				data.updateDetailsAndStatus(id, formNoteArea.getText().trim(), customerId,
 						formCustomer == null ? null : customerDisplayName(formCustomer), formStatus,
 						app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
 				load(search.getText(), false, id);
+				offerReceivedWhatsApp(previousStatus, savedStatus, customer);
 			}
 		} catch (BasicException ex) {
 			logStatusFailure("save", formStatus, editingEntry == null ? null : editingEntry.id, ex);
