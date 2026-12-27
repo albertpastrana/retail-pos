@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.openbravo.pos.customers.CustomerWhatsApp;
+import com.openbravo.pos.customers.CustomerInfo;
+import com.openbravo.basic.BasicException;
 import com.openbravo.pos.customers.DataLogicCustomers;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.AppView;
@@ -18,6 +20,8 @@ import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Window;
+import java.awt.event.WindowEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.font.TextAttribute;
@@ -32,6 +36,8 @@ import java.util.List;
 import java.util.Locale;
 import javax.imageio.ImageIO;
 import javax.swing.JLabel;
+import javax.swing.JDialog;
+import javax.swing.Timer;
 import javax.swing.JButton;
 import javax.swing.JTable;
 import javax.swing.KeyStroke;
@@ -44,6 +50,237 @@ import javax.swing.table.TableRowSorter;
 import org.junit.jupiter.api.Test;
 
 class ReplenishmentCustomerWhatsAppTest {
+	@Test
+	void successfulManualReceiptOffersWhatsAppOnlyAfterSavingWithoutRecordingNotification() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				for (boolean form : new boolean[]{false, true}) {
+					for (String previous : new String[]{"PENDING", "ORDERED"}) {
+						for (String action : new String[]{"open", "later", "close"}) {
+							Probe panel = fixture();
+							StatusData data = prepareStatusChange(panel, previous, "612345678");
+							int dialogs = changeStatus(panel, data, form, "RECEIVED", action, false, false);
+							assertEquals(1, dialogs);
+							assertEquals("RECEIVED", data.savedStatus);
+							assertEquals("open".equals(action) ? List.of("612345678") : List.of(), panel.pickupPhones);
+							assertEquals(1, data.writes);
+							assertTrue(panel.opened.isEmpty(), "Must reuse the configured pickup-message path");
+						}
+					}
+				}
+			} catch (Exception ex) {
+				throw new RuntimeException(ex);
+			}
+		});
+	}
+
+	@Test
+	void failedWritesOtherTransitionsAndIneligibleContactsNeverOfferWhatsApp() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				for (boolean form : new boolean[]{false, true}) {
+					for (String[] scenario : new String[][]{{"PENDING", "ORDERED", "612345678"},
+							{"RECEIVED", "RECEIVED", "612345678"}, {"RECEIVED", "DELIVERED", "612345678"},
+							{"DELIVERED", "RECEIVED", "612345678"}, {"RECEIVED", "PENDING", "612345678"},
+							{"PENDING", "RECEIVED", null}, {"PENDING", "RECEIVED", "123"},
+							{"PENDING", "RECEIVED", "no-customer"}, {"PENDING", "RECEIVED", "failed"},
+							{"ORDERED", "RECEIVED", "stale"}}) {
+						Probe panel = fixture();
+						StatusData data = prepareStatusChange(panel, scenario[0], scenario[2]);
+						data.fail = "failed".equals(scenario[2]) || "stale".equals(scenario[2]);
+						if (data.fail)
+							field(panel, "formCustomer", CustomerInfo.class).setPhone("612345678");
+						assertEquals(0, changeStatus(panel, data, form, scenario[1], "close", false, false));
+						assertTrue(panel.pickupPhones.isEmpty());
+						assertEquals(data.fail ? null : scenario[1], data.savedStatus);
+					}
+				}
+			} catch (Exception ex) {
+				throw new RuntimeException(ex);
+			}
+		});
+	}
+
+	@Test
+	void receiptPromptRendersWithSafeKeyboardDefaultInThreeLanguagesAndBothThemes() throws Exception {
+		Locale original = Locale.getDefault();
+		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		String originalScale = System.getProperty("flatlaf.uiScale");
+		try {
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					RetailPOSTheme.registerDefaultsSource();
+					for (String scale : new String[]{"1", "1.25", "1.5", "2"}) {
+						System.setProperty("flatlaf.uiScale", scale);
+						for (boolean dark : new boolean[]{false, true}) {
+							UIManager.setLookAndFeel(dark ? new FlatDarkLaf() : new FlatLightLaf());
+							RetailPOSTheme.applyFonts();
+							for (String language : new String[]{"en", "es", "ca"}) {
+								AppLocal.setLocale(Locale.forLanguageTag(language));
+								Probe panel = fixture();
+								StatusData data = prepareStatusChange(panel, "PENDING", "612345678");
+								assertEquals(1, changeStatus(panel, data, false, "RECEIVED", "later", true, dark));
+								assertTrue(panel.pickupPhones.isEmpty());
+							}
+						}
+					}
+				} catch (Exception ex) {
+					throw new RuntimeException(ex);
+				}
+			});
+		} finally {
+			AppLocal.setLocale(original);
+			if (originalScale == null)
+				System.clearProperty("flatlaf.uiScale");
+			else
+				System.setProperty("flatlaf.uiScale", originalScale);
+			UIManager.setLookAndFeel(originalTheme);
+		}
+	}
+
+	private static StatusData prepareStatusChange(Probe panel, String status, String phone) throws Exception {
+		StatusData data = new StatusData();
+		set(panel, "data", data);
+		ReplenishmentEntry entry = new ReplenishmentEntry();
+		entry.id = "request";
+		entry.status = status;
+		entry.updatedAt = new java.util.Date();
+		CustomerInfo customer = new CustomerInfo("customer");
+		customer.setName("Anna");
+		customer.setPhone(phone);
+		if (!"no-customer".equals(phone))
+			entry.customerId = customer.getId();
+		set(panel, "editingEntry", entry);
+		set(panel, "formCustomer", entry.customerId == null ? null : customer);
+		set(panel, "loading", false);
+		return data;
+	}
+
+	private static int changeStatus(Probe panel, StatusData data, boolean form, String status, String action,
+			boolean render, boolean dark) throws Exception {
+		int[] prompts = {0};
+		Throwable[] failure = {null};
+		Timer closer = new Timer(20, event -> {
+			for (Window window : Window.getWindows()) {
+				if (!(window instanceof JDialog dialog) || !dialog.isShowing())
+					continue;
+				try {
+					boolean prompt = AppLocal.getIntString("Replenishment.FormReceived").equals(dialog.getTitle());
+					if (prompt) {
+						prompts[0]++;
+						assertEquals("RECEIVED", data.savedStatus, "Receipt must already be saved");
+						JButton safe = button(dialog, AppLocal.getIntString("Replenishment.NotNow"));
+						JButton open = button(dialog, AppLocal.getIntString("customer.whatsapp.open"));
+						assertNotNull(safe);
+						assertNotNull(open);
+						assertEquals(safe, dialog.getRootPane().getDefaultButton());
+						assertTrue(safe.isFocusable());
+						assertTrue(open.isFocusable());
+						if (render) {
+							for (JButton button : List.of(safe, open)) {
+								assertTrue(button.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48));
+								assertTrue(button.getWidth() >= button.getPreferredSize().width);
+								assertTrue(button.getHeight() >= button.getPreferredSize().height);
+							}
+							BufferedImage image = new BufferedImage(dialog.getWidth(), dialog.getHeight(),
+									BufferedImage.TYPE_INT_RGB);
+							var graphics = image.createGraphics();
+							dialog.printAll(graphics);
+							graphics.dispose();
+							Path directory = Path.of("build/reports/order-received-whatsapp");
+							Files.createDirectories(directory);
+							ImageIO.write(image, "png", directory.resolve(Locale.getDefault().getLanguage() + "-" + dark
+									+ "-" + System.getProperty("flatlaf.uiScale", "1") + ".png").toFile());
+						}
+						if ("open".equals(action))
+							open.doClick();
+						else if ("later".equals(action))
+							safe.doClick();
+						else
+							dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
+					} else {
+						assertTrue(data.fail, "Unexpected error dialog");
+						dialog.dispose();
+					}
+				} catch (Throwable ex) {
+					failure[0] = ex;
+					dialog.dispose();
+				}
+			}
+		});
+		closer.start();
+		try {
+			if (form) {
+				set(panel, "formStatus", status);
+				var save = ReplenishmentPanel.class.getDeclaredMethod("saveForm");
+				save.setAccessible(true);
+				save.invoke(panel);
+			} else {
+				var step = ReplenishmentPanel.class.getDeclaredMethod("applyDetailStep", String.class);
+				step.setAccessible(true);
+				step.invoke(panel, status);
+			}
+		} finally {
+			closer.stop();
+		}
+		if (failure[0] != null)
+			throw new AssertionError(failure[0]);
+		return prompts[0];
+	}
+
+	private static JButton button(Container parent, String text) {
+		for (Component child : parent.getComponents()) {
+			if (child instanceof JButton button && text.equals(button.getText()))
+				return button;
+			if (child instanceof Container container) {
+				JButton result = button(container, text);
+				if (result != null)
+					return result;
+			}
+		}
+		return null;
+	}
+
+	private static final class StatusData extends DataLogicReplenishment {
+		private boolean fail;
+		private String savedStatus;
+		private int writes;
+
+		@Override
+		public void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
+				String supplierId, String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus)
+				throws BasicException {
+			writes++;
+			if (fail)
+				throw new BasicException("Stale request");
+			savedStatus = status;
+		}
+
+		@Override
+		public void updateDetailsAndStatus(String id, String note, String customerId, String customerName,
+				String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus)
+				throws BasicException {
+			updateDetailsSupplierAndStatus(id, note, customerId, customerName, null, status, user, expectedUpdatedAt,
+					expectedStatus);
+		}
+
+		@Override
+		public List<ReplenishmentEntry> list(String search, String type, String status, String supplierId) {
+			return List.of();
+		}
+
+		@Override
+		public List<ReplenishmentEntry> list(String search, String type, String status, String supplierId,
+				java.util.Date since) {
+			return List.of();
+		}
+
+		@Override
+		public void setCustomerNotified(ReplenishmentEntry entry, boolean notified, String user) {
+			throw new AssertionError("Opening WhatsApp must never record a notification");
+		}
+	}
+
 	@Test
 	void receivedOrderContactsUsePickupMessageWhileOtherContactsStayGeneric() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
