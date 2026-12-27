@@ -24,7 +24,7 @@ class ReleaseNotesTest {
 	@Test
 	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
 		ReleaseNotes notes = new ReleaseNotes();
-		assertThat(notes.versions()).containsExactly("3.5.0", "3.4.0", "3.3.0", "3.2.0", "3.1.0", "3.0.0");
+		assertThat(notes.versions()).containsExactly("3.6.0", "3.5.0", "3.4.0", "3.3.0", "3.2.0", "3.1.0", "3.0.0");
 		ReleaseNotes.Note english = notes.note("3.1.0", Locale.ENGLISH);
 		assertThat(english.markdown()).contains("Back up the shop database before upgrading.");
 		assertThat(english.summary())
@@ -33,6 +33,17 @@ class ReleaseNotesTest {
 				.doesNotContain("Managers can rename it", "Portable packages");
 		for (String language : new String[]{"ca", "es", "en"}) {
 			Locale locale = Locale.forLanguageTag(language);
+			ReleaseNotes.Note release = notes.note("3.6.0", locale);
+			assertThat(release.language()).isEqualTo(language);
+			String releaseLead = switch (language) {
+				case "ca" ->
+					"Gestiona els comptes de clients, la recollida de comandes i els avisos d’arribada en un mateix flux.";
+				case "es" ->
+					"Gestiona las cuentas de clientes, la recogida de pedidos y los avisos de llegada en un mismo flujo.";
+				default -> "Manage customer accounts, order pickup and arrival notifications from one workflow.";
+			};
+			assertThat(release.markdown()).contains(releaseLead, "3.5.0", "V66", "V67");
+			assertThat(release.summary()).contains(releaseLead);
 			ReleaseNotes.Note latest = notes.note("3.5.0", locale);
 			assertThat(latest.language()).isEqualTo(language);
 			String latestLead = switch (language) {
