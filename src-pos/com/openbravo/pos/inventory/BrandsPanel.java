@@ -144,8 +144,8 @@ public class BrandsPanel extends JPanel implements JPanelView, BeanFactoryApp {
 		if (selected < 0)
 			return;
 		String oldName = model.rows.get(table.convertRowIndexToModel(selected)).name();
-		Object entered = JOptionPane.showInputDialog(this, tr("brands.newName"), tr("brands.rename"),
-				JOptionPane.PLAIN_MESSAGE, null, null, oldName);
+		Object entered = JConfirmationDialog.showInput(this, tr("brands.newName"), tr("brands.rename"),
+				JOptionPane.PLAIN_MESSAGE, tr("confirm.cancel"), tr("brands.confirm"), null, oldName);
 		if (entered == null)
 			return;
 		try {
@@ -154,9 +154,9 @@ public class BrandsPanel extends JPanel implements JPanelView, BeanFactoryApp {
 			if (preview.ruleConflict()) {
 				String source = AppLocal.getIntString("brands.keepRule", preview.oldName());
 				String target = AppLocal.getIntString("brands.keepRule", preview.newName());
-				Object answer = JOptionPane.showInputDialog(this, tr("brands.ruleConflict"), tr("brands.rename"),
-						JOptionPane.WARNING_MESSAGE, null, new Object[]{tr("confirm.cancel"), source, target},
-						tr("confirm.cancel"));
+				Object answer = JConfirmationDialog.showInput(this, tr("brands.ruleConflict"), tr("brands.rename"),
+						JOptionPane.WARNING_MESSAGE, tr("confirm.cancel"), AppLocal.getIntString("Button.OK"),
+						new Object[]{source, target}, null);
 				if (source.equals(answer))
 					choice = BrandService.RuleChoice.KEEP_SOURCE;
 				else if (target.equals(answer))

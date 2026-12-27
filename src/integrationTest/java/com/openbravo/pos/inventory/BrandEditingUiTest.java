@@ -325,11 +325,10 @@ class BrandEditingUiTest {
 				for (java.awt.Window window : java.awt.Window.getWindows()) {
 					if (!(window instanceof JDialog dialog) || !dialog.isShowing())
 						continue;
-					List<JOptionPane> panes = components(dialog, JOptionPane.class);
-					if (!panes.isEmpty() && panes.get(0).getWantsInput()) {
-						JOptionPane pane = panes.get(0);
-						pane.setInputValue("Massana");
-						pane.setValue(JOptionPane.OK_OPTION);
+					List<JTextField> inputs = components(dialog, JTextField.class);
+					if (!inputs.isEmpty()) {
+						inputs.get(0).setText("Massana");
+						inputs.get(0).postActionEvent();
 					} else {
 						assertEquals(AppLocal.getIntString("confirm.cancel"),
 								dialog.getRootPane().getDefaultButton().getText());

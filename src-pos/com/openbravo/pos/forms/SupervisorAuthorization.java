@@ -4,10 +4,9 @@ import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.JOptionPane;
-
 import com.openbravo.basic.BasicException;
 import com.openbravo.beans.JPasswordDialog;
+import com.openbravo.data.gui.JConfirmationDialog;
 
 /** Authorizes one privileged operation without changing the active seller. */
 public final class SupervisorAuthorization {
@@ -46,9 +45,9 @@ public final class SupervisorAuthorization {
 			return false;
 		}
 
-		AppUser supervisor = (AppUser) JOptionPane.showInputDialog(parent, operation,
-				AppLocal.getIntString("title.supervisorauthorization"), JOptionPane.QUESTION_MESSAGE, null,
-				supervisors.toArray(), supervisors.get(0));
+		AppUser supervisor = (AppUser) JConfirmationDialog.showInput(parent, operation,
+				AppLocal.getIntString("title.supervisorauthorization"), AppLocal.getIntString("confirm.cancel"),
+				AppLocal.getIntString("Button.OK"), supervisors.toArray(), supervisors.get(0));
 		if (supervisor == null) {
 			return false;
 		}

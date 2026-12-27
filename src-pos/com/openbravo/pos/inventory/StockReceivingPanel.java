@@ -1119,13 +1119,12 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	}
 
 	private static boolean confirmDiscard(Component parent, StockSessionRepository.Session receipt) {
-		Object[] options = {tr("receiving.keep"), tr("receiving.discard")};
 		// Bound the message width so long supplier names and references wrap on a till.
 		JLabel message = new JLabel("<html><div style='width:300px'>"
 				+ html(AppLocal.getIntString("receiving.discardConfirm", receipt.supplier, receipt.note))
 				+ "</div></html>");
-		return JOptionPane.showOptionDialog(parent, message, tr("receiving.discard"), JOptionPane.DEFAULT_OPTION,
-				JOptionPane.WARNING_MESSAGE, null, options, options[0]) == 1;
+		return JConfirmationDialog.showOptions(parent, message, tr("receiving.discard"), JOptionPane.WARNING_MESSAGE,
+				new String[]{tr("receiving.keep"), tr("receiving.discard")}, 0, true) == 1;
 	}
 
 	private void discard() {

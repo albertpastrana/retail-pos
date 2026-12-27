@@ -98,7 +98,6 @@ public class JTicketsBagTicketBag extends javax.swing.JPanel {
 				m_jBtnDeleteActionPerformed(evt);
 			}
 		});
-		jPanEdit.add(m_jBtnDelete);
 
 		m_jBtnCancel.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileclose.png"))); // NOI18N
 		m_jBtnCancel.setText(AppLocal.getIntString("Button.Cancel")); // NOI18N
@@ -113,6 +112,7 @@ public class JTicketsBagTicketBag extends javax.swing.JPanel {
 			}
 		});
 		jPanEdit.add(m_jBtnCancel);
+		jPanEdit.add(m_jBtnDelete);
 
 		add(jPanEdit, "edit");
 

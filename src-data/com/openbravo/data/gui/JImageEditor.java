@@ -140,7 +140,7 @@ public class JImageEditor extends javax.swing.JPanel {
 	}
 
 	public void doLoad() {
-		JFileChooser fc = new JFileChooser(m_fCurrentDirectory);
+		JFileChooser fc = new JPosFileChooser(m_fCurrentDirectory);
 
 		fc.addChoosableFileFilter(
 				new ExtensionsFilter(LocalRes.getIntString("label.imagefiles"), "png", "gif", "jpg", "jpeg", "bmp"));

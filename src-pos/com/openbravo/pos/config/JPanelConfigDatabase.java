@@ -19,6 +19,8 @@
 
 package com.openbravo.pos.config;
 
+import com.openbravo.data.gui.JPosFileChooser;
+
 import java.awt.Component;
 import java.io.File;
 import javax.swing.JFileChooser;
@@ -61,7 +63,7 @@ public class JPanelConfigDatabase extends javax.swing.JPanel implements PanelCon
 
 		jbtnBackupDir.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				JFileChooser fc = new JFileChooser();
+				JFileChooser fc = new JPosFileChooser();
 				fc.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 				String current = jtxtBackupDir.getText();
 				if (current != null && !current.trim().isEmpty()) {

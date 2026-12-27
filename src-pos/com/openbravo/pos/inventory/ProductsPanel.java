@@ -209,11 +209,10 @@ public class ProductsPanel extends JPanelTable2 implements EditorListener {
 		ProductBatchDraft draft = jeditor.captureBatchDraft(original);
 		ProductBatchDraft.OtherFields decision = ProductBatchDraft.OtherFields.DISCARD;
 		if (draft.otherChanged) {
-			Object[] options = {AppLocal.getIntString("batch.cancelTransition"),
+			String[] options = {AppLocal.getIntString("batch.cancelTransition"),
 					AppLocal.getIntString("batch.discardOther"), AppLocal.getIntString("batch.saveOther")};
-			int choice = JOptionPane.showOptionDialog(this, AppLocal.getIntString("batch.otherChanges"),
-					AppLocal.getIntString("batch.pendingTitle"), JOptionPane.DEFAULT_OPTION,
-					JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+			int choice = JConfirmationDialog.showOptions(this, AppLocal.getIntString("batch.otherChanges"),
+					AppLocal.getIntString("batch.pendingTitle"), JOptionPane.QUESTION_MESSAGE, options, 0, false);
 			decision = choice == 2
 					? ProductBatchDraft.OtherFields.SAVE
 					: choice == 1 ? ProductBatchDraft.OtherFields.DISCARD : ProductBatchDraft.OtherFields.CANCEL;
