@@ -50,8 +50,8 @@ class ReceiptNotificationsUiTest {
 				refresh.setAccessible(true);
 				refresh.invoke(panel);
 				assertTrue(named(panel, "receiving.customerOrders", JPanel.class).isVisible());
-				assertEquals(AppLocal.getIntString("receiving.customerOrdersFailed"),
-						named(panel, "receiving.customerOrders.details", JTextArea.class).getText());
+				assertTrue(labelText(named(panel, "receiving.customerOrders", JPanel.class))
+						.contains(AppLocal.getIntString("receiving.customerOrdersFailed")));
 				var actions = StockReceivingPanel.class.getDeclaredMethod("drawActions", int.class, int.class);
 				actions.setAccessible(true);
 				actions.invoke(panel, 0, 0);
@@ -59,6 +59,45 @@ class ReceiptNotificationsUiTest {
 			} catch (Exception ex) {
 				throw new RuntimeException(ex);
 			}
+		});
+	}
+
+	@Test
+	void reviewCardsOfferWhatsAppAndExplicitDraftMarksAlsoForPendingCustomerOrders() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+			java.util.Set<String> marked = new java.util.HashSet<>();
+			List<List<StockSessionRepository.CustomerOrderPreview>> opened = new ArrayList<>();
+			ReceiptOrderReviewPanel cards = new ReceiptOrderReviewPanel(opened::add, (orders, value) -> {
+				for (var order : orders)
+					if (value)
+						marked.add(order.id());
+					else
+						marked.remove(order.id());
+			});
+			var orders = List.of(reviewOrder("1", "Anna", "PENDING", true, "612345678"),
+					reviewOrder("2", "Anna", "ORDERED", true, "612345678"),
+					reviewOrder("3", "Other", "PENDING", false, "712345678"),
+					reviewOrder("4", "No phone", "PENDING", true, null));
+			cards.setOrders(orders, marked);
+			assertNoTextComponents(cards);
+			JButton whatsapp = named(cards, "receiving.order.whatsapp.0", JButton.class);
+			JCheckBox notified = named(cards, "receiving.order.notified.0", JCheckBox.class);
+			assertTrue(whatsapp.isEnabled());
+			assertFalse(notified.isSelected());
+			whatsapp.doClick();
+			assertEquals(List.of(orders.subList(0, 2)), opened);
+			assertTrue(marked.isEmpty(), "Browser handoff never records or stages a notification");
+			notified.doClick();
+			assertEquals(java.util.Set.of("1", "2"), marked);
+			cards.setOrders(orders, marked);
+			assertTrue(named(cards, "receiving.order.notified.0", JCheckBox.class).isSelected());
+			named(cards, "receiving.order.notified.0", JCheckBox.class).doClick();
+			assertTrue(marked.isEmpty());
+			assertFalse(named(cards, "receiving.order.whatsapp.1", JButton.class).isEnabled());
+			assertFalse(named(cards, "receiving.order.notified.1", JCheckBox.class).isEnabled());
+			assertFalse(named(cards, "receiving.order.whatsapp.2", JButton.class).isEnabled());
+			assertTrue(named(cards, "receiving.order.notified.2", JCheckBox.class).isEnabled(),
+					"An external phone call can be explicitly recorded");
 		});
 	}
 
@@ -205,24 +244,37 @@ class ReceiptNotificationsUiTest {
 										List.class);
 								showReview.setAccessible(true);
 								showReview.invoke(receiving,
-										List.of(new StockSessionRepository.CustomerOrderPreview("1",
-												"Samarreta blava · M", "Montserrat Ferrer", "ORDERED", true),
-												new StockSessionRepository.CustomerOrderPreview("2",
-														"Samarreta blava · M", "Anna", "PENDING", false),
-												new StockSessionRepository.CustomerOrderPreview("3",
-														"Samarreta blava · M", "Joana", "ORDERED", false)));
+										List.of(reviewOrder("1", "Montserrat Ferrer", "PENDING", true, "612345678"),
+												reviewOrder("2", "Anna", "PENDING", false, null),
+												reviewOrder("3", "Joana", "ORDERED", false, "712345678")));
 								assertTrue(notice.isVisible(), "Alert is available before posting");
-								notice.setSize(640, 230);
+								notice.setSize(640, 430);
 								layout(notice);
-								JTextArea reviewDetails = named(notice, "receiving.customerOrders.details",
-										JTextArea.class);
-								assertFalse(reviewDetails.isEditable());
+								assertNoTextComponents(notice);
+								String reviewDetails = labelText(notice);
 								for (String key : new String[]{"receiving.customerOrderIncluded",
-										"receiving.customerOrderPending", "receiving.customerOrderShort"})
-									assertTrue(reviewDetails.getText().contains(AppLocal.getIntString(key)));
-								assertTrue(reviewDetails.getText().contains("Montserrat Ferrer"));
+										"receiving.customerOrderShort"})
+									assertTrue(reviewDetails.contains(AppLocal.getIntString(key)));
+								assertTrue(reviewDetails.contains("Montserrat Ferrer"));
+								JButton reviewWhatsApp = named(notice, "receiving.order.whatsapp.0", JButton.class);
+								assertTrue(reviewWhatsApp.isEnabled());
+								assertTrue(reviewWhatsApp.getWidth() >= reviewWhatsApp
+										.getFontMetrics(reviewWhatsApp.getFont()).stringWidth(reviewWhatsApp.getText())
+										+ reviewWhatsApp.getInsets().left + reviewWhatsApp.getInsets().right);
 								JLabel title = (JLabel) notice.getComponent(0);
 								assertTrue(title.getWidth() >= title.getPreferredSize().width);
+								if (scale.equals("1") || scale.equals("2")) {
+									Path dir = Path.of("build/reports/receipt-notifications");
+									Files.createDirectories(dir);
+									BufferedImage reviewImage = new BufferedImage(notice.getWidth(), notice.getHeight(),
+											BufferedImage.TYPE_INT_RGB);
+									var reviewGraphics = reviewImage.createGraphics();
+									notice.printAll(reviewGraphics);
+									reviewGraphics.dispose();
+									ImageIO.write(reviewImage, "png",
+											dir.resolve(language + "-" + dark + "-" + scale + "-review-cards.png")
+													.toFile());
+								}
 								showReview.invoke(receiving, List.of());
 								assertFalse(notice.isVisible());
 								if (scale.equals("1") || scale.equals("2")) {
@@ -258,6 +310,32 @@ class ReceiptNotificationsUiTest {
 		var reset = com.formdev.flatlaf.util.UIScale.class.getDeclaredMethod("tests_uninitialize");
 		reset.setAccessible(true);
 		reset.invoke(null);
+	}
+
+	private static StockSessionRepository.CustomerOrderPreview reviewOrder(String id, String customer, String status,
+			boolean included, String phone) {
+		return new StockSessionRepository.CustomerOrderPreview(id, "Samarreta blava · M", customer, status, included,
+				"customer-" + customer, phone, new java.sql.Timestamp(3000));
+	}
+
+	private static void assertNoTextComponents(Container root) {
+		for (Component child : root.getComponents()) {
+			assertFalse(child instanceof javax.swing.text.JTextComponent,
+					"Receipt review must use labels, not selectable text fields");
+			if (child instanceof Container container)
+				assertNoTextComponents(container);
+		}
+	}
+
+	private static String labelText(Container root) {
+		StringBuilder text = new StringBuilder();
+		for (Component child : root.getComponents()) {
+			if (child instanceof JLabel label)
+				text.append(label.getText()).append('\n');
+			if (child instanceof Container container)
+				text.append(labelText(container));
+		}
+		return text.toString();
 	}
 
 	private static void layout(Container container) {

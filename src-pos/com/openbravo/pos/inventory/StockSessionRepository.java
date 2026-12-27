@@ -28,7 +28,8 @@ final class StockSessionRepository {
 		Timestamp scanned;
 	}
 
-	record CustomerOrderPreview(String id, String product, String customer, String status, boolean included) {
+	record CustomerOrderPreview(String id, String product, String customer, String status, boolean included,
+			String customerId, String phone, Timestamp updatedAt) {
 	}
 
 	/** Read-only review, including matches that will not be auto-received. */
@@ -43,8 +44,10 @@ final class StockSessionRepository {
 		}
 		List<CustomerOrderPreview> result = new ArrayList<>();
 		try (PreparedStatement ps = connection
-				.prepareStatement("SELECT ID,CUSTOMER_NAME,STATUS FROM REPLENISHMENT_ENTRIES WHERE OPEN_PRODUCT_ID=? "
-						+ "AND CUSTOMER_ID IS NOT NULL AND STATUS IN ('PENDING','ORDERED') ORDER BY CREATED_AT,ID")) {
+				.prepareStatement("SELECT R.ID,R.CUSTOMER_NAME,R.CUSTOMER_ID,R.STATUS,R.UPDATED_AT,C.PHONE "
+						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN CUSTOMERS C ON C.ID=R.CUSTOMER_ID WHERE R.OPEN_PRODUCT_ID=? "
+						+ "AND R.CUSTOMER_ID IS NOT NULL AND R.STATUS IN ('PENDING','ORDERED') "
+						+ "ORDER BY CASE WHEN R.STATUS='ORDERED' THEN 0 ELSE 1 END,R.CREATED_AT,R.ID")) {
 			for (var product : units.entrySet()) {
 				ps.setString(1, product.getKey());
 				int included = 0;
@@ -54,11 +57,12 @@ final class StockSessionRepository {
 				try (ResultSet rs = ps.executeQuery()) {
 					while (rs.next()) {
 						String status = rs.getString("STATUS");
-						boolean receive = "ORDERED".equals(status) && included < product.getValue();
+						boolean receive = included < product.getValue();
 						if (receive)
 							included++;
 						result.add(new CustomerOrderPreview(rs.getString("ID"), name, rs.getString("CUSTOMER_NAME"),
-								status, receive));
+								status, receive, rs.getString("CUSTOMER_ID"), rs.getString("PHONE"),
+								rs.getTimestamp("UPDATED_AT")));
 					}
 				}
 			}
@@ -440,6 +444,10 @@ final class StockSessionRepository {
 	}
 
 	List<String> post(String session, String user) throws SQLException {
+		return post(session, user, List.of());
+	}
+
+	List<String> post(String session, String user, List<CustomerOrderPreview> notified) throws SQLException {
 		boolean auto = connection.getAutoCommit();
 		try {
 			if (auto)
@@ -454,6 +462,7 @@ final class StockSessionRepository {
 				}
 			}
 			s = get(session);
+			validateNotificationDraft(notified, user);
 			List<Line> lines = lines(session, false);
 			String variant = hasCurrentVariantColumn() ? " AND ATTRIBUTESETINSTANCE_ID IS NULL" : "";
 			if (lines.isEmpty())
@@ -523,7 +532,24 @@ final class StockSessionRepository {
 				receivedUnits.merge(line.product, line.units, Double::sum);
 			List<String> receivedCustomers = new ArrayList<>();
 			for (var product : receivedUnits.entrySet())
-				receivedCustomers.addAll(receiveOrdered(product.getKey(), product.getValue(), user));
+				receivedCustomers.addAll(receiveRequests(product.getKey(), product.getValue(), user));
+			if (!receivedCustomers.containsAll(notified.stream().map(CustomerOrderPreview::id).toList()))
+				throw new IllegalArgumentException("Receipt customer orders changed");
+			try (PreparedStatement ps = connection.prepareStatement(
+					"UPDATE REPLENISHMENT_ENTRIES SET NOTIFIED_AT=?,NOTIFIED_BY=?,UPDATED_AT=?,UPDATED_BY=? "
+							+ "WHERE ID=? AND STATUS='RECEIVED' AND CUSTOMER_ID=? AND NOTIFIED_AT IS NULL")) {
+				Timestamp now = new Timestamp(System.currentTimeMillis());
+				for (CustomerOrderPreview request : notified) {
+					ps.setTimestamp(1, now);
+					ps.setString(2, user);
+					ps.setTimestamp(3, now);
+					ps.setString(4, user);
+					ps.setString(5, request.id());
+					ps.setString(6, request.customerId());
+					if (ps.executeUpdate() != 1)
+						throw new IllegalArgumentException("Receipt customer orders changed");
+				}
+			}
 			try (PreparedStatement finish = connection
 					.prepareStatement("UPDATE STOCKSESSION SET STATUS='POSTED',DATEEND=? WHERE ID=?")) {
 				finish.setTimestamp(1, new Timestamp(System.currentTimeMillis()));
@@ -543,13 +569,35 @@ final class StockSessionRepository {
 		}
 	}
 
+	private void validateNotificationDraft(List<CustomerOrderPreview> notified, String user) throws SQLException {
+		if (!notified.isEmpty() && (user == null || user.isBlank()))
+			throw new IllegalArgumentException("Missing notification operator");
+		Set<String> seen = new HashSet<>();
+		try (PreparedStatement ps = connection.prepareStatement(
+				"SELECT CUSTOMER_ID,STATUS,UPDATED_AT FROM REPLENISHMENT_ENTRIES WHERE ID=? FOR UPDATE")) {
+			for (CustomerOrderPreview request : notified) {
+				if (!request.included() || request.customerId() == null || request.updatedAt() == null
+						|| !seen.add(request.id()))
+					throw new IllegalArgumentException("Receipt customer orders changed");
+				ps.setString(1, request.id());
+				try (ResultSet rs = ps.executeQuery()) {
+					if (!rs.next() || !request.customerId().equals(rs.getString(1))
+							|| !request.status().equals(rs.getString(2))
+							|| !request.updatedAt().equals(rs.getTimestamp(3)))
+						throw new IllegalArgumentException("Receipt customer orders changed");
+				}
+			}
+		}
+	}
+
 	/** Reserve at most one received unit per customer request, oldest first. */
-	private List<String> receiveOrdered(String product, double units, String user) throws SQLException {
+	private List<String> receiveRequests(String product, double units, String user) throws SQLException {
 		List<String> customers = new ArrayList<>();
 		List<String> candidates = new ArrayList<>();
 		try (PreparedStatement ps = connection
 				.prepareStatement("SELECT ID FROM REPLENISHMENT_ENTRIES WHERE OPEN_PRODUCT_ID=? "
-						+ "AND STATUS='ORDERED' ORDER BY CREATED_AT,ID")) {
+						+ "AND (STATUS='ORDERED' OR (STATUS='PENDING' AND CUSTOMER_ID IS NOT NULL)) "
+						+ "ORDER BY CASE WHEN STATUS='ORDERED' THEN 0 ELSE 1 END,CREATED_AT,ID")) {
 			ps.setString(1, product);
 			try (ResultSet rs = ps.executeQuery()) {
 				while (rs.next())
@@ -558,12 +606,13 @@ final class StockSessionRepository {
 		}
 		// Derby cannot combine ORDER BY and FOR UPDATE. Lock/recheck each candidate
 		// in the same deterministic order instead, on every supported engine.
-		try (PreparedStatement lock = connection.prepareStatement(
-				"SELECT CUSTOMER_ID FROM REPLENISHMENT_ENTRIES WHERE ID=? AND OPEN_PRODUCT_ID=? AND STATUS='ORDERED' FOR UPDATE");
+		try (PreparedStatement lock = connection
+				.prepareStatement("SELECT CUSTOMER_ID FROM REPLENISHMENT_ENTRIES WHERE ID=? AND OPEN_PRODUCT_ID=? "
+						+ "AND (STATUS='ORDERED' OR (STATUS='PENDING' AND CUSTOMER_ID IS NOT NULL)) FOR UPDATE");
 				PreparedStatement ps = connection.prepareStatement(
 						"UPDATE REPLENISHMENT_ENTRIES SET STATUS='RECEIVED',OPEN_PRODUCT_ID=NULL,OPEN_UNIQUE_KEY=?,"
 								+ "RECEIVED_AT=?,UPDATED_AT=?,UPDATED_BY=?,NOTIFIED_AT=NULL,NOTIFIED_BY=NULL "
-								+ "WHERE ID=? AND STATUS='ORDERED'")) {
+								+ "WHERE ID=? AND STATUS IN ('PENDING','ORDERED')")) {
 			Timestamp now = new Timestamp(System.currentTimeMillis());
 			for (String id : candidates) {
 				lock.setString(1, id);
