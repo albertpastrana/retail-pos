@@ -362,12 +362,24 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 			// Asign preeliminary properties to the receipt
 			m_oTicket.setUserIfAbsent(m_App.getAppUserView().getUser().getTicketUserInfo());
 			m_oTicket.setActiveCash(m_App.getActiveCashIndex());
-			if (!restoringAccount)
+			if (!restoringAccount && !installingPickup)
 				m_oTicket.setDate(new Date()); // Set the edition date.
 			applyLoyaltyConfig(m_oTicket);
 		}
 
 		refreshTicket();
+	}
+
+	private boolean installingPickup;
+
+	@Override
+	public void setActivePickupTicket(TicketInfo ticket) {
+		installingPickup = true;
+		try {
+			setActiveTicket(ticket, null);
+		} finally {
+			installingPickup = false;
+		}
 	}
 
 	protected void scanReceipt(String barcode) {

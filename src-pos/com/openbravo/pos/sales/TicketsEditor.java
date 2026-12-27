@@ -27,6 +27,10 @@ public interface TicketsEditor {
 		return null;
 	}
 
+	default void setActivePickupTicket(TicketInfo ticket) {
+		setActiveTicket(ticket, null);
+	}
+
 	default void validateAccountRestore(TicketInfo ticket) throws com.openbravo.basic.BasicException {
 	}
 

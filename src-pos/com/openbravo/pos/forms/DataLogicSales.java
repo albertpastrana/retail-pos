@@ -1100,7 +1100,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								setTimestamp(3, receiptDate);
 								try {
 									ByteArrayOutputStream o = new ByteArrayOutputStream();
-									ticket.getProperties().storeToXML(o, AppLocal.APP_NAME, "UTF-8");
+									com.openbravo.pos.customers.CustomerOrderPickup.receiptProperties(ticket)
+											.storeToXML(o, AppLocal.APP_NAME, "UTF-8");
 									setBytes(4, o.toByteArray());
 								} catch (IOException e) {
 									setBytes(4, null);

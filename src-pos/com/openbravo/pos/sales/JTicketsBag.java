@@ -110,7 +110,7 @@ public abstract class JTicketsBag extends JPanel {
 				m_panelticket.getTaxSnapshot());
 		var result = pickup.transfer(customerId, ids, source, sourceId, reclaim, shared,
 				m_App.getProperties().getHost(), m_App.getAppUserView().getUser().getId());
-		m_panelticket.setActiveTicket(result.ticket(), null);
+		m_panelticket.setActivePickupTicket(result.ticket());
 		return result;
 	}
 

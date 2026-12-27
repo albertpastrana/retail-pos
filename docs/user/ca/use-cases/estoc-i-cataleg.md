@@ -34,11 +34,13 @@ Crear un encàrrec no crea una venda ni reserva estoc. Les reposicions obertes d
 3. Si el tiquet actual no tenia clienta, s'hi afegeixen els productes i s'hi assigna aquesta clienta. Si ja en tenia una, encara que sigui la mateixa, es conserva aparcat i se'n crea un de nou.
 4. Continua la venda i cobra amb normalitat.
 
-Els encàrrecs es marquen com a **Lliurats** en passar-los al tiquet. Treure un producte o cancel·lar la venda **no els reobre**. Els encàrrecs pendents o encara encarregats no es passen al tiquet.
+Els encàrrecs es marquen com a **Entregat** en passar-los al tiquet. Treure un producte o cancel·lar la venda **no els reobre**. Els encàrrecs pendents o encara encarregats no es passen al tiquet.
 
-Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, els altres productes es passen igualment. Un avís mostra els que has d'afegir manualment al tiquet; no se n'inventa el preu. Tots els encàrrecs rebuts queden **Lliurats**, també els que has d'afegir manualment. Si tots són manuals, s'obre el tiquet amb la clienta perquè els hi afegeixis. Si falla el desament del traspàs, no es lliura cap encàrrec.
+Si un producte manual no es pot identificar pel seu EAN o ja no existeix al catàleg, els altres productes es passen igualment. Un avís mostra els que has d'afegir manualment al tiquet; no se n'inventa el preu. Tots els encàrrecs rebuts queden **Entregat**, també els que has d'afegir manualment. Si tots són manuals, s'obre el tiquet amb la clienta perquè els hi afegeixis. Si falla el desament del traspàs, no es lliura cap encàrrec.
 
 El recordatori dels productes manuals queda desat amb el tiquet i es torna a mostrar quan es recupera o es passa a una altra caixa. Comprova que tots hi són abans de cobrar; el programa no comprova automàticament que els hagis afegit.
+
+Una altra recollida sobre el mateix tiquet també torna a mostrar els recordatoris anteriors. Aquesta informació temporal no es desa com a atributs del rebut definitiu.
 
 Les persones amb accés a Vendes compartides poden llegir aquesta informació mínima per completar la venda: descripció/codi dels productes i el nom de la clienta original quan és diferent de la del tiquet. No s'hi inclouen notes de l'encàrrec, dades de contacte/proveïdor ni l'historial d'encàrrecs. Iniciar la recollida i marcar els encàrrecs com a lliurats continua requerint accés a Reposició.
 

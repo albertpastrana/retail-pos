@@ -29,6 +29,13 @@ public final class CustomerOrderPickup {
 		return ticket != null && "true".equals(ticket.getProperty(PICKUP_KEY));
 	}
 
+	public static Properties receiptProperties(TicketInfo ticket) {
+		Properties properties = (Properties) ticket.getProperties().clone();
+		properties.keySet().removeIf(
+				key -> key instanceof String name && (name.equals(PICKUP_KEY) || name.startsWith(PICKUP_KEY + ".")));
+		return properties;
+	}
+
 	public static List<String> manualProducts(TicketInfo ticket) {
 		List<String> products = new ArrayList<>();
 		for (int index = 0;; index++) {
@@ -157,7 +164,7 @@ public final class CustomerOrderPickup {
 					throw changed();
 				if (shared && !receipts.saveSharedTicket(targetId, draft, host, newSale || !reclaim))
 					throw changed();
-				return new Result(targetId, draft, manualProducts);
+				return new Result(targetId, draft, manualProducts(draft));
 			}
 		}.execute();
 	}
