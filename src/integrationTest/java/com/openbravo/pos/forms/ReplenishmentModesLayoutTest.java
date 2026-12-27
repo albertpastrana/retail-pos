@@ -947,7 +947,37 @@ class ReplenishmentModesLayoutTest {
 		capture(panel, screenshots, "sales-flow-find", theme, locale, 1470);
 		javax.swing.JButton next = field(panel, "nextStep", javax.swing.JButton.class);
 		next.doClick();
-		next.doClick();
+		java.util.concurrent.atomic.AtomicBoolean offered = new java.util.concurrent.atomic.AtomicBoolean();
+		java.util.concurrent.atomic.AtomicReference<Throwable> promptFailure = new java.util.concurrent.atomic.AtomicReference<>();
+		javax.swing.Timer dismissReceiptPrompt = new javax.swing.Timer(20, event -> {
+			for (java.awt.Window window : java.awt.Window.getWindows()) {
+				if (!(window instanceof javax.swing.JDialog dialog) || !dialog.isShowing())
+					continue;
+				try {
+					assertEquals(AppLocal.getIntString("Replenishment.FormReceived"), dialog.getTitle());
+					var received = data.list("Montserrat", "ALL", "RECEIVED");
+					assertEquals(1, received.size(), "Receipt is committed before offering WhatsApp");
+					assertEquals(null, received.get(0).notifiedAt);
+					javax.swing.JButton safe = dialog.getRootPane().getDefaultButton();
+					assertEquals(AppLocal.getIntString("Replenishment.NotNow"), safe.getText());
+					safe.getActionMap().get("activate").actionPerformed(null);
+					offered.set(true);
+				} catch (Throwable failure) {
+					promptFailure.set(failure);
+					dialog.dispose();
+				}
+			}
+		});
+		dismissReceiptPrompt.start();
+		try {
+			next.doClick();
+		} finally {
+			dismissReceiptPrompt.stop();
+		}
+		if (promptFailure.get() != null)
+			throw new AssertionError(promptFailure.get());
+		assertTrue(offered.get(), "Receiving a customer order offers WhatsApp");
+		assertEquals(null, data.list("Montserrat", "ALL", "RECEIVED").get(0).notifiedAt);
 		next.doClick();
 		assertEquals(1, data.list("Montserrat", "ALL", "DELIVERED").size());
 		layout(panel);

@@ -176,6 +176,8 @@ class ReplenishmentCustomerWhatsAppTest {
 						assertEquals(safe, dialog.getRootPane().getDefaultButton());
 						assertTrue(safe.isFocusable());
 						assertTrue(open.isFocusable());
+						for (JButton button : List.of(safe, open))
+							assertEquals("activate", button.getInputMap().get(KeyStroke.getKeyStroke("ENTER")));
 						if (render) {
 							for (JButton button : List.of(safe, open)) {
 								assertTrue(button.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48));
@@ -195,7 +197,7 @@ class ReplenishmentCustomerWhatsAppTest {
 						if ("open".equals(action))
 							open.doClick();
 						else if ("later".equals(action))
-							safe.doClick();
+							safe.getActionMap().get("activate").actionPerformed(null);
 						else
 							dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
 					} else {
