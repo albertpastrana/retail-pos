@@ -38,6 +38,13 @@ views or saving a request, including received and delivered requests.
   with an empty string.
 - `./gradlew spotlessApply integrationTest --tests '*Replenishment*' --tests
   '*StockWelcome*'` passes all 34 focused tests.
+- Broader `./gradlew check verifyTestLaneCoverage fastTest derbyTest` is not
+  green locally: formatting, migration checksums, lane coverage and fast tests
+  pass (225 tests, one skipped). Derby reports 173 tests, one failed and one
+  skipped before its executor runs out of Java heap space. The reported failure
+  is `ReleaseNotesUiTest.keyboardReachesBothActionsAndHistoryAndEscapeClosesIt`,
+  outside the changed screen. No unrelated fix is included; CI verification
+  remains required.
 - Automated coverage checks creation and form saves through ordered, received,
   and delivered states in sales/admin modes for store and customer requests.
   Search text, empty/nonempty results, status counts, and export IDs agree.
@@ -54,3 +61,4 @@ Implemented on `fix/replenishment-text-filter`, based on `origin/main` at
 `f3dcf5db`. `ReplenishmentPanel` now preserves the current search on new/existing
 form saves and queue changes. Regression coverage is in
 `ReplenishmentModesLayoutTest`; no unrelated worktree files are included.
+Submitted in PR #232.
