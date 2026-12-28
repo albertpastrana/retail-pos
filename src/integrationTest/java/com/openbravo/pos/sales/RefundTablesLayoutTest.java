@@ -25,8 +25,12 @@ public class RefundTablesLayoutTest {
 				AppLocal.setLocale(locale);
 				SwingUtilities.invokeAndWait(() -> {
 					JRefundLines returns = new JRefundLines(null, new JPanelTicketEdits());
-					returns.setLines(List.of(line(1, 50), line(12.375, 1234.56)));
+					TicketLineInfo pyjama = line(2, 29.95 / 1.21);
+					returns.setLines(List.of(pyjama, line(12.375, 1234.56)));
 					JTable table = find(returns, JTable.class);
+					assertThat(table.getValueAt(0, 1)).isEqualTo(pyjama.printPriceTax());
+					assertThat(table.getValueAt(0, 2)).isEqualTo("x2");
+					assertThat(table.getValueAt(0, 4)).isEqualTo(pyjama.printValue());
 					for (int width : new int[]{1024, 1280, 1536}) {
 						returns.setSize(width, 300);
 						layout(returns);
@@ -35,11 +39,31 @@ public class RefundTablesLayoutTest {
 						assertThat(scroll.getWidth()).isGreaterThan(width - 230);
 						assertThat(scroll.getViewport().getWidth()).isEqualTo(table.getWidth());
 						assertReadable(table);
+						if (width == 1280)
+							capture(returns, locale);
 					}
 				});
 			}
 		} finally {
 			AppLocal.setLocale(before);
+		}
+	}
+	private static void capture(Container panel, Locale locale) {
+		var image = new java.awt.image.BufferedImage(panel.getWidth(), panel.getHeight(),
+				java.awt.image.BufferedImage.TYPE_INT_RGB);
+		var graphics = image.createGraphics();
+		try {
+			panel.printAll(graphics);
+		} finally {
+			graphics.dispose();
+		}
+		var target = java.nio.file.Path.of(System.getProperty("pos.test.outputDir", "build"), "test-screenshots",
+				"refund-original-prices-" + locale.getLanguage() + ".png");
+		try {
+			java.nio.file.Files.createDirectories(target.getParent());
+			javax.imageio.ImageIO.write(image, "png", target.toFile());
+		} catch (java.io.IOException exception) {
+			throw new java.io.UncheckedIOException(exception);
 		}
 	}
 

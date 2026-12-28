@@ -60,7 +60,7 @@ public final class CustomerVisit {
 					if (remaining[i] > 0 && !line.isGiftVoucher() && line.getPriceTax() >= 0
 							&& !"total".equals(line.getProperty("discount.scope")))
 						items.add(new Item(sale.getTicketId(), i, line.getProductName(), remaining[i],
-								returnPrice(sale, line) * (1 + line.getTaxRate()), sale.getId(), line.getProductID()));
+								line.getPriceTax(), sale.getId(), line.getProductID()));
 				}
 			}
 		}
@@ -305,6 +305,8 @@ public final class CustomerVisit {
 					|| selection.line() >= original.getLinesCount()
 					|| !Objects.equals(original.getLine(selection.line()).getProductID(), item.productId()))
 				throw changed();
+			if (quantity > remaining(original)[selection.line()] + 0.000001)
+				throw changed();
 			TicketInfo refund = refunds.get(selection.sale());
 			if (refund == null) {
 				refund = receipt(TicketInfo.RECEIPT_REFUND, customer, user, cashId);
@@ -312,7 +314,6 @@ public final class CustomerVisit {
 				refunds.put(selection.sale(), refund);
 			}
 			TicketLineInfo line = original.getLine(selection.line()).copyTicketLine();
-			line.setPrice(returnPrice(original, line));
 			line.setMultiply(-quantity);
 			line.setProperty("refund.originalLine", Integer.toString(selection.line()));
 			refund.addLine(line);
@@ -322,7 +323,6 @@ public final class CustomerVisit {
 			for (TicketInfo refund : refunds.values()) {
 				try {
 					taxes.calculateTaxes(refund);
-					allocateCumulativeValue(refund, taxes, null);
 				} catch (TaxesException exception) {
 					throw new BasicException(exception);
 				}
@@ -330,67 +330,9 @@ public final class CustomerVisit {
 		}
 		return List.copyOf(refunds.values());
 	}
-	private void allocateCumulativeValue(TicketInfo refund, TaxesLogic taxes, String excludedRefund)
-			throws BasicException, TaxesException {
-		Object[] row = (Object[]) new PreparedSentence(session, "SELECT TICKETTYPE, TICKETID FROM TICKETS WHERE ID = ?",
-				SerializerWriteString.INSTANCE, new SerializerReadBasic(new Datas[]{Datas.INT, Datas.INT}))
-				.find(refund.getOriginalTicket());
-		if (row == null)
-			throw changed();
-		TicketInfo original = loadExpectedTicket((Integer) row[0], (Integer) row[1], refund.getOriginalTicket());
-		if (original.getLines().stream().noneMatch(CustomerVisit::isReturnAdjustment))
-			return;
-		// Units and paid value must come from the same materialized history.
-		List<TicketInfo> history = priorRefunds(original, excludedRefund);
-		double[] remaining = remainingUnits(original, history);
-		Map<Integer, Double> selected = new HashMap<>();
-		for (TicketLineInfo line : refund.getLines())
-			selected.merge(Integer.valueOf(line.getProperty("refund.originalLine")), -line.getMultiply(), Double::sum);
-		TicketInfo cumulative = new TicketInfo();
-		for (int i = 0; i < original.getLinesCount(); i++) {
-			TicketLineInfo source = original.getLine(i);
-			if (source.getMultiply() <= 0 || source.getPrice() < 0 || isReturnAdjustment(source))
-				continue;
-			double quantity = source.getMultiply() - remaining[i] + selected.getOrDefault(i, 0.0);
-			if (quantity > 0) {
-				TicketLineInfo line = source.copyTicketLine();
-				line.setMultiply(quantity);
-				line.setPrice(returnPrice(original, source));
-				cumulative.addLine(line);
-			}
-		}
-		taxes.calculateTaxes(cumulative);
-		BigDecimal already = BigDecimal.ZERO;
-		for (TicketInfo prior : history) {
-			TicketInfo returned = new TicketInfo();
-			for (TicketLineInfo line : prior.getLines())
-				if (line.getProperty("refund.originalLine") != null && line.getMultiply() < 0)
-					returned.addLine(line.copyTicketLine());
-			taxes.calculateTaxes(returned);
-			already = already.add(CustomerAccount.money(-returned.getTotal()));
-		}
-		boolean complete = true;
-		for (int i = 0; i < original.getLinesCount(); i++) {
-			TicketLineInfo line = original.getLine(i);
-			if (line.getMultiply() > 0 && line.getPrice() >= 0 && !isReturnAdjustment(line)
-					&& remaining[i] - selected.getOrDefault(i, 0.0) > 0)
-				complete = false;
-		}
-		BigDecimal cumulativeValue = complete && original.getLines().stream().anyMatch(LoyaltyStamps::isRedemption)
-				? CustomerAccount.money(discountedMerchandise(original, taxes, true).getTotal())
-				: CustomerAccount.money(cumulative.getTotal());
-		BigDecimal target = cumulativeValue.subtract(already).max(BigDecimal.ZERO);
-		double raw = -refund.getTotal();
-		if (raw > 0) {
-			double factor = target.doubleValue() / raw;
-			for (TicketLineInfo line : refund.getLines())
-				line.setPrice(line.getPrice() * factor);
-			taxes.calculateTaxes(refund);
-		}
-	}
 	/**
-	 * Canonical discounted merchandise value shared by visit and Sales History
-	 * returns.
+	 * Preserve original merchandise prices in both visit and Sales History returns.
+	 * Standalone discounts are separate, not allocated to returned items.
 	 */
 	private TicketInfo pricedReturn(TicketInfo original, TicketInfo refund, String excludedRefund)
 			throws BasicException {
@@ -421,14 +363,12 @@ public final class CustomerVisit {
 				throw changed();
 			TicketLineInfo canonical = source.copyTicketLine();
 			canonical.setMultiply(line.getMultiply());
-			canonical.setPrice(returnPrice(original, source));
 			canonical.setProperty("refund.originalLine", Integer.toString(index));
 			priced.addLine(canonical);
 		}
 		try {
 			TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
 			taxes.calculateTaxes(priced);
-			allocateCumulativeValue(priced, taxes, excludedRefund);
 		} catch (TaxesException exception) {
 			throw new BasicException(exception);
 		}
@@ -484,62 +424,6 @@ public final class CustomerVisit {
 		}
 		if (CustomerAccount.money(actual.getTotal()).compareTo(CustomerAccount.money(priced.getTotal())) != 0)
 			throw changed();
-	}
-	private double returnPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
-		double price = totalDiscountPrice(original, merchandise);
-		if (merchandise.isProductCom() || original.getLines().stream().noneMatch(LoyaltyStamps::isRedemption))
-			return price;
-		try {
-			TaxesLogic taxes = new TaxesLogic(sales.getTaxList().list());
-			TicketInfo base = new TicketInfo();
-			for (TicketLineInfo source : original.getLines())
-				if (source.getMultiply() > 0 && source.getPrice() >= 0 && !source.isProductCom()
-						&& !isReturnAdjustment(source)) {
-					TicketLineInfo line = source.copyTicketLine();
-					line.setPrice(totalDiscountPrice(original, source));
-					base.addLine(line);
-				}
-			taxes.calculateTaxes(base);
-			double target = discountedMerchandise(original, taxes, false).getTotal();
-			double factor = base.getTotal() == 0 ? (target == 0 ? 1 : Double.NaN) : target / base.getTotal();
-			if (!Double.isFinite(factor) || factor < 0 || factor > 1.000001)
-				throw changed();
-			return price * factor;
-		} catch (TaxesException exception) {
-			throw new BasicException(exception);
-		}
-	}
-	private TicketInfo discountedMerchandise(TicketInfo original, TaxesLogic taxes, boolean includeCom)
-			throws TaxesException {
-		TicketInfo total = new TicketInfo();
-		for (TicketLineInfo line : original.getLines())
-			if (isReturnAdjustment(line)
-					|| (line.getMultiply() > 0 && line.getPrice() >= 0 && (includeCom || !line.isProductCom())))
-				total.addLine(line.copyTicketLine());
-		taxes.calculateTaxes(total);
-		return total;
-	}
-	private static double totalDiscountPrice(TicketInfo original, TicketLineInfo merchandise) throws BasicException {
-		if (merchandise.isProductCom())
-			return merchandise.getPrice();
-		double base = 0;
-		double discount = 0;
-		for (TicketLineInfo line : original.getLines()) {
-			if (!Objects.equals(line.getTaxInfo().getId(), merchandise.getTaxInfo().getId()))
-				continue;
-			if ("total".equals(line.getProperty("discount.scope")))
-				discount += line.getSubValue();
-			else if (line.getMultiply() > 0 && line.getPrice() >= 0 && !line.isProductCom()
-					&& !LoyaltyStamps.isRedemption(line))
-				base += line.getSubValue();
-		}
-		if (discount == 0)
-			return merchandise.getPrice();
-		double factor = 1 + discount / base;
-		boolean loyaltyOffsetsPositiveTaxGroup = original.getLines().stream().anyMatch(LoyaltyStamps::isRedemption);
-		if (!Double.isFinite(factor) || factor < 0 || (factor > 1 && !loyaltyOffsetsPositiveTaxGroup))
-			throw changed();
-		return merchandise.getPrice() * factor;
 	}
 	private static TicketInfo receipt(int type, CustomerInfoExt customer, UserInfo user, String cashId) {
 		TicketInfo receipt = new TicketInfo();

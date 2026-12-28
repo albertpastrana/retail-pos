@@ -88,6 +88,7 @@ class CustomerVisitIT {
 				fractionalReturnsAndOrdinaryExchange(session, sales, visit);
 				discountedReturns(session, sales, visit);
 				loyaltyReturns(session, sales, visit);
+				originalReceiptPricesSurviveLoyaltyReturns(session, sales, visit);
 				totalDiscountBaseExcludesNegativeExchangeLines(session, sales, visit);
 				cardRefundCorrection(session, sales, visit);
 				ordinaryDebtSaleAfterCollection(fixture, sales);
@@ -580,12 +581,12 @@ class CustomerVisitIT {
 		long vouchers = count(session, "GIFTVOUCHERS");
 		for (int i = 0; i < 2; i++) {
 			var snapshot = visit.load(customer);
-			assertThat(snapshot.items()).singleElement().satisfies(item -> assertThat(item.unitPrice()).isEqualTo(90));
+			assertThat(snapshot.items()).singleElement().satisfies(item -> assertThat(item.unitPrice()).isEqualTo(100));
 			var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5));
-			assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("45.00");
+			assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("50.00");
 			var saved = settle(visit, customer, snapshot, selected, 0);
-			assertThat(saved.refunds().get(0).getTotal()).isEqualTo(-45);
-			assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+			assertThat(saved.refunds().get(0).getTotal()).isEqualTo(-50);
+			assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers + i);
 		}
 		assertThat(visit.load(customer).debt()).isZero();
 		assertThat(visit.remaining(original)[0]).isZero();
@@ -595,18 +596,18 @@ class CustomerVisitIT {
 		cents.setCustomer(sales.loadCustomerExt(centsCustomer));
 		cents.getLine(0).setMultiply(2);
 		cents.getLine(0).setPrice(9.99);
-		cents.getLine(1).setPrice(-9.99);
+		cents.getLine(1).setPrice(-1);
 		cents.getPayments().clear();
-		cents.getPayments().add(new PaymentInfoTicket(9.99, "debt"));
+		cents.getPayments().add(new PaymentInfoTicket(18.98, "debt"));
 		sales.saveTicket(cents, "0");
-		for (double amount : new double[]{5, 4.99}) {
+		for (double amount : new double[]{9.99, 9.99}) {
 			var selected = List.of(new CustomerVisit.Return(cents.getTicketId(), 0, 1));
 			var snapshot = visit.load(centsCustomer);
 			assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo(Double.toString(amount));
 			settle(visit, centsCustomer, snapshot, selected, 0);
 		}
 		assertThat(visit.load(centsCustomer).debt()).isZero();
-		assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers);
+		assertThat(count(session, "GIFTVOUCHERS")).isEqualTo(vouchers + 2);
 		mixedDiscountedReturns(session, sales, visit, original);
 	}
 	private void mixedDiscountedReturns(Session session, DataLogicSales sales, CustomerVisit visit, TicketInfo template)
@@ -623,12 +624,13 @@ class CustomerVisitIT {
 			TicketInfo ordinary = cashRefund(sales, original, 0.5);
 			long receipts = count(session, "RECEIPTS");
 			double stockBefore = stock(session);
-			// Add Line at the old price cannot over-refund the remaining entitlement.
+			// A prorated price is no longer the merchandise's return price.
+			ordinary.getLine(0).setPrice(90);
 			assertThatThrownBy(() -> sales.validateLinkedReturn(ordinary, null)).isInstanceOf(BasicException.class);
 			assertThatThrownBy(() -> sales.saveTicket(ordinary, "0")).isInstanceOf(BasicException.class);
 			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
 			assertThat(stock(session)).isEqualTo(stockBefore);
-			// Refund All must not retain the entire standalone discount either.
+			// Refund All must not automatically reverse a standalone discount.
 			visit.priceLinkedReturn(ordinary, null);
 			sales.validateLinkedReturn(ordinary, null);
 			TicketLineInfo adjustment = original.getLine(1).copyTicketLine();
@@ -638,41 +640,49 @@ class CustomerVisitIT {
 			assertThatThrownBy(() -> sales.validateLinkedReturn(ordinary, null)).isInstanceOf(BasicException.class);
 			visit.priceLinkedReturn(ordinary, null);
 			assertThat(ordinary.getLines()).hasSize(1);
-			assertThat(ordinary.getTotal()).isEqualTo(-45);
+			assertThat(ordinary.getTotal()).isEqualTo(-50);
 			ordinary.getPayments().clear();
-			ordinary.getPayments().add(new PaymentInfoTicket(-45, "debt"));
+			ordinary.getPayments().add(new PaymentInfoTicket(visitFirst ? -40 : -50, "debt"));
+			if (visitFirst)
+				ordinary.getPayments().add(new PaymentInfoTicket(-10, "cashrefund"));
 			sales.validateLinkedReturn(ordinary, null);
 			sales.saveTicket(ordinary, "0");
-			TicketInfo edited = ordinary.copyTicket();
-			visit.priceLinkedReturn(edited, ordinary.getId());
-			sales.validateLinkedReturn(edited, ordinary.getId());
-			sales.replaceTicket(edited, ordinary, "0", null);
+			if (!visitFirst) {
+				TicketInfo edited = ordinary.copyTicket();
+				visit.priceLinkedReturn(edited, ordinary.getId());
+				sales.validateLinkedReturn(edited, ordinary.getId());
+				sales.replaceTicket(edited, ordinary, "0", null);
+			}
 			if (!visitFirst) {
 				var saved = settle(visit, customer, visit.load(customer), half, 0).refunds().get(0);
-				assertThat(saved.getTotal()).isEqualTo(-45);
-				assertThat(saved.getPayments()).noneMatch(payment -> "paperout".equals(payment.getName()));
+				assertThat(saved.getTotal()).isEqualTo(-50);
+				assertThat(saved.getPayments()).anySatisfy(payment -> {
+					assertThat(payment.getName()).isEqualTo("paperout");
+					assertThat(payment.getTotal()).isEqualTo(-10);
+				});
 			}
 			assertThat(visit.remaining(original)[0]).isZero();
 			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 			assertThat(CustomerAccount.load(session, sales.loadCustomerExt(customer)).matches()).isTrue();
 		}
-		// Cumulative rounding is also shared across flows (5.00, then 4.99).
+		// Returning the second item retains its original price, not a remainder.
 		String customer = customer(session);
 		TicketInfo cents = template.copyTicket();
 		cents.setTicketId(0);
 		cents.setCustomer(sales.loadCustomerExt(customer));
 		cents.getLine(0).setMultiply(2);
 		cents.getLine(0).setPrice(9.99);
-		cents.getLine(1).setPrice(-9.99);
+		cents.getLine(1).setPrice(-1);
 		cents.getPayments().clear();
-		cents.getPayments().add(new PaymentInfoTicket(9.99, "debt"));
+		cents.getPayments().add(new PaymentInfoTicket(18.98, "debt"));
 		sales.saveTicket(cents, "0");
 		settle(visit, customer, visit.load(customer), List.of(new CustomerVisit.Return(cents.getTicketId(), 0, 1)), 0);
 		TicketInfo last = cashRefund(sales, cents, 1);
 		visit.priceLinkedReturn(last, null);
-		assertThat(last.getTotal()).isEqualTo(-4.99);
+		assertThat(last.getTotal()).isEqualTo(-9.99);
 		last.getPayments().clear();
-		last.getPayments().add(new PaymentInfoTicket(-4.99, "debt"));
+		last.getPayments().add(new PaymentInfoTicket(-8.99, "debt"));
+		last.getPayments().add(new PaymentInfoTicket(-1, "cashrefund"));
 		sales.saveTicket(last, "0");
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 	}
@@ -698,9 +708,9 @@ class CustomerVisitIT {
 			sales.saveTicket(original, "0");
 			var snapshot = visit.load(customer);
 			var half = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5));
-			assertThat(visit.quoteReturns(snapshot, half)).isEqualByComparingTo(Double.toString(value / 2));
+			assertThat(visit.quoteReturns(snapshot, half)).isEqualByComparingTo("50.00");
 			var first = settle(visit, customer, snapshot, half, 0).refunds().get(0);
-			assertThat(first.getTotal()).isEqualTo(-value / 2);
+			assertThat(first.getTotal()).isEqualTo(-50);
 			TicketInfo last = cashRefund(sales, original, 0.5);
 			TicketLineInfo reversal = loyalty.copyTicketLine();
 			reversal.setMultiply(-1);
@@ -708,9 +718,10 @@ class CustomerVisitIT {
 			last.addLine(reversal);
 			visit.priceLinkedReturn(last, null);
 			assertThat(last.getLines()).hasSize(1);
-			assertThat(last.getTotal()).isEqualTo(-value / 2);
+			assertThat(last.getTotal()).isEqualTo(-50);
 			last.getPayments().clear();
-			last.getPayments().add(new PaymentInfoTicket(-value / 2, "debt"));
+			last.getPayments().add(new PaymentInfoTicket(-(value - 50), "debt"));
+			last.getPayments().add(new PaymentInfoTicket(-(100 - value), "cashrefund"));
 			sales.saveTicket(last, "0");
 			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 		}
@@ -766,11 +777,64 @@ class CustomerVisitIT {
 		var snapshot = visit.load(customer);
 		var selected = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1),
 				new CustomerVisit.Return(original.getTicketId(), 1, 1));
-		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo(paid);
+		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("126.00");
 		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
-		assertThat(CustomerAccount.money(-refund.getTotal())).isEqualByComparingTo(paid);
-		assertThat(refund.getPayments()).noneMatch(payment -> "paperout".equals(payment.getName()));
+		assertThat(CustomerAccount.money(-refund.getTotal())).isEqualByComparingTo("126.00");
+		assertThat(refund.getPayments()).anySatisfy(payment -> {
+			assertThat(payment.getName()).isEqualTo("paperout");
+			assertThat(payment.getTotal()).isEqualTo(-21.6);
+		});
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
+	}
+	private void originalReceiptPricesSurviveLoyaltyReturns(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		String taxId = UUID.randomUUID().toString();
+		try (var sql = session.getConnection().createStatement()) {
+			sql.executeUpdate("INSERT INTO TAXES (ID, NAME, CATEGORY, RATE) VALUES ('" + taxId
+					+ "', 'Original receipt VAT', '000', 0.21)");
+		}
+		TaxInfo tax = new TaxInfo(taxId, "Original receipt VAT", "000", new java.util.Date(0), null, null, .21, false,
+				null);
+		TicketInfo original = new TicketInfo();
+		original.setUser(new UserInfo("0", "Administrator"));
+		original.setActiveCash("visit-cash");
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Winter pyjama 2XL", "000", 2, 29.95 / 1.21, tax));
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Winter pyjama M", "000", 1, 28.95 / 1.21, tax));
+		original.addLine(new TicketLineInfo("gift-voucher-10", "Boxers", "000", 1, 21.95 / 1.21, tax));
+		original.addLine(new TicketLineInfo("Other article", "000", 1, 13.95 / 1.21, tax));
+		TicketLineInfo redemption = new TicketLineInfo("Victorines", "000", 1, -5 / 1.21, tax);
+		LoyaltyStamps.markRedemption(redemption);
+		original.addLine(redemption);
+		original.getPayments().add(new PaymentInfoTicket(119.75, "magcard"));
+		sales.saveTicket(original, "0");
+		original = sales.loadTicket(TicketInfo.RECEIPT_NORMAL, original.getTicketId());
+		assertThat(CustomerAccount.money(original.getTotal())).isEqualByComparingTo("119.75");
+		for (boolean exchange : new boolean[]{true, false}) {
+			TicketInfo refund = cashRefund(sales, original, 1);
+			// Reject the former prorated amount before saving or approving tender.
+			refund.getLine(0).setPrice(28.75 / 1.21);
+			assertThatThrownBy(() -> sales.validateLinkedReturn(refund, null)).isInstanceOf(BasicException.class);
+			visit.priceLinkedReturn(refund, null);
+			assertThat(refund.getLine(0).getPrice()).isEqualTo(original.getLine(0).getPrice());
+			assertThat(CustomerAccount.money(-refund.getTotal())).isEqualByComparingTo("29.95");
+			if (exchange) {
+				refund.setTicketType(TicketInfo.RECEIPT_NORMAL);
+				refund.addLine(new TicketLineInfo("gift-voucher-10", "Replacement XL", "000", 1, 31.95 / 1.21, tax));
+			}
+			visit.priceLinkedReturn(refund, null);
+			refund.getPayments().clear();
+			refund.getPayments().add(new PaymentInfoTicket(exchange ? 2 : -29.95, exchange ? "cash" : "cashrefund"));
+			sales.saveTicket(refund, "0");
+			TicketInfo saved = sales.loadTicket(refund.getTicketType(), refund.getTicketId());
+			assertThat(saved.getOriginalTicket()).isEqualTo(original.getId());
+			assertThat(saved.getLine(0).getProperty("refund.originalLine")).isEqualTo("0");
+			assertThat(saved.getLine(0).getPrice()).isEqualTo(original.getLine(0).getPrice());
+			assertThat(CustomerAccount.money(saved.getTotal())).isEqualByComparingTo(exchange ? "2.00" : "-29.95");
+			assertThat(saved.getLines()).noneMatch(CustomerVisit::isReturnAdjustment);
+		}
+		assertThat(visit.remaining(original)[0]).isZero();
+		TicketInfo duplicate = cashRefund(sales, original, 1);
+		assertThatThrownBy(() -> sales.saveTicket(duplicate, "0")).isInstanceOf(BasicException.class);
 	}
 	private void totalDiscountBaseExcludesNegativeExchangeLines(Session session, DataLogicSales sales,
 			CustomerVisit visit) throws Exception {
@@ -790,19 +854,19 @@ class CustomerVisitIT {
 		var snapshot = visit.load(customer);
 		assertThat(snapshot.items()).singleElement().satisfies(item -> {
 			assertThat(item.units()).isEqualTo(200);
-			assertThat(item.unitPrice()).isEqualTo(0.95);
+			assertThat(item.unitPrice()).isEqualTo(1);
 		});
 		var selected = List.of(new CustomerVisit.Return(exchange.getTicketId(), 0, 200));
-		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("190.00");
+		assertThat(visit.quoteReturns(snapshot, selected)).isEqualByComparingTo("200.00");
 		TicketInfo refund = settle(visit, customer, snapshot, selected, 0).refunds().get(0);
-		assertThat(refund.getTotal()).isEqualTo(-190);
+		assertThat(refund.getTotal()).isEqualTo(-200);
 		assertThat(refund.getPayments()).anySatisfy(payment -> {
 			assertThat(payment.getName()).isEqualTo("debt");
 			assertThat(payment.getTotal()).isEqualTo(-90);
 		});
 		assertThat(refund.getPayments()).anySatisfy(payment -> {
 			assertThat(payment.getName()).isEqualTo("paperout");
-			assertThat(payment.getTotal()).isEqualTo(-100);
+			assertThat(payment.getTotal()).isEqualTo(-110);
 		});
 		assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 	}
@@ -849,7 +913,7 @@ class CustomerVisitIT {
 			var snapshot = visit.load(customer);
 			var all = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 1),
 					new CustomerVisit.Return(original.getTicketId(), 1, 1));
-			assertThat(visit.quoteReturns(snapshot, all)).isEqualByComparingTo(paid);
+			assertThat(visit.quoteReturns(snapshot, all)).isEqualByComparingTo("100.00");
 			var half = List.of(new CustomerVisit.Return(original.getTicketId(), 0, 0.5),
 					new CustomerVisit.Return(original.getTicketId(), 1, 0.5));
 			TicketInfo first = settle(visit, customer, snapshot, half, 0).refunds().get(0);
@@ -861,9 +925,10 @@ class CustomerVisitIT {
 			visit.priceLinkedReturn(last, null);
 			BigDecimal finalAmount = CustomerAccount.money(-last.getTotal());
 			last.getPayments().clear();
-			last.getPayments().add(new PaymentInfoTicket(-finalAmount.doubleValue(), "debt"));
+			last.getPayments().add(new PaymentInfoTicket(-(paid.doubleValue() - 50), "debt"));
+			last.getPayments().add(new PaymentInfoTicket(-(100 - paid.doubleValue()), "cashrefund"));
 			sales.saveTicket(last, "0");
-			assertThat(CustomerAccount.money(-first.getTotal()).add(finalAmount)).isEqualByComparingTo(paid);
+			assertThat(CustomerAccount.money(-first.getTotal()).add(finalAmount)).isEqualByComparingTo("100.00");
 			assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt())).isZero();
 		}
 	}
@@ -951,10 +1016,11 @@ class CustomerVisitIT {
 	}
 	private void vanishingRefundQuote(Fixture fixture, DataLogicSales sales, CustomerVisit visit) throws Exception {
 		String customer = customer(fixture.session);
-		TicketInfo original = sale(sales, customer, 1, 9.99);
+		TicketInfo original = sale(sales, customer, 1, 18.98);
 		TicketInfo discounted = original.copyTicket();
 		discounted.getLine(0).setMultiply(2);
-		TicketLineInfo adjustment = new TicketLineInfo("Total discount", "000", 1, -9.99,
+		discounted.getLine(0).setPrice(9.99);
+		TicketLineInfo adjustment = new TicketLineInfo("Total discount", "000", 1, -1,
 				original.getLine(0).getTaxInfo());
 		adjustment.setProperty("discount.scope", "total");
 		discounted.addLine(adjustment);
@@ -963,7 +1029,7 @@ class CustomerVisitIT {
 				List.of(new CustomerVisit.Return(discounted.getTicketId(), 0, 1)), 0).refunds().get(0);
 		var snapshot = visit.load(customer);
 		var remaining = List.of(new CustomerVisit.Return(discounted.getTicketId(), 0, 1));
-		assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("4.99");
+		assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("9.99");
 		Session contender = new Session(fixture.url, fixture.user, fixture.password);
 		DataLogicSales other = new DataLogicSales();
 		other.init(contender);
@@ -994,7 +1060,7 @@ class CustomerVisitIT {
 		try {
 			assertThatThrownBy(() -> visit.quoteReturns(snapshot, remaining)).isInstanceOf(BasicException.class);
 			assertThat(replaced.get()).isTrue();
-			assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("4.99");
+			assertThat(visit.quoteReturns(snapshot, remaining)).isEqualByComparingTo("9.99");
 		} finally {
 			connection.set(fixture.session, physical);
 			contender.close();
