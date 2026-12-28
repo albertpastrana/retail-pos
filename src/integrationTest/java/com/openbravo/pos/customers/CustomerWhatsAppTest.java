@@ -16,6 +16,8 @@ import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -130,6 +132,31 @@ class CustomerWhatsAppTest {
 				"612345678 ext 2", "612345678/712345678", "34+612345678", "++34612345678",
 				"https://evil.example/612345678", "612345678?text=hello"})
 			assertNull(CustomerWhatsApp.linkFor(phone), String.valueOf(phone));
+	}
+
+	@Test
+	void prefilledMessagesBypassShortLinkRedirectAndPreserveUnicode() {
+		for (String phone : new String[]{"612345678", "+34 612 345 678", "0034 (612) 345-678", "34612345678"}) {
+			URI link = CustomerWhatsApp.linkFor(phone, "Gràcies! 🤗");
+			assertEquals(
+					URI.create("https://api.whatsapp.com/send?phone=34612345678&text=Gr%C3%A0cies%21+%F0%9F%A4%97"),
+					link);
+			for (String text : new String[]{"Ready for pickup! 🤗", "¡Ya está aquí! 🤗", "Ja és aquí! 🤗",
+					"Gràcies & fins aviat + 100%\n☺ ❤️ 👩‍💻"}) {
+				link = CustomerWhatsApp.linkFor(phone, text);
+				assertEquals("https", link.getScheme());
+				assertEquals("api.whatsapp.com", link.getHost());
+				assertEquals("/send", link.getPath());
+				assertTrue(link.getRawQuery().startsWith("phone=34612345678&text="));
+				assertEquals(text, URLDecoder.decode(link.getRawQuery().split("&text=", 2)[1], StandardCharsets.UTF_8));
+				assertNull(link.getFragment());
+			}
+			for (String text : new String[]{null, "", " \n\t"})
+				assertEquals(CustomerWhatsApp.linkFor(phone), CustomerWhatsApp.linkFor(phone, text));
+		}
+		assertTrue(CustomerWhatsApp.linkFor("+44 7700 900123", "🤗").getRawQuery().startsWith("phone=447700900123&"));
+		for (String phone : new String[]{null, "", "123", "934567890", "612345678?text=hello"})
+			assertNull(CustomerWhatsApp.linkFor(phone, "🤗"));
 	}
 
 	@Test
