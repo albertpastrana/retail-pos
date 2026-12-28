@@ -260,6 +260,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.customers.CustomersPanelSelectionTest",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.translatedIconButtonKeepsCompactSizeAndSpaceBindingAtSupportedScales",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.normalizesOnlyPhoneNumbersWithoutAddingMessages",
+	"com.openbravo.pos.customers.CustomerWhatsAppTest.prefilledMessagesBypassShortLinkRedirectAndPreserveUnicode",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.clickUsesCurrentPhoneAndDisabledButtonDoesNothing",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.customerDetailsFitTranslatedActionAndRefreshWhenPhoneChanges",
 	"com.openbravo.pos.forms.AdministrationWelcomeCatalogueEntryTest",

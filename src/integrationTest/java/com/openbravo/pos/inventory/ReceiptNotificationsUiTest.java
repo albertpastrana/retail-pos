@@ -107,7 +107,7 @@ class ReceiptNotificationsUiTest {
 			try {
 				MemoryData data = new MemoryData();
 				List<String> opened = new ArrayList<>();
-				String text = "Ja és aquí!\nGràcies & fins aviat + 100% ☺";
+				String text = "Ja és aquí!\nGràcies & fins aviat + 100% ☺ 🤗";
 				ReceiptNotificationsPanel panel = new ReceiptNotificationsPanel(data, List.of("1", "2", "3"), "2",
 						() -> text,
 						(phone, message) -> opened.add(CustomerWhatsApp.linkFor(phone, message).toString()));
@@ -118,7 +118,8 @@ class ReceiptNotificationsUiTest {
 				assertEquals(2, table.getValueAt(0, 2));
 				whatsapp.doClick();
 				assertEquals(1, opened.size());
-				assertEquals(text, URLDecoder.decode(opened.get(0).split("\\?text=")[1], StandardCharsets.UTF_8));
+				assertTrue(opened.get(0).startsWith("https://api.whatsapp.com/send?phone=34612345678&text="));
+				assertEquals(text, URLDecoder.decode(opened.get(0).split("&text=", 2)[1], StandardCharsets.UTF_8));
 				assertEquals(0, data.marked);
 				assertTrue(mark.isEnabled());
 				mark.doClick();

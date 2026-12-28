@@ -56,7 +56,9 @@ public final class CustomerWhatsApp extends JButton {
 				? null
 				: message == null || message.isBlank()
 						? recipient
-						: URI.create(recipient + "?text=" + URLEncoder.encode(message, StandardCharsets.UTF_8));
+						// wa.me can replace valid emoji with U+FFFD during its redirect.
+						: URI.create("https://api.whatsapp.com/send?phone=" + recipient.getPath().substring(1)
+								+ "&text=" + URLEncoder.encode(message, StandardCharsets.UTF_8));
 	}
 
 	private static void browse(URI uri) throws Exception {
