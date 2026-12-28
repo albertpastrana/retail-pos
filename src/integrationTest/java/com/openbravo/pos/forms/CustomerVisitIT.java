@@ -303,7 +303,8 @@ class CustomerVisitIT {
 		sales.replaceTicket(original.copyTicket(), original, "0", null);
 		assertThat(session.getConnection().getAutoCommit()).isTrue();
 		assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
-		assertThat(stock(session)).isEqualTo(inventory);
+		// SUM of fractional stock rows may differ in its last binary digit on MySQL.
+		assertThat(stock(session)).isCloseTo(inventory, within(0.000001));
 	}
 
 	private void replacementAndSaleUseOneVoucherStockOrder(Fixture fixture, DataLogicSales sales) throws Exception {
