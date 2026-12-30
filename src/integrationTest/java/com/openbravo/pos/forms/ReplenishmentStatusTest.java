@@ -12,14 +12,27 @@ import com.openbravo.pos.customers.DataLogicCustomers;
 import com.openbravo.pos.inventory.DataLogicReplenishment;
 import com.openbravo.pos.inventory.ReplenishmentEntry;
 import com.openbravo.pos.inventory.ReplenishmentPanel;
+import com.openbravo.pos.inventory.ReplenishmentSupplier;
+import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -156,6 +169,202 @@ class ReplenishmentStatusTest {
 		} finally {
 			resources.close();
 		}
+	}
+
+	@Test
+	void selectionStatusMenuConfirmsTheWholeBatchAndPreservesFieldsAndFilters() throws Exception {
+		DataLogicReplenishment data = new DataLogicReplenishment();
+		data.init(resources.openDatabase("jdbc:derby:memory:bulkStatusMenu" + UUID.randomUUID() + ";create=true"));
+		ReplenishmentSupplier supplier = new ReplenishmentSupplier();
+		supplier.name = "Batch supplier";
+		supplier.contactFirstName = "Ada";
+		supplier.contactLastName = "Lovelace";
+		data.saveSupplier(supplier);
+		ReplenishmentEntry customer = entry("first-customer");
+		customer.note = "Call on arrival";
+		customer.manualEan = "12345";
+		ReplenishmentEntry store = entry(null);
+		store.note = "Shop request";
+		data.add(customer);
+		data.add(store);
+		data.assignSupplier(List.of(customer.id, store.id), supplier.id, "2");
+		AppUser user = new AppUser("2", "Employee", null, null, "2", null);
+		user.setAdministrationMode(true);
+		AppUserView userView = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{AppUserView.class},
+				(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+		AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+				(proxy, method, args) -> {
+					if ("getAppUserView".equals(method.getName()))
+						return userView;
+					if ("getBean".equals(method.getName())) {
+						if (args[0] == DataLogicReplenishment.class)
+							return data;
+						if (args[0] == DataLogicSales.class)
+							return new DataLogicSales();
+						if (args[0] == DataLogicCustomers.class)
+							return new DataLogicCustomers();
+						throw new BeanFactoryException();
+					}
+					return null;
+				});
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				ReplenishmentPanel panel = resources.newPanel();
+				panel.init(app);
+				panel.activate();
+				JTable table = first(panel, JTable.class);
+				toggle(panel, "Replenishment.Pending", 2).doClick();
+				table.setRowSelectionInterval(0, 0);
+				java.lang.reflect.Field noteField = ReplenishmentPanel.class.getDeclaredField("detailNote");
+				noteField.setAccessible(true);
+				JTextArea note = (JTextArea) noteField.get(panel);
+				String savedNote = note.getText();
+				note.setText("Unsaved note");
+				table.addRowSelectionInterval(1, 1);
+				answerStatusWarning(() -> statusItem(panel, "ORDERED").doClick(), "Replenishment.UnsavedBulkEdits");
+				assertEquals(2, data.list("", "ALL", "PENDING").size());
+				assertEquals("Unsaved note", note.getText(), "The blocked batch preserves unsaved detail edits");
+				note.setText(savedNote);
+				table.setRowSelectionInterval(0, 1);
+				assertFalse(statusItem(panel, "PENDING").isEnabled());
+				assertFalse(statusItem(panel, "DELIVERED").isEnabled());
+				assertTrue(statusItem(panel, "ORDERED").isEnabled());
+				answerStatusConfirmation(() -> statusItem(panel, "ORDERED").doClick(), 2, "ORDERED", false);
+				assertEquals(2, data.list("", "ALL", "PENDING").size());
+				assertEquals(2, table.getSelectedRowCount(), "Cancel preserves selection");
+				answerStatusConfirmation(() -> statusItem(panel, "ORDERED").doClick(), 2, "ORDERED", true);
+				assertEquals(0, table.getRowCount(), "Completed requests leave the active pending filter");
+				assertTrue(toggle(panel, "Replenishment.Pending", 0).isSelected());
+				toggle(panel, "Replenishment.Ordered", 2).doClick();
+				table.setRowSelectionInterval(0, 1);
+				assertFalse(statusItem(panel, "ORDERED").isEnabled());
+				assertFalse(statusItem(panel, "DELIVERED").isEnabled());
+				answerStatusConfirmation(() -> statusItem(panel, "RECEIVED").doClick(), 2, "RECEIVED", true);
+				assertTrue(toggle(panel, "Replenishment.Ordered", 0).isSelected());
+				assertEquals(2, data.list("", "ALL", "RECEIVED").size());
+				ReplenishmentEntry received = data.list("", "ALL", "RECEIVED").stream()
+						.filter(e -> customer.id.equals(e.id)).findFirst().orElseThrow();
+				assertEquals(customer.customerId, received.customerId);
+				assertEquals(customer.note, received.note);
+				assertEquals(customer.manualEan, received.manualEan);
+				assertEquals(supplier.id, received.supplierId);
+				assertEquals(null, received.notifiedAt, "Batch receipt does not send notifications");
+				data.updateStatus(store.id, "ORDERED", "2");
+				panel.activate();
+				toggle(panel, "Replenishment.Active", 2).doClick();
+				table.setRowSelectionInterval(0, 1);
+				assertTrue(statusItem(panel, "RECEIVED").isEnabled(), "Mixed states can be marked received");
+				assertTrue(statusItem(panel, "ORDERED").isEnabled(), "A mixed selection has no single current state");
+				assertFalse(statusItem(panel, "DELIVERED").isEnabled());
+				answerStatusConfirmation(() -> statusItem(panel, "RECEIVED").doClick(), 2, "RECEIVED", true);
+				assertEquals(2, data.list("", "ALL", "RECEIVED").size());
+				data.updateDetails(store.id, store.note, "second-customer", "Customer", "2");
+				panel.activate();
+				toggle(panel, "Replenishment.AwaitingPickup", 2).doClick();
+				table.setRowSelectionInterval(0, 1);
+				assertTrue(statusItem(panel, "DELIVERED").isEnabled());
+				answerStatusConfirmation(() -> statusItem(panel, "DELIVERED").doClick(), 2, "DELIVERED", true);
+				assertEquals(2, data.list("", "ALL", "DELIVERED").size());
+				assertTrue(toggle(panel, "Replenishment.AwaitingPickup", 0).isSelected());
+				assertEquals(0, table.getRowCount());
+				user.setAdministrationMode(false);
+				panel.activate();
+				assertFalse(statusItem(panel, "PENDING").isEnabled(), "Bulk actions are not available in sales");
+			} catch (Exception ex) {
+				throw new AssertionError(ex);
+			}
+		});
+	}
+
+	private static JMenuItem statusItem(ReplenishmentPanel panel, String status) {
+		try {
+			Method createMenu = ReplenishmentPanel.class.getDeclaredMethod("createSelectionStatusMenu");
+			createMenu.setAccessible(true);
+			JPopupMenu menu = (JPopupMenu) createMenu.invoke(panel);
+			for (Component component : menu.getComponents())
+				if (("replenishment.selectionStatus." + status).equals(component.getName()))
+					return (JMenuItem) component;
+			throw new AssertionError("Missing status " + status);
+		} catch (ReflectiveOperationException ex) {
+			throw new AssertionError(ex);
+		}
+	}
+
+	private static JToggleButton toggle(Container root, String key, int count) {
+		String text = AppLocal.getIntString(key) + " (" + count + ")";
+		return (JToggleButton) findButton(root, text);
+	}
+
+	private static javax.swing.AbstractButton findButton(Container root, String text) {
+		for (Component child : root.getComponents()) {
+			if (child instanceof javax.swing.AbstractButton button && text.equals(button.getText()))
+				return button;
+			if (child instanceof Container container) {
+				javax.swing.AbstractButton found = findButton(container, text);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
+	}
+
+	static void answerStatusConfirmation(Runnable action, int count, String status, boolean confirm) {
+		String statusKey = switch (status) {
+			case "PENDING" -> "Replenishment.FormPending";
+			case "ORDERED" -> "Replenishment.FormOrdered";
+			case "RECEIVED" -> "Replenishment.FormReceived";
+			default -> "Replenishment.FormDelivered";
+		};
+		answerStatusDialog(action, String.format(AppLocal.getIntString("Replenishment.ConfirmBulkStatus"), count,
+				AppLocal.getIntString(statusKey)), confirm, true);
+	}
+
+	private static void answerStatusWarning(Runnable action, String messageKey) {
+		answerStatusDialog(action, AppLocal.getIntString(messageKey), false, false);
+	}
+
+	private static void answerStatusDialog(Runnable action, String message, boolean confirm, boolean confirmation) {
+		AtomicReference<Throwable> failure = new AtomicReference<>();
+		java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean();
+		AWTEventListener listener = event -> {
+			if (event.getID() != WindowEvent.WINDOW_OPENED
+					|| !(((WindowEvent) event).getWindow() instanceof JDialog dialog))
+				return;
+			try {
+				JOptionPane pane = first(dialog, JOptionPane.class);
+				assertEquals(message, pane.getMessage());
+				if (confirmation) {
+					assertEquals(AppLocal.getIntString("Replenishment.ChangeStatus"), dialog.getTitle());
+					assertEquals(AppLocal.getIntString("Button.Cancel"),
+							dialog.getRootPane().getDefaultButton().getText(), "Enter defaults to Cancel");
+					assertNotNull(dialog.getRootPane().getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW)
+							.get(javax.swing.KeyStroke.getKeyStroke("ESCAPE")));
+					for (String key : new String[]{"Button.Cancel", "Replenishment.ChangeStatus"}) {
+						javax.swing.AbstractButton button = findButton(dialog, AppLocal.getIntString(key));
+						assertTrue(button.getWidth() >= button.getFontMetrics(button.getFont())
+								.stringWidth(button.getText()) + button.getInsets().left + button.getInsets().right);
+					}
+				}
+				answered.set(true);
+				if (confirmation)
+					((JButton) findButton(dialog,
+							AppLocal.getIntString(confirm ? "Replenishment.ChangeStatus" : "Button.Cancel"))).doClick();
+			} catch (Throwable ex) {
+				failure.set(ex);
+			} finally {
+				dialog.dispose();
+			}
+		};
+		Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.WINDOW_EVENT_MASK);
+		try {
+			action.run();
+		} finally {
+			Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+		}
+		if (failure.get() != null)
+			throw new AssertionError(failure.get());
+		assertTrue(answered.get(), "The status change requires confirmation");
 	}
 
 	@Test

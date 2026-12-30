@@ -2483,16 +2483,20 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		JPanel bottom = new JPanel(new BorderLayout(0, 8));
 		bottom.add(sectionLabel("Replenishment.OtherActions"), BorderLayout.NORTH);
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-		JButton markOrdered = new JButton(AppLocal.getIntString("Replenishment.MarkOrdered"));
+		JButton changeStatus = new JButton(AppLocal.getIntString("Replenishment.ChangeStatus"));
+		changeStatus.setName("replenishment.selectionStatus");
 		JButton delete = new JButton(AppLocal.getIntString("Replenishment.Delete"));
 		delete.setIcon(PosIcons.trash());
 		styleDangerGhost(delete);
-		for (JButton button : new JButton[]{markOrdered, delete}) {
+		for (JButton button : new JButton[]{changeStatus, delete}) {
 			button.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(13f));
 			RetailPOSTheme.touchHeight(button, 44);
 			actions.add(button);
 		}
-		markOrdered.addActionListener(e -> markSelectedPending());
+		changeStatus.addActionListener(e -> {
+			JPopupMenu menu = createSelectionStatusMenu();
+			menu.show(changeStatus, 0, changeStatus.getHeight());
+		});
 		delete.addActionListener(e -> deleteSelected());
 		bottom.add(actions, BorderLayout.CENTER);
 		panel.add(bottom, BorderLayout.SOUTH);
@@ -3122,12 +3126,54 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		if (Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue()))
 			openPickupWhatsApp(customer.getPhone());
 	}
-	private void markSelectedPending() {
+	private JPopupMenu createSelectionStatusMenu() {
+		JPopupMenu menu = new JPopupMenu();
+		menu.setName("replenishment.selectionStatusMenu");
 		List<ReplenishmentEntry> selected = selectedEntries();
+		for (String status : new String[]{"PENDING", "ORDERED", "RECEIVED", "DELIVERED"}) {
+			JMenuItem item = new JMenuItem(statusLabel(status));
+			item.setName("replenishment.selectionStatus." + status);
+			boolean blocked = "DELIVERED".equals(status) && selected.stream()
+					.anyMatch(entry -> entry.customerId == null || !"RECEIVED".equals(entry.status));
+			item.setEnabled(administrationMode && selected.size() > 1 && !blocked
+					&& selected.stream().anyMatch(entry -> !status.equals(entry.status)));
+			if (blocked) {
+				String reason = AppLocal.getIntString("Replenishment.BulkDeliveryRequiresReceivedCustomer");
+				item.setToolTipText(reason);
+				item.getAccessibleContext().setAccessibleDescription(reason);
+			}
+			item.addActionListener(e -> changeSelectedStatus(status));
+			menu.add(item);
+		}
+		return menu;
+	}
+	private void changeSelectedStatus(String status) {
+		List<ReplenishmentEntry> selected = selectedEntries();
+		if (!administrationMode || selected.size() < 2)
+			return;
+		if (editingEntry != null && detailSave.isEnabled()) {
+			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.UnsavedBulkEdits"));
+			return;
+		}
+		if ("DELIVERED".equals(status)
+				&& selected.stream().anyMatch(entry -> entry.customerId == null || !"RECEIVED".equals(entry.status))) {
+			JOptionPane.showMessageDialog(this,
+					AppLocal.getIntString("Replenishment.BulkDeliveryRequiresReceivedCustomer"));
+			return;
+		}
+		int answer = JConfirmationDialog.show(this,
+				String.format(AppLocal.getIntString("Replenishment.ConfirmBulkStatus"), selected.size(),
+						statusLabel(status)),
+				AppLocal.getIntString("Replenishment.ChangeStatus"), AppLocal.getIntString("Button.Cancel"),
+				AppLocal.getIntString("Replenishment.ChangeStatus"), false);
+		if (answer != JOptionPane.YES_OPTION)
+			return;
 		try {
-			data.markExportedPending(selected, app.getAppUserView().getUser().getId());
+			data.updateStatuses(selected.stream().map(entry -> entry.id).toList(), status,
+					app.getAppUserView().getUser().getId());
 			load(search.getText(), false);
 		} catch (BasicException ex) {
+			logStatusFailure("bulk", status, String.join(",", selected.stream().map(entry -> entry.id).toList()), ex);
 			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.StatusUpdateFailed"));
 		}
 	}
