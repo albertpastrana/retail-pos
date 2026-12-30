@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 class AdministrationWelcomeCatalogueEntryTest {
 	private static final String STOCK_WELCOME = "com.openbravo.pos.forms.MenuStockManagement";
 	private static final String PRODUCTS = "com.openbravo.pos.inventory.ProductsPanel";
+	private static final String GOODS_RECEIVING = "com.openbravo.pos.inventory.StockReceivingPanel";
 
 	@Test
 	void commonCatalogueCardOpensStockWelcomeAndDirectProductEntryRemains() throws Exception {
@@ -36,6 +37,28 @@ class AdministrationWelcomeCatalogueEntryTest {
 	void catalogueCardIsOmittedWhenStockWelcomePermissionIsMissing() throws Exception {
 		for (Locale locale : new Locale[]{Locale.ENGLISH, new Locale("es", "ES"), new Locale("ca", "ES")})
 			assertWelcomeRoutes(locale, false, false);
+	}
+
+	@Test
+	void goodsReceivingIsInTheFullWorkflowTreeAndSearchableInAllLocales() throws Exception {
+		Locale original = Locale.getDefault();
+		try {
+			for (Locale locale : new Locale[]{Locale.ENGLISH, new Locale("es", "ES"), new Locale("ca", "ES")}) {
+				AppLocal.setLocale(locale);
+				SwingUtilities.invokeAndWait(() -> {
+					JPanelWelcome welcome = welcomeWithActions();
+					assertTrue(findTaskButton(welcome, GOODS_RECEIVING) != null,
+							"Goods receiving is in the full workflow tree: " + locale);
+					findSearchField(welcome).setText(locale.getLanguage().equals("es")
+							? "mercanc"
+							: locale.getLanguage().equals("ca") ? "mercaderia" : "receiv");
+					assertTrue(findTaskButton(welcome, GOODS_RECEIVING) != null,
+							"Goods receiving is searchable: " + locale);
+				});
+			}
+		} finally {
+			AppLocal.setLocale(original);
+		}
 	}
 
 	private void assertWelcomeRoutes(Locale locale, boolean allowStockWelcome, boolean expectStockWelcome)
@@ -114,6 +137,45 @@ class AdministrationWelcomeCatalogueEntryTest {
 		};
 		action.putValue(AppUserView.ACTION_TASKNAME, task);
 		return action;
+	}
+
+	private static JPanelWelcome welcomeWithActions() {
+		Map<String, Action> actions = new HashMap<>();
+		for (String task : JPanelWelcome.workflowTaskNames())
+			actions.put(task, action(task, task, new AtomicInteger()));
+		AppUser user = new AppUser("admin", "Alex Shopkeeper", "", "", AppUser.ROLE_ADMINISTRATOR, null);
+		AppUserView userView = (AppUserView) Proxy.newProxyInstance(
+				AdministrationWelcomeCatalogueEntryTest.class.getClassLoader(), new Class[]{AppUserView.class},
+				(proxy, method, args) -> {
+					if ("getTaskAction".equals(method.getName()))
+						return actions.get(args[0]);
+					if ("getUser".equals(method.getName()))
+						return user;
+					return null;
+				});
+		AppView app = (AppView) Proxy.newProxyInstance(AdministrationWelcomeCatalogueEntryTest.class.getClassLoader(),
+				new Class[]{AppView.class},
+				(proxy, method, args) -> "getAppUserView".equals(method.getName()) ? userView : null);
+		JPanelWelcome welcome = new JPanelWelcome();
+		try {
+			welcome.init(app);
+		} catch (BeanFactoryException e) {
+			throw new AssertionError(e);
+		}
+		return welcome;
+	}
+
+	private static javax.swing.JTextField findSearchField(Component component) {
+		if (component instanceof javax.swing.JTextField field)
+			return field;
+		if (component instanceof Container container) {
+			for (Component child : container.getComponents()) {
+				javax.swing.JTextField found = findSearchField(child);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
 	}
 
 	private static void collectLabels(Component component, Set<String> labels) {
