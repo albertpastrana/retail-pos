@@ -56,6 +56,20 @@ class ReceiptNotificationsUiTest {
 				actions.setAccessible(true);
 				actions.invoke(panel, 0, 0);
 				assertFalse(named(panel, "receiving.post", JButton.class).isEnabled());
+				var reviewing = StockReceivingPanel.class.getDeclaredField("reviewing");
+				reviewing.setAccessible(true);
+				reviewing.set(panel, false);
+				refresh.invoke(panel);
+				var selection = StockReceivingPanel.class.getDeclaredMethod("updateSelection");
+				selection.setAccessible(true);
+				selection.invoke(panel);
+				actions.invoke(panel, 0, 0);
+				JPanel live = named(panel, "receiving.liveOrders", JPanel.class);
+				assertTrue(live.isVisible());
+				assertTrue(labelText(live).contains(AppLocal.getIntString("receiving.customerOrdersUnavailable")));
+				assertEquals(AppLocal.getIntString("receiving.customerOrdersScanFailed"),
+						named(panel, "receiving.liveOrders.details", JTextArea.class).getText());
+				assertFalse(named(panel, "receiving.customerOrders", JPanel.class).isVisible());
 			} catch (Exception ex) {
 				throw new RuntimeException(ex);
 			}
@@ -242,6 +256,7 @@ class ReceiptNotificationsUiTest {
 								config.setAvailable(true);
 								assertTrue(message.isEnabled());
 								StockReceivingPanel receiving = new StockReceivingPanel();
+								assertLiveReceiptLayout(language, dark, scale);
 								JPanel notice = named(receiving, "receiving.customerOrders", JPanel.class);
 								assertFalse(notice.isVisible());
 								var showReview = StockReceivingPanel.class.getDeclaredMethod("showReviewOrders",
@@ -316,10 +331,112 @@ class ReceiptNotificationsUiTest {
 		reset.invoke(null);
 	}
 
+	private static void assertLiveReceiptLayout(String language, boolean dark, String scale) throws Exception {
+		StockReceivingPanel panel = new StockReceivingPanel();
+		StockSessionRepository.Line line = new StockSessionRepository.Line();
+		line.id = "line";
+		line.product = "product";
+		line.name = "Samarreta blava · M";
+		line.barcode = "8437008291043";
+		line.units = 1;
+		StockSessionRepository.Line other = new StockSessionRepository.Line();
+		other.id = "other-line";
+		other.product = "other-product";
+		other.name = line.name; // Names alone must never associate an order.
+		var session = new StockSessionRepository.Session();
+		session.id = "receipt";
+		session.supplier = "Comercial Segre";
+		session.note = "A-24/3318";
+		session.started = new java.sql.Timestamp(System.currentTimeMillis());
+		setReceivingField(panel, "session", session);
+		setReceivingField(panel, "lines", List.of(line, other));
+		setReceivingField(panel, "customerOrders",
+				List.of(new StockSessionRepository.CustomerOrderPreview("1", line.name, "Montserrat Ferrer", "ORDERED",
+						true, "customer-1", null, session.started, 1, line.product, "Guardar a part · talla M"),
+						new StockSessionRepository.CustomerOrderPreview("2", line.name, "Anna", "PENDING", false,
+								"customer-2", null, session.started, 3, line.product,
+								"<html>Nota llarga amb & caràcters especials, sense interpretar com a HTML.")));
+		JTable table = (JTable) receivingField(panel, "table");
+		var model = (javax.swing.table.DefaultTableModel) table.getModel();
+		model.addRow(new Object[]{false, line.name, line.barcode, "12", "1", "0", "1"});
+		model.addRow(new Object[]{false, other.name, "", "", "1", "0", "1"});
+		table.setRowSelectionInterval(0, 0);
+		var actions = StockReceivingPanel.class.getDeclaredMethod("drawActions", int.class, int.class);
+		actions.setAccessible(true);
+		actions.invoke(panel, 0, 2);
+		JPanel live = named(panel, "receiving.liveOrders", JPanel.class);
+		JTextArea details = named(panel, "receiving.liveOrders.details", JTextArea.class);
+		assertTrue(live.isVisible());
+		assertTrue(details.getText().contains("Montserrat Ferrer"));
+		assertTrue(details.getText().contains("Anna"));
+		assertTrue(details.getText().contains("<html>Nota"));
+		assertTrue(details.getText().contains(AppLocal.getIntString("receiving.customerOrderShort")));
+		assertFalse(details.isFocusable());
+		assertFalse(details.isEditable());
+		assertEquals(2, live.getComponentCount(), "Scan-time notice offers no notification/contact actions");
+		for (int width : new int[]{600, 980}) {
+			panel.setSize(com.formdev.flatlaf.util.UIScale.scale(width), com.formdev.flatlaf.util.UIScale.scale(700));
+			for (int pass = 0; pass < 6; pass++)
+				layout(panel);
+			JLabel title = (JLabel) receivingField(panel, "liveOrdersTitle");
+			assertTrue(title.getWidth() >= title.getPreferredSize().width,
+					language + " " + dark + " " + scale + " " + width + " live title clipped");
+			assertTrue(details.getWidth() > 0);
+			assertTrue(details.getHeight() >= details.getPreferredSize().height,
+					language + " " + dark + " " + scale + " " + width + " wrapped notes clipped");
+			JPanel cell = (JPanel) table.prepareRenderer(table.getCellRenderer(0, 1), 0, 1);
+			JLabel badge = (JLabel) cell.getComponent(1);
+			assertNotNull(badge.getIcon());
+			assertTrue(labelText(cell).contains(AppLocal.getIntString("receiving.customerOrderBadge")));
+			assertTrue(cell.getPreferredSize().height <= table.getRowHeight(),
+					language + " " + scale + " order badge clipped vertically");
+			assertTrue(cell.getComponent(0).getHeight() > 0,
+					"Renderer lays out the product name during table painting");
+			assertTrue(badge.getHeight() >= badge.getPreferredSize().height);
+			assertTrue(badge.getWidth() >= badge.getPreferredSize().width,
+					language + " " + scale + " order badge clipped horizontally");
+			if (language.equals("ca") && (scale.equals("1") || scale.equals("2"))) {
+				Path dir = Path.of("build/reports/receiving-live-orders");
+				Files.createDirectories(dir);
+				BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(),
+						BufferedImage.TYPE_INT_RGB);
+				var graphics = image.createGraphics();
+				panel.printAll(graphics);
+				graphics.dispose();
+				ImageIO.write(image, "png",
+						dir.resolve(language + "-" + dark + "-" + scale + "-" + width + ".png").toFile());
+			}
+		}
+		table.setRowSelectionInterval(1, 1);
+		assertFalse(live.isVisible());
+		assertEquals("", details.getText());
+		assertNull(((JLabel) table.prepareRenderer(table.getCellRenderer(1, 1), 1, 1)).getIcon(),
+				"Same-name products cannot inherit an order icon");
+		table.setRowSelectionInterval(0, 0);
+		assertTrue(live.isVisible());
+		setReceivingField(panel, "reviewing", true);
+		var selection = StockReceivingPanel.class.getDeclaredMethod("updateSelection");
+		selection.setAccessible(true);
+		selection.invoke(panel);
+		assertFalse(live.isVisible(), "Review keeps its existing dedicated customer cards");
+	}
+
+	private static Object receivingField(StockReceivingPanel panel, String name) throws Exception {
+		var field = StockReceivingPanel.class.getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(panel);
+	}
+
+	private static void setReceivingField(StockReceivingPanel panel, String name, Object value) throws Exception {
+		var field = StockReceivingPanel.class.getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(panel, value);
+	}
+
 	private static StockSessionRepository.CustomerOrderPreview reviewOrder(String id, String customer, String status,
 			boolean included, String phone) {
 		return new StockSessionRepository.CustomerOrderPreview(id, "Samarreta blava · M", customer, status, included,
-				"customer-" + customer, phone, new java.sql.Timestamp(3000), 3);
+				"customer-" + customer, phone, new java.sql.Timestamp(3000), 3, "product", null);
 	}
 
 	private static void assertNoTextComponents(Container root) {

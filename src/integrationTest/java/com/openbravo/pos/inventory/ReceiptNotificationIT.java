@@ -65,6 +65,11 @@ class ReceiptNotificationIT {
 			ReplenishmentEntry pending = order(data, product, customer, "PENDING", ids);
 			ReplenishmentEntry store = order(data, product, null, "ORDERED", ids);
 			ReplenishmentEntry manual = order(data, null, customer, "ORDERED", ids);
+			try (var ps = connection.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET NOTE=? WHERE ID=?")) {
+				ps.setString(1, "Guardar a part · talla M");
+				ps.setString(2, first.id);
+				ps.executeUpdate();
+			}
 			try (var ps = connection.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET CREATED_AT=? WHERE ID=?")) {
 				for (int i = 0; i < ids.size(); i++) {
 					ps.setTimestamp(1, new Timestamp(1_700_000_000_000L + i * 1000));
@@ -89,6 +94,16 @@ class ReceiptNotificationIT {
 					preview.stream().filter(StockSessionRepository.CustomerOrderPreview::included)
 							.map(StockSessionRepository.CustomerOrderPreview::id).toList());
 			assertEquals("PENDING", preview.get(3).status());
+			assertTrue(preview.stream().allMatch(order -> product.equals(order.productId())));
+			assertEquals("Guardar a part · talla M", preview.get(0).note());
+			var otherProduct = new StockSessionRepository.Line();
+			otherProduct.product = prefix + "-not-ordered";
+			otherProduct.name = reviewLines.get(0).name;
+			otherProduct.units = 1;
+			var severalProducts = new ArrayList<>(reviewLines);
+			severalProducts.add(otherProduct);
+			assertEquals(preview, repo.previewCustomerOrders(severalProducts),
+					"Bulk matching uses product identity, never an identical description");
 			assertFalse(preview.get(3).included());
 			assertEquals(preview, repo.previewCustomerOrders(repo.lines(receipt.id, false)),
 					"Repeating review is read-only");

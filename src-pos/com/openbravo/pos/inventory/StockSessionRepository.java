@@ -29,14 +29,18 @@ final class StockSessionRepository {
 	}
 
 	record CustomerOrderPreview(String id, String product, String customer, String status, boolean included,
-			String customerId, String phone, Timestamp updatedAt, int quantity) {
+			String customerId, String phone, Timestamp updatedAt, int quantity, String productId, String note) {
 		CustomerOrderPreview(String id, String product, String customer, String status, boolean included,
 				String customerId, String phone, Timestamp updatedAt) {
-			this(id, product, customer, status, included, customerId, phone, updatedAt, 1);
+			this(id, product, customer, status, included, customerId, phone, updatedAt, 1, null, null);
+		}
+		CustomerOrderPreview(String id, String product, String customer, String status, boolean included,
+				String customerId, String phone, Timestamp updatedAt, int quantity) {
+			this(id, product, customer, status, included, customerId, phone, updatedAt, quantity, null, null);
 		}
 	}
 
-	/** Read-only review, including matches that will not be auto-received. */
+	/** Read-only scan/review, including matches that will not be auto-received. */
 	List<CustomerOrderPreview> previewCustomerOrders(List<Line> lines) throws SQLException {
 		java.util.Map<String, Double> units = new java.util.LinkedHashMap<>();
 		java.util.Map<String, Line> products = new java.util.LinkedHashMap<>();
@@ -46,32 +50,39 @@ final class StockSessionRepository {
 				products.putIfAbsent(line.product, line);
 			}
 		}
-		List<CustomerOrderPreview> result = new ArrayList<>();
-		try (PreparedStatement ps = connection
-				.prepareStatement("SELECT R.ID,R.CUSTOMER_NAME,R.CUSTOMER_ID,R.STATUS,R.UPDATED_AT,R.QUANTITY,C.PHONE "
-						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN CUSTOMERS C ON C.ID=R.CUSTOMER_ID WHERE R.OPEN_PRODUCT_ID=? "
+		if (units.isEmpty())
+			return List.of();
+		java.util.Map<String, List<CustomerOrderPreview>> matches = new java.util.LinkedHashMap<>();
+		try (PreparedStatement ps = connection.prepareStatement(
+				"SELECT R.ID,R.OPEN_PRODUCT_ID,R.CUSTOMER_NAME,R.CUSTOMER_ID,R.STATUS,R.UPDATED_AT,R.QUANTITY,R.NOTE,C.PHONE "
+						+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN CUSTOMERS C ON C.ID=R.CUSTOMER_ID WHERE R.OPEN_PRODUCT_ID IN ("
+						+ String.join(",", java.util.Collections.nCopies(units.size(), "?")) + ") "
 						+ "AND R.CUSTOMER_ID IS NOT NULL AND R.STATUS IN ('PENDING','ORDERED') "
 						+ "ORDER BY CASE WHEN R.STATUS='ORDERED' THEN 0 ELSE 1 END,R.CREATED_AT,R.ID")) {
-			for (var product : units.entrySet()) {
-				ps.setString(1, product.getKey());
-				double remaining = product.getValue();
-				Line line = products.get(product.getKey());
-				String name = (line.reference == null || line.reference.isBlank() ? "" : line.reference + " · ")
-						+ line.name;
-				try (ResultSet rs = ps.executeQuery()) {
-					while (rs.next()) {
-						String status = rs.getString("STATUS");
-						int quantity = rs.getInt("QUANTITY");
-						boolean receive = quantity <= remaining;
-						if (receive)
-							remaining -= quantity;
-						result.add(new CustomerOrderPreview(rs.getString("ID"), name, rs.getString("CUSTOMER_NAME"),
-								status, receive, rs.getString("CUSTOMER_ID"), rs.getString("PHONE"),
-								rs.getTimestamp("UPDATED_AT"), quantity));
-					}
+			int parameter = 1;
+			for (String product : units.keySet())
+				ps.setString(parameter++, product);
+			// One query per refresh, not one round trip per previously scanned product.
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					String product = rs.getString("OPEN_PRODUCT_ID");
+					Line line = products.get(product);
+					String name = (line.reference == null || line.reference.isBlank() ? "" : line.reference + " · ")
+							+ line.name;
+					int quantity = rs.getInt("QUANTITY");
+					boolean receive = quantity <= units.get(product);
+					if (receive)
+						units.compute(product, (key, remaining) -> remaining - quantity);
+					matches.computeIfAbsent(product, ignored -> new ArrayList<>())
+							.add(new CustomerOrderPreview(rs.getString("ID"), name, rs.getString("CUSTOMER_NAME"),
+									rs.getString("STATUS"), receive, rs.getString("CUSTOMER_ID"), rs.getString("PHONE"),
+									rs.getTimestamp("UPDATED_AT"), quantity, product, rs.getString("NOTE")));
 				}
 			}
 		}
+		List<CustomerOrderPreview> result = new ArrayList<>();
+		for (String product : products.keySet())
+			result.addAll(matches.getOrDefault(product, List.of()));
 		return result;
 	}
 
