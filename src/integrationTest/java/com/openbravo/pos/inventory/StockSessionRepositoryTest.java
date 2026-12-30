@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 class StockSessionRepositoryTest {
 	@Test
-	void receiptSurvivesRestartAndOnlyPostsValidLinesTogether() throws Exception {
+	void receiptSurvivesRestartAndPostsKnownAndResolvedLinesExactlyOnce() throws Exception {
 		String url = "jdbc:derby:memory:receiving" + UUID.randomUUID() + ";create=true";
 		try (Connection c = DriverManager.getConnection(url); Statement sql = c.createStatement()) {
 			sql.execute("CREATE TABLE LOCATIONS (ID VARCHAR(255) PRIMARY KEY)");
@@ -91,19 +91,23 @@ class StockSessionRepositoryTest {
 			try (Connection reopened = DriverManager.getConnection(url)) {
 				StockSessionRepository continued = new StockSessionRepository(reopened);
 				assertEquals(1, continued.openSessions().size());
-				assertThrows(IllegalArgumentException.class, () -> continued.post(receipt.id, "user"));
-				assertEquals(0, count(c, "STOCKDIARY"));
+				continued.post(receipt.id, "user");
+				assertEquals(8, stock(c, "p1"));
+				assertEquals(6, stock(c, "p2"));
+				assertEquals(2, count(c, "STOCKDIARY"));
+				assertNotNull(continued.get(receipt.id));
 				StockSessionRepository.Line unknown = continued.lines(receipt.id, false).stream()
 						.filter(l -> l.product == null).findFirst().orElseThrow();
 				continued.remove(receipt.id, unknown.id);
+				continued.scan(receipt.id, "123", 5, true);
 				StockSessionRepository.Line milk = continued.lines(receipt.id, false).stream()
 						.filter(l -> "p1".equals(l.product)).findFirst().orElseThrow();
-				assertEquals(4, milk.units);
-				continued.quantity(receipt.id, milk.id, 5);
+				assertEquals(5, milk.units);
+				continued.quantity(receipt.id, milk.id, 6);
 				continued.tick(receipt.id, milk.id, true);
 				assertTrue(continued.lines(receipt.id, false).stream().filter(l -> "p1".equals(l.product)).findFirst()
 						.orElseThrow().ticked);
-				assertEquals(4, stock(c, "p1"));
+				assertEquals(8, stock(c, "p1"));
 				continued.scan(receipt.id, "newcode", 2, true);
 				try (Statement products = c.createStatement()) {
 					products.execute(
@@ -111,9 +115,9 @@ class StockSessionRepositoryTest {
 				}
 				assertTrue(continued.lines(receipt.id, false).stream().anyMatch(line -> "p3".equals(line.product)));
 				continued.post(receipt.id, "user");
-				assertEquals(9, stock(c, "p1"));
+				assertEquals(14, stock(c, "p1"));
 				assertEquals(6, stock(c, "p2"));
-				assertEquals(3, count(c, "STOCKDIARY"));
+				assertEquals(4, count(c, "STOCKDIARY"));
 				assertTrue(continued.openSessions().isEmpty());
 				assertThrows(IllegalStateException.class, () -> continued.post(receipt.id, "user"));
 			}
@@ -140,20 +144,50 @@ class StockSessionRepositoryTest {
 			sql.execute("INSERT INTO STOCKCURRENT VALUES ('0','p1',7,'variant-1')");
 			StockSessionRepository.Session next = repo.open("Supplier", "A-43", "0", "user");
 			repo.scan(next.id, "123", 2, true);
-			assertEquals(9, repo.lines(next.id, false).get(0).stock);
+			assertEquals(14, repo.lines(next.id, false).get(0).stock);
 			repo.post(next.id, "user");
 			try (ResultSet rows = sql
 					.executeQuery("SELECT UNITS,ATTRIBUTESETINSTANCE_ID FROM STOCKCURRENT WHERE PRODUCT='p1'")) {
 				int seen = 0;
 				while (rows.next()) {
 					if (rows.getString(2) == null)
-						assertEquals(11, rows.getDouble(1));
+						assertEquals(16, rows.getDouble(1));
 					else
 						assertEquals(7, rows.getDouble(1));
 					seen++;
 				}
 				assertEquals(2, seen);
 			}
+			StockSessionRepository.Session partial = repo.open("Supplier", "A-46", "0", "user");
+			repo.scan(partial.id, "123", 2, true);
+			repo.scan(partial.id, "not-yet-catalogued", 3, true);
+			double p1BeforePartial = stock(c, "p1");
+			int diaryBeforePartial = count(c, "STOCKDIARY");
+			repo.post(partial.id, "user");
+			assertEquals(p1BeforePartial + 2, stock(c, "p1"));
+			assertEquals(diaryBeforePartial + 1, count(c, "STOCKDIARY"));
+			assertNotNull(repo.get(partial.id));
+			List<StockSessionRepository.Line> pending = repo.lines(partial.id, false);
+			assertEquals(1, pending.size());
+			assertNull(pending.get(0).product);
+			assertEquals("not-yet-catalogued", pending.get(0).code);
+			assertEquals(3, pending.get(0).units);
+			try (PreparedStatement addProduct = c.prepareStatement(
+					"INSERT INTO PRODUCTS (ID, NAME, CODE, REFERENCE) VALUES ('p5','New product','not-yet-catalogued','N5')")) {
+				addProduct.executeUpdate();
+			}
+			assertEquals("p5", repo.lines(partial.id, false).get(0).product);
+			repo.post(partial.id, "user");
+			assertEquals(3, stock(c, "p5"));
+			assertEquals(diaryBeforePartial + 2, count(c, "STOCKDIARY"));
+			assertNull(repo.get(partial.id));
+			assertThrows(IllegalStateException.class, () -> repo.post(partial.id, "user"));
+			StockSessionRepository.Session unknownOnly = repo.open("Supplier", "A-47", "0", "user");
+			repo.scan(unknownOnly.id, "still-unknown", 1, true);
+			assertThrows(IllegalArgumentException.class, () -> repo.post(unknownOnly.id, "user"));
+			assertNotNull(repo.get(unknownOnly.id));
+			assertEquals(1, repo.lines(unknownOnly.id, false).size());
+			repo.discard(unknownOnly.id);
 			StockSessionRepository.Session trial = repo.open("Trial supplier", "TEST-1", "0", "user");
 			repo.scan(trial.id, "123", 3, true);
 			repo.scan(trial.id, "unknown", 1, true);

@@ -467,26 +467,10 @@ final class StockSessionRepository {
 			String variant = hasCurrentVariantColumn() ? " AND ATTRIBUTESETINSTANCE_ID IS NULL" : "";
 			if (lines.isEmpty())
 				throw new IllegalArgumentException("Add at least one product");
+			List<Line> receivable = new ArrayList<>();
 			for (Line line : lines) {
-				if (line.product == null) {
-					try (PreparedStatement lookup = connection
-							.prepareStatement("SELECT ID FROM PRODUCTS WHERE CODE=?")) {
-						lookup.setString(1, line.code);
-						try (ResultSet rs = lookup.executeQuery()) {
-							if (!rs.next())
-								throw new IllegalArgumentException("Unknown code: " + line.code);
-							line.product = rs.getString(1);
-							if (rs.next())
-								throw new IllegalArgumentException("Ambiguous code: " + line.code);
-						}
-					}
-					try (PreparedStatement resolve = connection
-							.prepareStatement("UPDATE STOCKSESSIONLINE SET PRODUCT=? WHERE ID=?")) {
-						resolve.setString(1, line.product);
-						resolve.setString(2, line.id);
-						resolve.executeUpdate();
-					}
-				}
+				if (line.product == null)
+					continue;
 				if (!wholeQuantity(line.units))
 					throw new IllegalArgumentException("Invalid quantity: " + line.code);
 				try (PreparedStatement check = connection.prepareStatement("SELECT ID FROM PRODUCTS WHERE ID=?")) {
@@ -496,8 +480,11 @@ final class StockSessionRepository {
 							throw new IllegalArgumentException("Product removed: " + line.code);
 					}
 				}
+				receivable.add(line);
 			}
-			for (Line line : lines) {
+			if (receivable.isEmpty())
+				throw new IllegalArgumentException("Add at least one known product");
+			for (Line line : receivable) {
 				try (PreparedStatement update = connection.prepareStatement(
 						"UPDATE STOCKCURRENT SET UNITS=UNITS+? " + "WHERE LOCATION=? AND PRODUCT=?" + variant)) {
 					update.setDouble(1, line.units);
@@ -528,7 +515,7 @@ final class StockSessionRepository {
 				}
 			}
 			java.util.Map<String, Double> receivedUnits = new java.util.LinkedHashMap<>();
-			for (Line line : lines)
+			for (Line line : receivable)
 				receivedUnits.merge(line.product, line.units, Double::sum);
 			List<String> receivedCustomers = new ArrayList<>();
 			for (var product : receivedUnits.entrySet())
@@ -550,11 +537,29 @@ final class StockSessionRepository {
 						throw new IllegalArgumentException("Receipt customer orders changed");
 				}
 			}
-			try (PreparedStatement finish = connection
-					.prepareStatement("UPDATE STOCKSESSION SET STATUS='POSTED',DATEEND=? WHERE ID=?")) {
-				finish.setTimestamp(1, new Timestamp(System.currentTimeMillis()));
-				finish.setString(2, session);
-				finish.executeUpdate();
+			try (PreparedStatement remove = connection
+					.prepareStatement("DELETE FROM STOCKSESSIONLINE WHERE ID=? AND STOCKSESSION=?")) {
+				for (Line line : receivable) {
+					remove.setString(1, line.id);
+					remove.setString(2, session);
+					remove.addBatch();
+				}
+				remove.executeBatch();
+			}
+			try (PreparedStatement remaining = connection
+					.prepareStatement("SELECT COUNT(*) FROM STOCKSESSIONLINE WHERE STOCKSESSION=?")) {
+				remaining.setString(1, session);
+				try (ResultSet rs = remaining.executeQuery()) {
+					rs.next();
+					if (rs.getInt(1) == 0) {
+						try (PreparedStatement finish = connection
+								.prepareStatement("UPDATE STOCKSESSION SET STATUS='POSTED',DATEEND=? WHERE ID=?")) {
+							finish.setTimestamp(1, new Timestamp(System.currentTimeMillis()));
+							finish.setString(2, session);
+							finish.executeUpdate();
+						}
+					}
+				}
 			}
 			if (auto)
 				connection.commit();
