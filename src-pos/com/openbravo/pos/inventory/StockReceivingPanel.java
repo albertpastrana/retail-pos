@@ -71,6 +71,10 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private List<StockSessionRepository.Line> lines;
 	private final JTextField code = new JTextField(10);
 	private final JTextArea selectedName = new JTextArea(3, 12);
+	private List<StockSessionRepository.CustomerOrderPreview> customerOrders = List.of();
+	private final JPanel liveOrders = new JPanel(new BorderLayout(0, 6));
+	private final JLabel liveOrdersTitle = new JLabel();
+	private final JTextArea liveOrdersDetails = new JTextArea(0, 12);
 	private final JLabel detailBarcode = new JLabel();
 	private final JTextArea detailReference = new JTextArea(2, 12);
 	private final JLabel detailBrand = new JLabel();
@@ -239,7 +243,8 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		removeAction.setIcon(removeIcon());
 		discardAction.setForeground(RetailPOSColors.dangerText());
 		table.setFont(RetailPOSTheme.PLEX_MONO_REGULAR);
-		table.setRowHeight(Math.max(52, table.getFontMetrics(table.getFont()).getHeight() + 20));
+		table.setRowHeight(Math.max(com.formdev.flatlaf.util.UIScale.scale(52),
+				table.getFontMetrics(table.getFont()).getHeight() * 2 + table.getRowMargin() + 8));
 		table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 		table.setSelectionBackground(RetailPOSColors.brandSubtle());
 		table.setSelectionForeground(RetailPOSColors.ink());
@@ -276,23 +281,52 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 				updateSelection();
 		});
 		table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
+			private final JLabel productName = new JLabel();
+			private final JLabel orderBadge = new JLabel(tr("receiving.customerOrderBadge"),
+					com.openbravo.pos.util.PosIcons.ticketCheck().derive(16, 16), SwingConstants.LEADING);
+			private final JPanel orderCell = new JPanel(new BorderLayout(4, 0));
+			{
+				productName.putClientProperty("html.disable", Boolean.TRUE);
+				orderCell.add(productName, BorderLayout.CENTER);
+				orderCell.add(orderBadge, BorderLayout.SOUTH);
+			}
 			@Override
 			public java.awt.Component getTableCellRendererComponent(JTable source, Object value, boolean selected,
 					boolean focused, int row, int column) {
 				super.getTableCellRendererComponent(source, value, selected, focused, row, column);
 				boolean unknown = lines != null && row < lines.size() && lines.get(row).product == null;
+				boolean ordered = !unknown && lines != null && row < lines.size()
+						&& !ordersFor(lines.get(row)).isEmpty();
 				setText(unknown ? tr("receiving.unknownTitle") : String.valueOf(value));
 				setToolTipText(unknown ? tr("receiving.unknown") : String.valueOf(value));
 				setForeground(selected ? source.getSelectionForeground() : RetailPOSColors.ink());
 				if (!selected && unknown)
 					setForeground(RetailPOSColors.danger());
+				if (ordered) {
+					productName.setText(String.valueOf(value));
+					productName.setFont(source.getFont());
+					orderBadge.setFont(source.getFont().deriveFont(java.awt.Font.BOLD, 13f));
+					productName.setForeground(getForeground());
+					orderBadge.setForeground(getForeground());
+					orderCell.setBackground(getBackground());
+					orderCell.setBorder(getBorder());
+					orderCell.setToolTipText(String.valueOf(value) + " · " + tr("receiving.customerOrderBadge"));
+					// Renderer containers are not part of the normal layout hierarchy.
+					orderCell.setSize(source.getCellRect(row, column, false).getSize());
+					orderCell.doLayout();
+					return orderCell;
+				}
 				return this;
 			}
 		});
 		table.getColumnModel().getColumn(0).setMaxWidth(44);
 		table.getColumnModel().getColumn(0).setPreferredWidth(44);
 		table.getColumnModel().getColumn(1).setPreferredWidth(600);
-		table.getColumnModel().getColumn(1).setMinWidth(140);
+		table.getColumnModel().getColumn(1)
+				.setMinWidth(Math.max(140,
+						table.getFontMetrics(table.getFont().deriveFont(java.awt.Font.BOLD, 13f))
+								.stringWidth(tr("receiving.customerOrderBadge"))
+								+ com.openbravo.pos.util.PosIcons.ticketCheck().derive(16, 16).getIconWidth() + 12));
 		int barcodeColumnWidth = table.getFontMetrics(table.getFont()).stringWidth("0000000000000") + 36;
 		table.getColumnModel().getColumn(2).setPreferredWidth(barcodeColumnWidth);
 		table.getColumnModel().getColumn(2)
@@ -475,6 +509,20 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		selectedName.setWrapStyleWord(true);
 		selectedName.setFont(RetailPOSTheme.MANROPE_BOLD.deriveFont(18f));
 		name.add(selectedName, BorderLayout.CENTER);
+		liveOrders.setName("receiving.liveOrders");
+		liveOrders.setOpaque(false);
+		liveOrdersTitle.setFont(RetailPOSTheme.MANROPE_BOLD);
+		liveOrdersTitle.setIcon(com.openbravo.pos.util.PosIcons.ticketCheck());
+		liveOrders.add(liveOrdersTitle, BorderLayout.NORTH);
+		liveOrdersDetails.setName("receiving.liveOrders.details");
+		liveOrdersDetails.setEditable(false);
+		liveOrdersDetails.setFocusable(false);
+		liveOrdersDetails.setOpaque(false);
+		liveOrdersDetails.setLineWrap(true);
+		liveOrdersDetails.setWrapStyleWord(true);
+		liveOrdersDetails.setFont(selectedName.getFont().deriveFont(java.awt.Font.PLAIN, 15f));
+		liveOrders.add(liveOrdersDetails, BorderLayout.CENTER);
+		name.add(liveOrders, BorderLayout.SOUTH);
 		detailCard.add(name, BorderLayout.NORTH);
 		detailReference.setEditable(false);
 		detailReference.setFocusable(false);
@@ -814,22 +862,24 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 
 	private void refreshReviewOrders() {
 		reviewOrdersFailed = false;
+		customerOrders = List.of();
 		reviewOrders.setVisible(false);
 		String currentSession = session == null ? null : session.id;
 		if (!java.util.Objects.equals(reviewedSession, currentSession)) {
 			reviewNotified.clear();
 			reviewedSession = currentSession;
 		}
-		if (!reviewing || session == null)
+		if (session == null || lines.isEmpty())
 			return;
 		try {
-			List<StockSessionRepository.CustomerOrderPreview> matches = repository.previewCustomerOrders(lines);
-			showReviewOrders(matches);
+			customerOrders = repository.previewCustomerOrders(lines);
+			if (reviewing)
+				showReviewOrders(customerOrders);
 		} catch (SQLException ex) {
 			reviewOrdersFailed = true;
 			reviewOrdersTitle.setText(tr("receiving.customerOrders"));
 			reviewOrderCards.showError();
-			reviewOrders.setVisible(true);
+			reviewOrders.setVisible(reviewing);
 			logger.log(Level.WARNING, "event=stock_receipt_review_orders_failed", ex);
 		}
 	}
@@ -958,6 +1008,27 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 				? line.product == null ? tr("receiving.unknownTitle") : text(line.name)
 				: tr("receiving.selectHint"));
 		selectedName.setToolTipText(hasLine ? selectedName.getText() : null);
+		List<StockSessionRepository.CustomerOrderPreview> matches = hasLine ? ordersFor(line) : List.of();
+		liveOrders.setVisible(!reviewing && (reviewOrdersFailed || !matches.isEmpty()));
+		liveOrdersTitle.setText(
+				tr(reviewOrdersFailed ? "receiving.customerOrdersUnavailable" : "receiving.customerOrderBadge"));
+		liveOrdersTitle.setIcon(reviewOrdersFailed ? null : com.openbravo.pos.util.PosIcons.ticketCheck());
+		if (reviewOrdersFailed) {
+			liveOrdersDetails.setText(tr("receiving.customerOrdersScanFailed"));
+		} else {
+			StringBuilder details = new StringBuilder();
+			for (var order : matches) {
+				if (!details.isEmpty())
+					details.append("\n\n");
+				details.append(text(order.customer()));
+				if (order.note() != null && !order.note().isBlank())
+					details.append("\n").append(order.note().trim());
+				if (!order.included())
+					details.append("\n").append(tr("receiving.customerOrderShort"));
+			}
+			liveOrdersDetails.setText(details.toString());
+		}
+		liveOrdersDetails.setCaretPosition(0);
 		detailRows.setVisible(hasLine);
 		detailBarcode.setText(hasLine ? text(lines.get(row).barcode) : "");
 		detailReference.setText(hasLine ? text(lines.get(row).reference) : "");
@@ -974,6 +1045,12 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		tickAction.setText(tr(hasLine && line.ticked ? "receiving.uncheckLine" : "receiving.checkLine"));
 		cardActions.setVisible(hasLine && !reviewing);
 		detailCard.revalidate();
+	}
+
+	private List<StockSessionRepository.CustomerOrderPreview> ordersFor(StockSessionRepository.Line line) {
+		return line.product == null
+				? List.of()
+				: customerOrders.stream().filter(order -> line.product.equals(order.productId())).toList();
 	}
 
 	private void toggleSelectedTick() {

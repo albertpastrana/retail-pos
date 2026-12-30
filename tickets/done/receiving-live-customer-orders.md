@@ -1,0 +1,82 @@
+# Show customer orders while receiving goods
+
+Captured: 2026-12-31
+
+Related: `tickets/done/receipt-whatsapp-notifications.md`
+
+## Goal
+
+Staff recognise customer-order products as soon as they scan or select them
+during goods receiving, so they can set them aside before final review.
+
+## Context
+
+- Start from fetched `origin/main` at d7d7d141 in an isolated task worktree.
+- Show an icon and explicit Customer order label on matching receipt lines.
+  The selected/scanned product shows every matching customer and request note,
+  including requests not covered by the incoming quantity.
+- Reuse the read-only review matching rules: linked pending/ordered customer
+  requests only, exact product identity, ordered first and oldest first.
+- No popups, focus stealing, automatic messages, notification draft marks,
+  stock changes or request status changes during scanning.
+- Keep the existing final review, notification actions and posting validation.
+- This intentionally supersedes the older ticket's “No scan-time indicators”
+  decision; scan-time popups remain out of scope. No schema migration.
+- Lookup failures must be visible, never presented as no customer orders.
+- Fetch all receipt matches in one parameterised read per refresh, rather than
+  adding a database round trip for every previously scanned product. Preserve
+  product grouping and the existing per-product allocation/FIFO rules.
+- Use two separate renderer labels so long product names cannot wrap over or
+  hide the order badge. Derive row height and minimum product-column width from
+  content and display scale; keep the existing seven table columns.
+
+## Done when
+
+- Scanning, repeated scanning, product search, selection, sorting, quantity
+  edits and reopening a receipt show current customer-order indicators/details.
+- Normal/unknown products do not inherit another line's customer details.
+  Multiple customers, notes, insufficient units and failed lookups are covered.
+- Scanning keeps keyboard/scanner focus and makes no order/notification/stock
+  writes. Review/post behaviour remains covered by regression tests.
+- Automated EN/ES/CA light/dark, resize and scale checks render the affected
+  screen; formatting and focused regression checks pass.
+
+## Verification
+
+- `spotlessApply`, `spotlessCheck`, `verifyTestLaneCoverage` and `git diff --check`
+  pass. Final full fast lane: 226 tests, one skipped, no failures.
+- Final affected Derby regression run: 64 tests pass, covering replenishment,
+  stock sessions/receiving, receipt notifications, customer pickup and message
+  settings. The narrow nine-test receipt/receiving run also passes.
+- Database-backed scan ActionEvents, repeated scans, product-search insertion,
+  sorting, selection, quantity edits, resume and refreshed request statuses
+  update the indicator and selected customers/notes. Scan-time checks never
+  stage notifications or post stock. Existing transaction tests cover unchanged
+  final review, partial allocation and stale-notification rollback.
+- Bulk-query coverage verifies one read for several product identities, separate
+  allocation, ordered-first/FIFO behaviour, duplicate product-line quantities,
+  notes, empty/unknown-only receipts and exclusion of store/received requests.
+- Rendered EN/ES/CA light/dark layouts at 1/1.25/1.5/2 scales, 600/980 logical
+  pixels, plus the existing 320/600/850/980/1200 resize scenarios. Renderer
+  assertions cover laid-out labels, untruncated badges and wrapped notes.
+  The new English badge initially exceeded the 600px table budget; caption-sized
+  type and a 16px icon fix this without hiding any of the seven columns.
+- Inspected actual Catalan selected-product and narrow dark-screen captures:
+  `build/receiving-ca-selected.png` and
+  `build/reports/receiving-live-orders/ca-true-1-600.png`.
+- Notices/details are non-editable and non-focusable; scanner ActionEvents and
+  the existing focus-restoration path are preserved. No physical scanner,
+  keyboard/touch test, live WhatsApp sending or real shop database is used.
+- MySQL/PostgreSQL are not run locally; the existing cross-engine receipt test
+  includes the new fields and multi-product lookup and will run in PR CI.
+- Original-worktree untracked key/config files, password-helper scripts and
+  unrelated tickets remain untouched and excluded.
+
+## Shipped
+
+Implemented on `feat/receiving-live-customer-orders` from fetched `origin/main`.
+`StockReceivingPanel` shows persistent customer-order badges and read-only
+selected-product customer/notes details while scanning. `StockSessionRepository`
+reuses the review rules in one parameterised bulk read. EN/ES/CA resources and
+the three existing receipt/receiving regression classes cover the behaviour.
+Task changes are ready for a pull request; not merged.

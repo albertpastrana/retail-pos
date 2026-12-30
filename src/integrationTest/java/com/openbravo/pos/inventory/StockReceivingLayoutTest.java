@@ -38,6 +38,59 @@ import org.junit.jupiter.api.Test;
 
 class StockReceivingLayoutTest {
 	@Test
+	void previewUsesOneReadAndAllocatesEachProductIndependently() throws Exception {
+		String url = "jdbc:derby:memory:liveOrderPreview" + UUID.randomUUID();
+		try (Connection connection = DriverManager.getConnection(url + ";create=true");
+				Statement sql = connection.createStatement()) {
+			sql.execute("CREATE TABLE CUSTOMERS (ID VARCHAR(40),PHONE VARCHAR(40))");
+			sql.execute("INSERT INTO CUSTOMERS VALUES ('c','612345678')");
+			sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(40),OPEN_PRODUCT_ID VARCHAR(40),"
+					+ "CUSTOMER_ID VARCHAR(40),CUSTOMER_NAME VARCHAR(80),STATUS VARCHAR(20),"
+					+ "CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL)");
+			sql.execute("INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
+					+ "('a1','a','c','Anna','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Talla M'),"
+					+ "('a2','a','c','Anna','ORDERED','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL),"
+					+ "('a3','a','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
+					+ "('b1','b','c','Anna','ORDERED','2026-01-01 10:30:00','2026-01-01 10:30:00',NULL),"
+					+ "('b2','b','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
+					+ "('store','a',NULL,NULL,'ORDERED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL),"
+					+ "('received','a','c','Anna','RECEIVED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL)");
+			int[] reads = {0};
+			Connection counted = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+					new Class<?>[]{Connection.class}, (proxy, method, args) -> {
+						if (method.getName().equals("prepareStatement"))
+							reads[0]++;
+						return method.invoke(connection, args);
+					});
+			StockSessionRepository repository = new StockSessionRepository(counted);
+			StockSessionRepository.Line a = new StockSessionRepository.Line();
+			a.product = "a";
+			a.name = "Same description";
+			a.units = 1;
+			StockSessionRepository.Line b = new StockSessionRepository.Line();
+			b.product = "b";
+			b.name = a.name;
+			b.units = 1;
+			var preview = repository.previewCustomerOrders(java.util.List.of(b, a, a));
+			assertEquals(1, reads[0], "A receipt refresh must not query once per product");
+			assertEquals(java.util.List.of("b1", "b2", "a1", "a2", "a3"),
+					preview.stream().map(StockSessionRepository.CustomerOrderPreview::id).toList());
+			assertEquals(java.util.List.of(true, false, true, true, false),
+					preview.stream().map(StockSessionRepository.CustomerOrderPreview::included).toList());
+			assertEquals("b", preview.get(0).productId());
+			assertEquals("a", preview.get(2).productId());
+			assertEquals("Talla M", preview.get(2).note());
+			assertTrue(repository.previewCustomerOrders(java.util.List.of()).isEmpty());
+			assertTrue(
+					repository.previewCustomerOrders(java.util.List.of(new StockSessionRepository.Line())).isEmpty());
+			assertEquals(1, reads[0], "Empty/unknown-only receipts need no customer-order lookup");
+		} finally {
+			org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class,
+					() -> DriverManager.getConnection(url + ";drop=true"));
+		}
+	}
+
+	@Test
 	void scanningAndReviewRemainUsableAtCounterWidthInAllLanguages() throws Exception {
 		javax.swing.LookAndFeel originalTheme = UIManager.getLookAndFeel();
 		RetailPOSTheme.registerDefaultsSource();
@@ -67,13 +120,12 @@ class StockReceivingLayoutTest {
 						.locations("classpath:db/migration").baselineOnMigrate(true).baselineVersion("49").load()
 						.migrate();
 				sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(255),OPEN_PRODUCT_ID VARCHAR(255),"
-						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,QUANTITY INTEGER DEFAULT 1 NOT NULL)");
+						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL)");
 				sql.execute("CREATE TABLE CUSTOMERS (ID VARCHAR(255),PHONE VARCHAR(255))");
 				sql.execute("INSERT INTO CUSTOMERS VALUES ('customer','612345678'),('other',NULL)");
-				sql.execute(
-						"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT) VALUES "
-								+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00'),"
-								+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00')");
+				sql.execute("INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
+						+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Guardar a part'),"
+						+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL)");
 				sql.execute("INSERT INTO STOCKCURRENT (LOCATION,PRODUCT,UNITS) VALUES ('0','p1',1.5)");
 				StockSessionRepository repo = new StockSessionRepository(c);
 				StockSessionRepository.Session session = repo.open("Comercial Vinícola Segre", "A-24/3318", "0",
@@ -286,7 +338,9 @@ class StockReceivingLayoutTest {
 									assertEquals("2", table.getValueAt(pricedRow, 5));
 									assertEquals("14", table.getValueAt(pricedRow, 6));
 									assertEquals(!review, table.getModel().isCellEditable(pricedRow, 4));
-									assertEquals(Math.max(52, table.getFontMetrics(table.getFont()).getHeight() + 20),
+									assertEquals(Math.max(com.formdev.flatlaf.util.UIScale.scale(52),
+											table.getFontMetrics(table.getFont()).getHeight() * 2 + table.getRowMargin()
+													+ 8),
 											table.getRowHeight());
 									int unknownRow = pricedRow == 0 ? 1 : 0;
 									javax.swing.JLabel unknownCell = (javax.swing.JLabel) table
@@ -443,6 +497,13 @@ class StockReceivingLayoutTest {
 								assertTrue(!((javax.swing.JLabel) field(panel, "detailPrice")).getText().isBlank());
 								assertEquals("Cava Freixenet Cordón Negro 75 cl",
 										((javax.swing.JTextArea) field(panel, "selectedName")).getText());
+								assertLiveOrders(panel, true);
+								assertTrue(((javax.swing.JTextArea) field(panel, "liveOrdersDetails")).getText()
+										.contains("Guardar a part"));
+								model.setValueAt("1", knownRow, 4);
+								assertTrue(((javax.swing.JTextArea) field(panel, "liveOrdersDetails")).getText()
+										.contains(AppLocal.getIntString("receiving.customerOrderShort")));
+								model.setValueAt("12", knownRow, 4);
 								JButton remove = (JButton) field(panel, "removeAction");
 								assertEquals(AppLocal.getIntString("receiving.remove"), remove.getText());
 								JButton tick = (JButton) field(panel, "tickAction");
@@ -511,6 +572,7 @@ class StockReceivingLayoutTest {
 								assertEquals(true, model.getValueAt(knownRow, 0));
 								((JComboBox<?>) field(panel, "sort")).setSelectedIndex(1);
 								assertEquals("7", model.getValueAt(table.getSelectedRow(), 4));
+								assertLiveOrders(panel, true);
 								assertTrue(SwingUtilities.isDescendingFrom((JComboBox<?>) field(panel, "sort"),
 										(JPanel) field(panel, "list")));
 								javax.swing.JTextField code = (javax.swing.JTextField) field(panel, "code");
@@ -520,6 +582,7 @@ class StockReceivingLayoutTest {
 								assertTrue(table.getSelectedRow() >= 0);
 								assertEquals("123", model.getValueAt(table.getSelectedRow(), 2));
 								assertEquals("8", model.getValueAt(table.getSelectedRow(), 4));
+								assertLiveOrders(panel, true);
 								table.setRowSelectionInterval(1 - table.getSelectedRow(), 1 - table.getSelectedRow());
 								ProductInfoExt chosen = new ProductInfoExt();
 								chosen.setID("p1");
@@ -527,14 +590,30 @@ class StockReceivingLayoutTest {
 								panel.addFoundProduct(chosen);
 								assertEquals("123", model.getValueAt(table.getSelectedRow(), 2));
 								assertEquals("9", model.getValueAt(table.getSelectedRow(), 4));
+								assertLiveOrders(panel, true);
 								code.setText("987654321");
 								code.postActionEvent();
 								assertEquals("987654321", model.getValueAt(table.getSelectedRow(), 2));
 								assertEquals("987654321",
 										((javax.swing.JLabel) field(panel, "detailBarcode")).getText());
+								assertLiveOrders(panel, false);
 								StockSessionRepository.Line scannedUnknown = repo.lines(session.id, false).stream()
 										.filter(line -> "987654321".equals(line.code)).findFirst().orElseThrow();
 								repo.remove(session.id, scannedUnknown.id);
+								panel.resume(session.id);
+								table = (JTable) field(panel, "table");
+								int resumedKnown = "123".equals(table.getValueAt(0, 2)) ? 0 : 1;
+								table.setRowSelectionInterval(resumedKnown, resumedKnown);
+								assertLiveOrders(panel, true);
+								sql.execute("UPDATE REPLENISHMENT_ENTRIES SET STATUS='RECEIVED'");
+								panel.activate();
+								assertLiveOrders(panel, false);
+								sql.execute(
+										"UPDATE REPLENISHMENT_ENTRIES SET STATUS=CASE WHEN ID='order' THEN 'ORDERED' ELSE 'PENDING' END");
+								try (var rows = sql.executeQuery("SELECT COUNT(*) FROM STOCKDIARY")) {
+									rows.next();
+									assertEquals(0, rows.getInt(1), "Scanning and preview never post stock");
+								}
 							} catch (Exception ex) {
 								throw new AssertionError(ex);
 							}
@@ -553,6 +632,24 @@ class StockReceivingLayoutTest {
 		Field field = object.getClass().getDeclaredField(name);
 		field.setAccessible(true);
 		return field.get(object);
+	}
+
+	private static void assertLiveOrders(StockReceivingPanel panel, boolean expected) throws Exception {
+		assertEquals(expected, ((JPanel) field(panel, "liveOrders")).isVisible());
+		JTable table = (JTable) field(panel, "table");
+		int row = table.getSelectedRow();
+		Component cell = table.prepareRenderer(table.getCellRenderer(row, 1), row, 1);
+		assertEquals(expected, cell instanceof JPanel);
+		if (expected) {
+			String details = ((javax.swing.JTextArea) field(panel, "liveOrdersDetails")).getText();
+			assertTrue(details.contains("Montserrat Ferrer"));
+			assertTrue(details.contains("Anna"));
+			assertTrue(reviewLabels((JPanel) cell).contains(AppLocal.getIntString("receiving.customerOrderBadge")));
+		} else {
+			assertEquals("", ((javax.swing.JTextArea) field(panel, "liveOrdersDetails")).getText());
+		}
+		assertTrue(((java.util.Map<?, ?>) field(panel, "reviewNotified")).isEmpty(),
+				"Scan-time information never stages notifications");
 	}
 
 	private static void assertHeadingFits(StockReceivingPanel panel, Locale locale, int width) throws Exception {
