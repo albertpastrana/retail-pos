@@ -612,6 +612,46 @@ class ReplenishmentPanelLayoutTest {
 								+ selectedCount.getParent().getWidth());
 			}
 			if ("unassigned-three".equals(mode)) {
+				JButton changeStatus = namedButton(panel, "replenishment.selectionStatus");
+				assertNotNull(changeStatus);
+				assertEquals(AppLocal.getIntString("Replenishment.ChangeStatus"), changeStatus.getText());
+				assertTrue(changeStatus.isFocusable());
+				assertNotNull(changeStatus.getInputMap().get(javax.swing.KeyStroke.getKeyStroke("SPACE")));
+				assertTrue(changeStatus.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(44));
+				assertTrue(changeStatus.getWidth() >= changeStatus.getFontMetrics(changeStatus.getFont()).stringWidth(
+						changeStatus.getText()) + changeStatus.getInsets().left + changeStatus.getInsets().right,
+						"Bulk status label fits at " + width);
+				assertTrue(
+						changeStatus.getX() >= 0
+								&& changeStatus.getX() + changeStatus.getWidth() <= changeStatus.getParent().getWidth(),
+						"Bulk status action stays inside the selection card");
+				Method createMenu = ReplenishmentPanel.class.getDeclaredMethod("createSelectionStatusMenu");
+				createMenu.setAccessible(true);
+				javax.swing.JPopupMenu menu = (javax.swing.JPopupMenu) createMenu.invoke(panel);
+				assertEquals(4, menu.getComponentCount());
+				assertFalse(((javax.swing.JMenuItem) menu.getComponent(0)).isEnabled());
+				assertTrue(((javax.swing.JMenuItem) menu.getComponent(1)).isEnabled());
+				assertTrue(((javax.swing.JMenuItem) menu.getComponent(2)).isEnabled());
+				assertFalse(((javax.swing.JMenuItem) menu.getComponent(3)).isEnabled());
+				assertEquals(AppLocal.getIntString("Replenishment.BulkDeliveryRequiresReceivedCustomer"),
+						((javax.swing.JMenuItem) menu.getComponent(3)).getToolTipText());
+				if (width == 980) {
+					ReplenishmentStatusTest.answerStatusConfirmation(
+							() -> ((javax.swing.JMenuItem) menu.getComponent(1)).doClick(), 3, "ORDERED", false);
+					assertEquals(3, table.getSelectedRowCount(), "Cancelling keeps the selected requests");
+				}
+				menu.setSize(menu.getPreferredSize());
+				layout(menu);
+				BufferedImage menuImage = new BufferedImage(menu.getWidth(), menu.getHeight(),
+						BufferedImage.TYPE_INT_RGB);
+				java.awt.Graphics2D graphics = menuImage.createGraphics();
+				menu.paint(graphics);
+				graphics.dispose();
+				ImageIO.write(menuImage, "png",
+						Path.of("build", "reports", "replenishment-screenshots",
+								"bulk-status-menu-" + (theme instanceof FlatDarkLaf ? "dark" : "light") + "-"
+										+ locale.getLanguage() + ".png")
+								.toFile());
 				for (String key : new String[]{"Replenishment.SelectAll", "Replenishment.ClearSelection"}) {
 					JButton ghost = button(panel, AppLocal.getIntString(key));
 					assertEquals(15f, ghost.getFont().getSize2D());
