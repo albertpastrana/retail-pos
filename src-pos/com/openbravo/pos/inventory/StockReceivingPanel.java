@@ -915,7 +915,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			}));
 			JButton post = button("receiving.post", this::post);
 			post.setName("receiving.post");
-			post.setEnabled(unknown == 0 && !lines.isEmpty() && !reviewOrdersFailed);
+			post.setEnabled(unknown < lines.size() && !reviewOrdersFailed);
 			if (reviewOrdersFailed)
 				post.setToolTipText(tr("receiving.customerOrdersFailed"));
 			RetailPOSColors.primaryButton(post);
@@ -1157,16 +1157,21 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		try {
 			logger.info("event=stock_receipt_post_start lines=" + lines.size());
 			java.util.Set<String> markedNotifications = java.util.Set.copyOf(reviewNotified.keySet());
-			List<String> receivedOrders = repository.post(session.id, app.getAppUserView().getUser().getId(),
+			String postedSession = session.id;
+			List<String> receivedOrders = repository.post(postedSession, app.getAppUserView().getUser().getId(),
 					new java.util.ArrayList<>(reviewNotified.values()));
 			reviewNotified.clear();
 			logger.info("event=stock_receipt_post_success lines=" + lines.size());
-			session = null;
-			reviewing = false;
+			session = repository.get(postedSession);
+			boolean partial = session != null;
+			if (!partial)
+				reviewing = false;
 			refresh();
-			if (receivedOrders.isEmpty() || markedNotifications.containsAll(receivedOrders))
+			if (partial)
+				JOptionPane.showMessageDialog(this, tr("receiving.partialPosted"));
+			else if (receivedOrders.isEmpty() || markedNotifications.containsAll(receivedOrders))
 				JOptionPane.showMessageDialog(this, tr("receiving.posted"));
-			else
+			if (!receivedOrders.isEmpty() && !markedNotifications.containsAll(receivedOrders))
 				ReceiptNotificationsPanel.show(this, app, receivedOrders);
 		} catch (IllegalStateException e) {
 			sessionClosed();

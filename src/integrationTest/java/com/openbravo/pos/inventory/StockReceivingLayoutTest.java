@@ -161,6 +161,11 @@ class StockReceivingLayoutTest {
 										assertTrue(reviewButtons.getWidth() >= reviewButtons.getPreferredSize().width,
 												locale + " review buttons are clipped " + reviewButtons.getWidth()
 														+ " < " + reviewButtons.getPreferredSize().width);
+										assertTrue(
+												((JButton) reviewButtons
+														.getComponent(reviewButtons.getComponentCount() - 1))
+														.isEnabled(),
+												locale + " known products can be posted while unknown codes remain");
 									} else {
 										assertEquals(AppLocal.getIntString("receiving.later"),
 												((JButton) field(panel, "laterAction")).getText());

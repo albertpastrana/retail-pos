@@ -77,7 +77,6 @@ class ReceiptNotificationIT {
 			receipts.add(receipt.id);
 			repo.scanProduct(receipt.id, product, product, 2, true);
 			repo.scan(receipt.id, prefix + "-unknown", 1, true);
-			assertThrows(IllegalArgumentException.class, () -> repo.post(receipt.id, "2"));
 			assertEquals("ORDERED", reload(data, first).status);
 			var unknown = repo.lines(receipt.id, false).stream().filter(line -> line.product == null).findFirst()
 					.orElseThrow();
