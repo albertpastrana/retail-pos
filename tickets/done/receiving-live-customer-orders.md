@@ -79,4 +79,4 @@ Implemented on `feat/receiving-live-customer-orders` from fetched `origin/main`.
 selected-product customer/notes details while scanning. `StockSessionRepository`
 reuses the review rules in one parameterised bulk read. EN/ES/CA resources and
 the three existing receipt/receiving regression classes cover the behaviour.
-Task changes are ready for a pull request; not merged.
+Submitted in PR #251; awaiting review and CI, not merged.
