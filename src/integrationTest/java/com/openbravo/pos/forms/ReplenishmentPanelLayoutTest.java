@@ -111,6 +111,7 @@ class ReplenishmentPanelLayoutTest {
 					if (i == 1) {
 						request.customerId = "customer-anna";
 						request.customerName = "Anna Puig";
+						request.note = "Customer request";
 					}
 					ReplenishmentEntry saved = data.add(request);
 					if (i == 1)
@@ -180,6 +181,11 @@ class ReplenishmentPanelLayoutTest {
 							while (!"Anna Puig".equals(table.getModel().getValueAt(customerRow, 2)))
 								customerRow++;
 							int customerView = table.convertColumnIndexToView(2);
+							table.setRowSelectionInterval(customerRow, customerRow);
+							checkSupplierReassignment(panel, data, grouped.get(1), supplier.id, withoutPhone.id, theme,
+									locale);
+							panel.activate();
+							table = first(panel, JTable.class);
 							Component customerCell = table.getCellRenderer(customerRow, customerView)
 									.getTableCellRendererComponent(table, table.getValueAt(customerRow, customerView),
 											false, false, customerRow, customerView);
@@ -522,6 +528,66 @@ class ReplenishmentPanelLayoutTest {
 			UIManager.setLookAndFeel(previousTheme);
 			resources.close();
 		}
+	}
+	private static void checkSupplierReassignment(ReplenishmentPanel panel, DataLogicReplenishment data, String id,
+			String originalSupplier, String otherSupplier, javax.swing.LookAndFeel theme, Locale locale)
+			throws Exception {
+		Method loadEntry = ReplenishmentPanel.class.getDeclaredMethod("loadEntry", ReplenishmentEntry.class);
+		loadEntry.setAccessible(true);
+		Method setSupplier = ReplenishmentPanel.class.getDeclaredMethod("setDetailSupplier", String.class);
+		setSupplier.setAccessible(true);
+		java.lang.reflect.Field actionField = ReplenishmentPanel.class.getDeclaredField("detailSupplierChange");
+		actionField.setAccessible(true);
+		JButton action = (JButton) actionField.get(panel);
+		ReplenishmentEntry original = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
+				.orElseThrow();
+		for (String status : new String[]{"PENDING", "ORDERED"}) {
+			data.updateStatus(id, status, "2");
+			ReplenishmentEntry entry = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
+					.orElseThrow();
+			loadEntry.invoke(panel, entry);
+			assertTrue(action.isEnabled(), "Supplier changes are available for " + status);
+			assertTrue(action.isFocusable());
+			assertEquals(AppLocal.getIntString("Replenishment.ChangeSupplier"), action.getText());
+			setSupplier.invoke(panel, otherSupplier);
+			ReplenishmentEntry changed = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
+					.orElseThrow();
+			assertEquals(otherSupplier, changed.supplierId);
+			assertEquals(status, changed.status);
+			assertEquals(original.customerId, changed.customerId);
+			assertEquals(original.customerName, changed.customerName);
+			assertEquals(original.note, changed.note);
+			assertEquals(original.productId, changed.productId);
+			assertEquals(original.createdAt, changed.createdAt);
+			for (int width : new int[]{980, 1200, 1440}) {
+				panel.setSize(width, 750);
+				layout(panel);
+				layout(panel);
+				int needed = action.getFontMetrics(action.getFont()).stringWidth(action.getText())
+						+ action.getInsets().left + action.getInsets().right;
+				assertTrue(action.getWidth() >= needed, "Supplier action label fits " + locale + " at " + width);
+			}
+			BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+			java.awt.Graphics2D graphics = image.createGraphics();
+			panel.paint(graphics);
+			graphics.dispose();
+			File directory = Path.of("build", "reports", "replenishment-screenshots").toFile();
+			assertTrue(directory.isDirectory() || directory.mkdirs());
+			ImageIO.write(image, "png", new File(directory, "supplier-change-" + status + "-"
+					+ (theme instanceof FlatDarkLaf ? "dark" : "light") + "-" + locale.getLanguage() + ".png"));
+			setSupplier.invoke(panel, new Object[]{null});
+			assertTrue(action.isEnabled());
+			assertEquals(AppLocal.getIntString("Replenishment.AssignSupplier"), action.getText());
+			setSupplier.invoke(panel, originalSupplier);
+			assertEquals(AppLocal.getIntString("Replenishment.ChangeSupplier"), action.getText());
+		}
+		for (String status : new String[]{"RECEIVED", "DELIVERED"}) {
+			data.updateStatus(id, status, "2");
+			loadEntry.invoke(panel,
+					data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst().orElseThrow());
+			assertFalse(action.isEnabled(), "Historical supplier assignment stays disabled for " + status);
+		}
+		data.updateStatus(id, "PENDING", "2");
 	}
 	private static void checkContext(ReplenishmentPanel panel, JPanel cards, JTable table, int index, String mode,
 			javax.swing.LookAndFeel theme, Locale locale) throws Exception {

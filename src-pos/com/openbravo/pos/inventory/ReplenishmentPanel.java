@@ -3363,10 +3363,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		showDetailCustomer(entry.customerId == null
 				? AppLocal.getIntString("Replenishment.NoCustomer")
 				: valueOrEmpty(entry.customerName), entry.customerPhone);
-		boolean pending = "PENDING".equals(entry.status);
-		Component supplierControl = detailSupplierName.getParent().getComponent(1);
-		if (supplierControl instanceof JButton)
-			((JButton) supplierControl).setEnabled(pending);
+		detailSupplierChange.setEnabled("PENDING".equals(entry.status) || "ORDERED".equals(entry.status));
+		detailSupplierChange.setText(AppLocal.getIntString(
+				entry.supplierId == null ? "Replenishment.AssignSupplier" : "Replenishment.ChangeSupplier"));
 		formSupplier.setText(AppLocal.getIntString("Replenishment.Supplier") + ": " + supplierName(entry.supplierId));
 		formStatus = entry.status;
 		creatorLabel.setText(AppLocal.getIntString("Replenishment.CreatedBy") + ": " + creatorName(entry));
