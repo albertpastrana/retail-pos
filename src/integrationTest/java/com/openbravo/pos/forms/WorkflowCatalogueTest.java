@@ -11,10 +11,10 @@ public class WorkflowCatalogueTest {
 
 	@Test
 	public void containsEveryLiveWorkflowDestination() throws Exception {
-		assertThat(JPanelWelcome.workflowTaskNames()).hasSize(29)
+		assertThat(JPanelWelcome.workflowTaskNames()).hasSize(30)
 				.contains("com.openbravo.pos.forms.MenuSalesManagement", "com.openbravo.pos.forms.MenuStockManagement",
 						"com.openbravo.pos.reports.JPanelTaxSummary", "com.openbravo.pos.reports.JPanelProductSales",
-						"com.openbravo.pos.inventory.BrandsPanel")
+						"com.openbravo.pos.inventory.BrandsPanel", "com.openbravo.pos.inventory.StockReceivingPanel")
 				.doesNotContain("com.openbravo.pos.reports.JPanelSalesSummary");
 		for (String taskName : JPanelWelcome.workflowTaskNames()) {
 			if (!taskName.startsWith("Menu.") && !"com.openbravo.pos.forms.MenuSalesManagement".equals(taskName)
