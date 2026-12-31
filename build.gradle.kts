@@ -6,7 +6,7 @@ plugins {
     id("com.diffplug.spotless") version "8.12.0"
 }
 
-version = providers.gradleProperty("appVersion").orElse("3.6.2").get()
+version = providers.gradleProperty("appVersion").orElse("3.7.0").get()
 description = "Retail POS"
 
 java {
