@@ -55,3 +55,8 @@ Use `PosIcons.resource(...)` only at a historical-resource/API boundary. Keep
 photographs, branding and customized image data outside that glyph catalogue.
 Upstream Lucide assets retain the existing ISC/MIT notices under `licensing/`;
 the only source normalization is XML whitespace.
+
+`bookmark` marks customer-order products while receiving goods, always beside
+the explicit Customer order label. Its source is
+https://github.com/lucide-icons/lucide/blob/main/icons/bookmark.svg; the matching
+runtime asset is `src-pos/com/openbravo/images/icons/bookmark.svg`.

@@ -118,6 +118,10 @@ public final class PosIcons {
 		return icon("clipboard-list.svg", 24);
 	}
 
+	public static SvgIcon bookmark() {
+		return icon("bookmark.svg", 24);
+	}
+
 	public static SvgIcon search() {
 		return icon("search.svg", 24);
 	}
