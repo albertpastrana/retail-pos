@@ -414,13 +414,13 @@ class CustomersPanelLayoutTest {
 				table.setRowSelectionInterval(0, 0);
 				layoutTree(panel);
 				JPanel cards = field(panel, "ordersPanel", JPanel.class);
-				assertNotNull(findLabel(cards, "First order"));
-				assertNotNull(findLabel(cards, "Another first order"));
+				assertNotNull(findLabel(cards, "1 × First order"));
+				assertNotNull(findLabel(cards, "1 × Another first order"));
 				table.setRowSelectionInterval(1, 1);
 				layoutTree(panel);
-				assertNotNull(findLabel(cards, "Second order"));
-				assertEquals(null, findLabel(cards, "First order"));
-				assertEquals(null, findLabel(cards, "Another first order"));
+				assertNotNull(findLabel(cards, "1 × Second order"));
+				assertEquals(null, findLabel(cards, "1 × First order"));
+				assertEquals(null, findLabel(cards, "1 × Another first order"));
 				assertEquals(Long.class, table.getModel().getColumnClass(2));
 				assertEquals(Date.class, table.getModel().getColumnClass(3));
 				assertEquals(2L, table.getModel().getValueAt(0, 2));
@@ -603,11 +603,12 @@ class CustomersPanelLayoutTest {
 						order.name = "Samarreta [SAM-1]";
 						order.reference = "SAM-1";
 						order.status = "ORDERED";
+						order.quantity = 3;
 						Method cards = CustomersPanel.class.getDeclaredMethod("orderCards", java.util.List.class,
 								boolean.class);
 						cards.setAccessible(true);
 						Component orders = (Component) cards.invoke(panel, java.util.List.of(order), false);
-						assertNotNull(findLabel(orders, "Samarreta"));
+						assertNotNull(findLabel(orders, "3 × Samarreta"));
 						assertEquals(null, findLabel(orders, "Bestreta i data estimada no disponibles"));
 						JButton archive = field(panel, "archive", JButton.class);
 						Rectangle bounds = SwingUtilities.convertRectangle(archive.getParent(), archive.getBounds(),
