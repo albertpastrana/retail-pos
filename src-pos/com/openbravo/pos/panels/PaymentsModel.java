@@ -315,6 +315,27 @@ public class PaymentsModel {
 		return Formats.CURRENCY.formatValue(m_dPaymentsTotal);
 	}
 
+	public double getExpectedCash() {
+		double expected = 0.0;
+		for (PaymentsLine line : m_lpayments) {
+			String type = line.getType();
+			Double value = line.getValue();
+			if (value != null && ("cash".equals(type) || "cashrefund".equals(type) || "cashin".equals(type)
+					|| "cashout".equals(type))) {
+				expected += value;
+			}
+		}
+		return expected;
+	}
+
+	public String printExpectedCash() {
+		return Formats.CURRENCY.formatValue(getExpectedCash());
+	}
+
+	public String printExpectedCashLabel() {
+		return AppLocal.getIntString("closecash.expected");
+	}
+
 	public List<PaymentsLine> getPaymentLines() {
 		return m_lpayments;
 	}

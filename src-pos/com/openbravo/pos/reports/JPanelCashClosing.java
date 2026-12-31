@@ -397,7 +397,7 @@ public final class JPanelCashClosing extends JPanel implements JPanelView, BeanF
 		drawerSection.add(line(text("cashRefunds"), money(cashRefunds), cashRefunds != 0));
 		drawerSection.add(line(text("cashIn"), money(in), false));
 		drawerSection.add(line(text("cashOut"), money(out), false));
-		drawerSection.add(line(text("expected"), money(cash + cashRefunds + in + out), false));
+		drawerSection.add(line(text("expected"), money(payments.getExpectedCash()), false));
 		JPanel taxes = section("taxes");
 		taxes.add(line(text("base"), money(payments.getSalesBase()), false));
 		for (PaymentsModel.SalesLine tax : payments.getSaleLines()) {

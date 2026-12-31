@@ -344,6 +344,7 @@ public class CashClosingTest {
 			var model = fixture.payments();
 			assertEquals(230, model.getTotal(), 0.000001); // operational payments include the 50 cash movement balance
 			assertEquals(180, model.getSalesPaymentsTotal(), 0.000001);
+			assertEquals(165, model.getExpectedCash(), 0.000001);
 			assertEquals(8, model.getPayments()); // manual movements still allow the till to close
 			assertEquals(3, model.getSales());
 			assertEquals(2, model.getPaymentLines().stream().filter(line -> line.getType().equals("cash")).findFirst()
@@ -380,6 +381,12 @@ public class CashClosingTest {
 				String output = script.eval(source).toString();
 				org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.printPaymentsTotal()));
 				org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.getSaleLines().get(0).printTaxes()));
+				if ("Printer.CloseCash.xml".equals(template)) {
+					org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.printExpectedCashLabel()));
+					org.junit.jupiter.api.Assertions.assertTrue(output.contains(model.printExpectedCash()));
+				} else {
+					org.junit.jupiter.api.Assertions.assertFalse(output.contains(model.printExpectedCashLabel()));
+				}
 			}
 			try (Statement sql = fixture.session.getConnection().createStatement()) {
 				sql.execute("UPDATE CLOSEDCASH SET DATEEND = NULL WHERE MONEY = 'support-id'");
