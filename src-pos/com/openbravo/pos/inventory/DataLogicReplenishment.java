@@ -324,6 +324,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	}
 
 	public ReplenishmentEntry add(ReplenishmentEntry e) throws BasicException {
+		validateQuantity(e.quantity);
 		if (e.id == null)
 			e.id = UUID.randomUUID().toString();
 		e.status = "PENDING";
@@ -559,12 +560,13 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	}
 
 	public void update(ReplenishmentEntry e, String user, String expectedStatus) throws BasicException {
+		validateQuantity(e.quantity);
 		if (!isValidStatus(e.status) || ("DELIVERED".equals(e.status) && e.customerId == null))
 			throw new BasicException("Only customer orders can be delivered");
 		try (PreparedStatement ps = connection().prepareStatement(
 				"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_ID=?, PRODUCT_REFERENCE=?, PRODUCT_NAME=?, PRODUCT_EAN=?, MANUAL_DESCRIPTION=?, MANUAL_EAN=?, NOTE=?, "
 						+ notificationAssignments(e.status, true)
-						+ "CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED')) AND UPDATED_AT=? AND STATUS=?")) {
+						+ "CUSTOMER_ID=?, CUSTOMER_NAME=?, RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=?, QUANTITY=? WHERE ID=? AND (? <> 'DELIVERED' OR (CUSTOMER_ID IS NOT NULL AND STATUS='RECEIVED')) AND UPDATED_AT=? AND STATUS=?")) {
 			ps.setString(1, e.productId);
 			ps.setString(2, e.reference);
 			ps.setString(3, e.name);
@@ -588,10 +590,11 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 							: openKey(e.productId, e.customerId, e.id));
 			ps.setTimestamp(18, now);
 			ps.setString(19, user);
-			ps.setString(20, e.id);
-			ps.setString(21, e.status);
-			ps.setTimestamp(22, timestamp(e.updatedAt));
-			ps.setString(23, expectedStatus);
+			ps.setInt(20, e.quantity);
+			ps.setString(21, e.id);
+			ps.setString(22, e.status);
+			ps.setTimestamp(23, timestamp(e.updatedAt));
+			ps.setString(24, expectedStatus);
 			if (ps.executeUpdate() != 1)
 				throw new BasicException("Selected request changed; reload before saving");
 			e.updatedAt = now;
@@ -668,17 +671,41 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	private void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
 			String supplierId, String status, String user, boolean changeSupplier, Date expectedUpdatedAt,
 			String expectedStatus) throws BasicException {
+		updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, changeSupplier,
+				expectedUpdatedAt, expectedStatus, null);
+	}
+
+	public void updateDetailsAndStatus(String id, String note, String customerId, String customerName, String status,
+			String user, Date expectedUpdatedAt, String expectedStatus, int quantity) throws BasicException {
+		updateDetailsSupplierAndStatus(id, note, customerId, customerName, null, status, user, false, expectedUpdatedAt,
+				expectedStatus, quantity);
+	}
+
+	public void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
+			String supplierId, String status, String user, Date expectedUpdatedAt, String expectedStatus, int quantity)
+			throws BasicException {
+		updateDetailsSupplierAndStatus(id, note, customerId, customerName, supplierId, status, user, true,
+				expectedUpdatedAt, expectedStatus, quantity);
+	}
+
+	private void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
+			String supplierId, String status, String user, boolean changeSupplier, Date expectedUpdatedAt,
+			String expectedStatus, Integer quantity) throws BasicException {
+		if (quantity != null)
+			validateQuantity(quantity);
 		if (!isValidStatus(status) || ("DELIVERED".equals(status) && customerId == null))
 			throw new BasicException("Invalid customer order status");
 		try (PreparedStatement ps = connection().prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET "
-				+ notificationAssignments(status, true) + "NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, "
-				+ (changeSupplier ? "SUPPLIER_ID=?, " : "")
+				+ notificationAssignments(status, true) + (quantity == null ? "" : "QUANTITY=?, ")
+				+ "NOTE=?, CUSTOMER_ID=?, CUSTOMER_NAME=?, " + (changeSupplier ? "SUPPLIER_ID=?, " : "")
 				+ "RECEIVED_AT=CASE WHEN ?='RECEIVED' AND STATUS<>'RECEIVED' THEN ? WHEN ? NOT IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE RECEIVED_AT END, STATUS=?, OPEN_PRODUCT_ID=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN NULL ELSE PRODUCT_ID END, OPEN_UNIQUE_KEY=CASE WHEN ? IN ('RECEIVED', 'DELIVERED') THEN ? ELSE "
 				+ openKeyExpression()
 				+ " END, UPDATED_AT=?, UPDATED_BY=? WHERE ID=? AND (? <> 'DELIVERED' OR STATUS IN ('RECEIVED', 'DELIVERED')) AND UPDATED_AT=? AND STATUS=?")) {
 			int param = 1;
 			ps.setString(param++, customerId);
 			ps.setString(param++, customerId);
+			if (quantity != null)
+				ps.setInt(param++, quantity);
 			ps.setString(param++, note);
 			ps.setString(param++, customerId);
 			ps.setString(param++, customerName);
@@ -723,7 +750,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	}
 
 	private void insert(Connection c, ReplenishmentEntry e) throws SQLException {
-		String sql = "INSERT INTO REPLENISHMENT_ENTRIES (ID,PRODUCT_ID,PRODUCT_REFERENCE,PRODUCT_NAME,PRODUCT_EAN,VARIANT_SIZE,VARIANT_COLOUR,MANUAL_DESCRIPTION,MANUAL_EAN,NOTE,CUSTOMER_ID,CUSTOMER_NAME,STATUS,RECEIVED_AT,OPEN_PRODUCT_ID,CREATED_AT,UPDATED_AT,CREATED_BY,UPDATED_BY,OPEN_UNIQUE_KEY) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+		String sql = "INSERT INTO REPLENISHMENT_ENTRIES (ID,PRODUCT_ID,PRODUCT_REFERENCE,PRODUCT_NAME,PRODUCT_EAN,VARIANT_SIZE,VARIANT_COLOUR,MANUAL_DESCRIPTION,MANUAL_EAN,NOTE,CUSTOMER_ID,CUSTOMER_NAME,STATUS,RECEIVED_AT,OPEN_PRODUCT_ID,CREATED_AT,UPDATED_AT,CREATED_BY,UPDATED_BY,OPEN_UNIQUE_KEY,QUANTITY) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
 		try (PreparedStatement ps = c.prepareStatement(sql)) {
 			String[] values = {e.id, e.productId, e.reference, e.name, e.ean, e.size, e.colour, e.manualDescription,
 					e.manualEan, e.note, e.customerId, e.customerName, e.status, e.openProductId, e.createdBy,
@@ -737,6 +764,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			ps.setString(18, e.createdBy);
 			ps.setString(19, e.updatedBy);
 			ps.setString(20, openKey(e.productId, e.customerId, e.id));
+			ps.setInt(21, e.quantity);
 			ps.executeUpdate();
 		}
 	}
@@ -755,6 +783,7 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	private ReplenishmentEntry read(ResultSet r, boolean catalogue) throws SQLException {
 		ReplenishmentEntry e = new ReplenishmentEntry();
 		e.id = r.getString("ID");
+		e.quantity = r.getInt("QUANTITY");
 		e.productId = r.getString("PRODUCT_ID");
 		e.reference = r.getString("PRODUCT_REFERENCE");
 		e.name = r.getString("PRODUCT_NAME");
@@ -800,5 +829,10 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	private boolean isValidStatus(String status) {
 		return "PENDING".equals(status) || "ORDERED".equals(status) || "RECEIVED".equals(status)
 				|| "DELIVERED".equals(status);
+	}
+
+	private static void validateQuantity(int quantity) throws BasicException {
+		if (quantity < 1)
+			throw new BasicException("Replenishment.InvalidQuantity");
 	}
 }

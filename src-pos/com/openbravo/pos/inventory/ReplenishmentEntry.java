@@ -3,6 +3,7 @@ package com.openbravo.pos.inventory;
 import java.util.Date;
 
 public class ReplenishmentEntry {
+	public int quantity = 1;
 	public String id, productId, reference, name, ean, size, colour, manualDescription, manualEan, note;
 	public String customerId, customerName, customerPhone, status, createdBy, updatedBy, openProductId;
 	public String creatorName;

@@ -954,9 +954,12 @@ public class CustomersPanel extends JPanel implements JPanelView, BeanFactoryApp
 			status.setForeground("RECEIVED".equals(order.status) || "DELIVERED".equals(order.status)
 					? RetailPOSColors.success()
 					: RetailPOSColors.warning());
-			card.add(new JLabel(order.productId == null
-					? value(order.manualDescription)
-					: ReplenishmentPanel.displayProductName(order.name, order.reference)), BorderLayout.NORTH);
+			card.add(
+					new JLabel(order.quantity + " × "
+							+ (order.productId == null
+									? value(order.manualDescription)
+									: ReplenishmentPanel.displayProductName(order.name, order.reference))),
+					BorderLayout.NORTH);
 			card.add(status, BorderLayout.CENTER);
 			list.add(card, c);
 		}

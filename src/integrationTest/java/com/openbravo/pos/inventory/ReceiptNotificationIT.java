@@ -117,7 +117,8 @@ class ReceiptNotificationIT {
 							.map(StockSessionRepository.CustomerOrderPreview::id).toList(),
 					"Receipt confirmation rechecks actual matches; received orders disappear");
 			assertThrows(IllegalStateException.class, () -> repo.post(receipt.id, "2"));
-			assertEquals("RECEIVED", reload(data, store).status);
+			assertEquals("ORDERED", reload(data, store).status,
+					"Customer requests use the arriving units before store replenishment");
 			assertEquals("ORDERED", reload(data, later).status);
 			assertEquals("PENDING", reload(data, pending).status);
 			assertEquals("ORDERED", reload(data, manual).status);

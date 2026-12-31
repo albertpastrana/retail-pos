@@ -56,7 +56,7 @@ class ReplenishmentExportOrderTest {
 					+ "PRODUCT_REFERENCE VARCHAR(40), PRODUCT_NAME VARCHAR(80), PRODUCT_EAN VARCHAR(40), "
 					+ "VARIANT_SIZE VARCHAR(40), VARIANT_COLOUR VARCHAR(40), MANUAL_DESCRIPTION VARCHAR(80), "
 					+ "MANUAL_EAN VARCHAR(40), NOTE VARCHAR(80), CUSTOMER_ID VARCHAR(40), CUSTOMER_NAME VARCHAR(80), "
-					+ "STATUS VARCHAR(20), RECEIVED_AT TIMESTAMP, NOTIFIED_AT TIMESTAMP, NOTIFIED_BY VARCHAR(255), CREATED_AT TIMESTAMP, UPDATED_AT TIMESTAMP, CREATED_BY VARCHAR(40), UPDATED_BY VARCHAR(40), SUPPLIER_ID VARCHAR(40))");
+					+ "STATUS VARCHAR(20), RECEIVED_AT TIMESTAMP, NOTIFIED_AT TIMESTAMP, NOTIFIED_BY VARCHAR(255), CREATED_AT TIMESTAMP, UPDATED_AT TIMESTAMP, CREATED_BY VARCHAR(40), UPDATED_BY VARCHAR(40), SUPPLIER_ID VARCHAR(40), QUANTITY INTEGER DEFAULT 1 NOT NULL)");
 			sql.execute("INSERT INTO PRODUCTS VALUES ('alpha2', 'Alpha', 'Alpha|Two'), "
 					+ "('beta', 'Beta', 'Beta|One'), ('alpha1', 'Alpha', 'Alpha|One'), "
 					+ "('alpha1b', 'Alpha', 'Alpha|One'), ('noFamily', 'Alpha', NULL), ('noBrand', NULL, NULL)");
@@ -104,7 +104,7 @@ class ReplenishmentExportOrderTest {
 		entry.customerName = "Private customer";
 		entry.customerPhone = "Private phone";
 		entry.note = "Private note";
-		assertEquals("Brand · Family\nREF-1 - Jumper\n", ReplenishmentOrderText.format(List.of(entry)));
+		assertEquals("Brand · Family\n1 × REF-1 - Jumper\n", ReplenishmentOrderText.format(List.of(entry)));
 		assertFalse(ReplenishmentOrderText.format(List.of(entry)).contains("Private phone"));
 		entry.id = "one";
 		ReplenishmentEntry other = new ReplenishmentEntry();
@@ -122,7 +122,7 @@ class ReplenishmentExportOrderTest {
 		assertEquals(List.of(entry.id), ReplenishmentOrderText.selectedPendingIds(List.of(entry, other)));
 		ReplenishmentEntry manual = new ReplenishmentEntry();
 		manual.manualDescription = "Item 2";
-		assertEquals("Manual - Item 2\n", ReplenishmentOrderText.format(List.of(manual)));
+		assertEquals("1 × Manual - Item 2\n", ReplenishmentOrderText.format(List.of(manual)));
 	}
 	@Test
 	void catalogueSnapshotsDoNotRepeatReferencesOrExposeFamilyCodes() {
@@ -132,6 +132,37 @@ class ReplenishmentExportOrderTest {
 		entry.family = "A0256P1";
 		entry.reference = "A0256P1-001 M/48";
 		entry.name = "Samarreta — M/48 [A0256P1-001 M/48]";
-		assertEquals("Cotó\nA0256P1-001 - Samarreta — M/48\n", ReplenishmentOrderText.format(List.of(entry)));
+		assertEquals("Cotó\n1 × A0256P1-001 - Samarreta — M/48\n", ReplenishmentOrderText.format(List.of(entry)));
+	}
+
+	@Test
+	void totalsOnlyIdenticalCatalogueProductsWithinTheSelectedScope() {
+		ReplenishmentEntry store = new ReplenishmentEntry();
+		store.id = "store";
+		store.productId = "product";
+		store.name = "Jumper";
+		store.quantity = 6;
+		ReplenishmentEntry customer = new ReplenishmentEntry();
+		customer.id = "customer";
+		customer.productId = "product";
+		customer.name = "Jumper";
+		customer.quantity = 2;
+		customer.customerName = "Maria";
+		ReplenishmentEntry variant = new ReplenishmentEntry();
+		variant.productId = "different-size";
+		variant.name = "Jumper";
+		variant.quantity = 3;
+		ReplenishmentEntry manual = new ReplenishmentEntry();
+		manual.manualDescription = "Jumper";
+		manual.quantity = 4;
+		var entries = List.of(store, customer, variant, manual, manual);
+		assertEquals("8 × Jumper\n3 × Jumper\n4 × Manual - Jumper\n4 × Manual - Jumper\n",
+				ReplenishmentOrderText.format(entries));
+		assertEquals("2 × Jumper\n", ReplenishmentOrderText.format(ReplenishmentOrderText
+				.scope(List.of(store, customer), List.of(store, customer), Set.of(customer.id), true)));
+		assertEquals("6 × Jumper\n2 × Jumper\n  Customer: Maria\n",
+				ReplenishmentOrderText.format(List.of(store, customer), false, true));
+		assertEquals(6, store.quantity, "Formatting must not mutate internal requests");
+		assertEquals(2, customer.quantity);
 	}
 }

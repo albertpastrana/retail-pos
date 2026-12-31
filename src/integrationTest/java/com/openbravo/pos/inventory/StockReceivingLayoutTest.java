@@ -66,12 +66,13 @@ class StockReceivingLayoutTest {
 						.locations("classpath:db/migration").baselineOnMigrate(true).baselineVersion("49").load()
 						.migrate();
 				sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(255),OPEN_PRODUCT_ID VARCHAR(255),"
-						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP)");
+						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,QUANTITY INTEGER DEFAULT 1 NOT NULL)");
 				sql.execute("CREATE TABLE CUSTOMERS (ID VARCHAR(255),PHONE VARCHAR(255))");
 				sql.execute("INSERT INTO CUSTOMERS VALUES ('customer','612345678'),('other',NULL)");
-				sql.execute("INSERT INTO REPLENISHMENT_ENTRIES VALUES "
-						+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00'),"
-						+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00')");
+				sql.execute(
+						"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT) VALUES "
+								+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00'),"
+								+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00')");
 				sql.execute("INSERT INTO STOCKCURRENT (LOCATION,PRODUCT,UNITS) VALUES ('0','p1',1.5)");
 				StockSessionRepository repo = new StockSessionRepository(c);
 				StockSessionRepository.Session session = repo.open("Comercial Vinícola Segre", "A-24/3318", "0",

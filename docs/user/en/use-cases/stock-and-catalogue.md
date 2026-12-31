@@ -22,15 +22,17 @@ The shared `PENDING_BARCODES` queue is not available yet. Do not assume that ano
 1. Open **Replenishment and orders** and press **New replenishment request**.
 2. Scan or enter the EAN. If the product is not found, use product search or enter a manual description.
 3. If the request is for a customer, assign the customer and add a note if needed.
-4. Save the request. No quantity is entered: each open entry means that the product or variant needs replenishing.
+4. Set **Units** and save the request, for either store replenishment or a customer order. The default is 1; type a quantity or use `−` and `+`, and edit it later in the details.
 5. In the list, move the entry from **Pending** to **Ordered** when it has been requested from the supplier and to **Received** when it arrives. Reopen it if the order is cancelled or does not arrive.
 
 Creating a customer order does not create a sale or reserve stock. Open store replenishment entries for the same product are reused to avoid duplicates; customer orders remain separate entries.
 
+The list shows each request's units. Supplier sharing totals requests for the exact same catalogue product and variant without combining internal requests. Manual entries stay separate. If you opt into customer names or notes, each request keeps its own line and quantity.
+
 ### Add an order to a ticket
 
 1. In **Customers**, select the customer. In **Summary** or **Orders**, press **Add to ticket** when there are orders awaiting pickup.
-2. Sales opens with all of that customer's received orders: one unit per entry, at the current catalogue price.
+2. Sales opens with all of that customer's received orders: the requested units per entry, at the current catalogue price. Reminders for products that must be added manually also show quantities greater than 1.
 3. If the current ticket had no customer, the products are added to it and this customer is assigned. If it already had any customer, even the same one, it is preserved as a parked ticket and a new sale is created.
 4. Continue the sale and take payment normally.
 
@@ -49,6 +51,8 @@ This action requires **Standard** ticket mode with shared-ticket saving and reco
 ## Receiving stock
 
 Record received goods in **Stock → Stock diary**. Marking a replenishment entry as **Received** does not update stock. An order is an intention to buy; a stock-diary entry is the movement that increases stock.
+
+Goods-receiving review shows each customer's requested units so you know what to set aside. Automatic receipt matching only completes requests whose entire quantity fits: customer orders first, then store replenishments using remaining units. Partial receipts are not accumulated across deliveries, and stock is not automatically reserved.
 
 ## Imports and prices
 

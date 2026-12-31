@@ -117,7 +117,8 @@ public final class CustomerOrderPickup {
 						String code = entry.productId == null ? entry.manualEan : entry.ean;
 						if (name == null || name.isBlank())
 							name = AppLocal.getIntString("customers.pickup.unnamedProduct");
-						manualProducts.add(name + (code == null || code.isBlank() ? "" : " (" + code + ")"));
+						manualProducts.add((entry.quantity == 1 ? "" : entry.quantity + " × ") + name
+								+ (code == null || code.isBlank() ? "" : " (" + code + ")"));
 						continue;
 					}
 					if (product.isCom())
@@ -127,7 +128,7 @@ public final class CustomerOrderPickup {
 					if (tax == null)
 						throw new PickupException(
 								AppLocal.getIntString("customers.pickup.missingProduct", product.getName()));
-					TicketLineInfo line = new TicketLineInfo(product, 1, product.getPriceSell(), tax,
+					TicketLineInfo line = new TicketLineInfo(product, entry.quantity, product.getPriceSell(), tax,
 							(Properties) product.getProperties().clone());
 					if (LineDiscount.shouldApplyCatalogSale(product.getPriceSell(), product.getPriceSell(),
 							product.getSalePercent()))
