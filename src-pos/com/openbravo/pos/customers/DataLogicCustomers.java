@@ -32,8 +32,11 @@ import com.openbravo.data.loader.TableDefinition;
 import com.openbravo.format.Formats;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.BeanFactoryDataSingle;
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  *
@@ -41,6 +44,7 @@ import java.util.UUID;
  */
 public class DataLogicCustomers extends BeanFactoryDataSingle {
 
+	private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
 	protected Session s;
 	private TableDefinition tcustomers;
 
@@ -75,26 +79,38 @@ public class DataLogicCustomers extends BeanFactoryDataSingle {
 	}
 
 	public List<CustomerInfo> searchCustomers(final String value) throws BasicException {
-		final String search = value == null ? "" : value.trim();
-		final String nameSearch = "%" + search + "%";
-		String normalizedSearch = CustomerInfo.normalizePhone(search);
-		final String phoneSearch = normalizedSearch.isEmpty() ? "!" : "%" + normalizedSearch + "%";
-		return new PreparedSentence(s,
-				"SELECT ID, NAME, PHONE FROM CUSTOMERS WHERE VISIBLE = " + s.DB.TRUE()
-						+ " AND (UPPER(NAME) LIKE UPPER(?) OR PHONE LIKE ?) ORDER BY NAME",
-				SerializerWriteParams.INSTANCE, new SerializerRead() {
+		List<CustomerInfo> customers = new PreparedSentence(s,
+				"SELECT ID, NAME, PHONE FROM CUSTOMERS WHERE VISIBLE = " + s.DB.TRUE() + " ORDER BY NAME", null,
+				new SerializerRead() {
 					public Object readValues(DataRead dr) throws BasicException {
 						CustomerInfo c = new CustomerInfo(dr.getString(1));
 						c.setName(dr.getString(2));
 						c.setPhone(dr.getString(3));
 						return c;
 					}
-				}).list(new DataParams() {
-					public void writeValues() throws BasicException {
-						setString(1, nameSearch);
-						setString(2, phoneSearch);
-					}
-				});
+				}).list();
+		return filterCustomers(customers, value);
+	}
+
+	private static String normalizeSearchName(String value) {
+		return COMBINING_MARKS.matcher(Normalizer.normalize(value, Normalizer.Form.NFD)).replaceAll("")
+				.toLowerCase(Locale.ROOT);
+	}
+
+	private static <T extends CustomerInfo> List<T> filterCustomers(List<T> customers, String value) {
+		String search = value == null ? "" : value.trim();
+		String nameSearch = normalizeSearchName(search);
+		String phoneSearch = CustomerInfo.normalizePhone(search);
+		// Retain the existing LIKE wildcards, but quote all other regex characters.
+		Pattern namePattern = Pattern
+				.compile(Pattern.quote(nameSearch).replace("%", "\\E.*\\Q").replace("_", "\\E.\\Q"), Pattern.DOTALL);
+		// Filter only after fetching candidates: SQL UPPER/LIKE can discard accented
+		// matches before Java sees them, depending on the database collation.
+		customers.removeIf(customer -> !(customer.getName() != null
+				&& namePattern.matcher(normalizeSearchName(customer.getName())).find())
+				&& (phoneSearch.isEmpty() || customer.getPhone() == null
+						|| !customer.getPhone().contains(phoneSearch)));
+		return customers;
 	}
 
 	public CustomerInfoExt createCustomer(final String name, final String phone) throws BasicException {
@@ -168,15 +184,11 @@ public class DataLogicCustomers extends BeanFactoryDataSingle {
 
 	public List<CustomerInfoExt> searchCustomerSummaries(final String value, final boolean debtOnly,
 			final boolean includeInactive) throws BasicException {
-		final String search = value == null ? "" : value.trim();
-		final String normalizedSearch = CustomerInfo.normalizePhone(search);
-		final String phoneSearch = normalizedSearch.isEmpty() ? "!" : "%" + normalizedSearch + "%";
-		return new PreparedSentence(s,
+		List<CustomerInfoExt> customers = new PreparedSentence(s,
 				"SELECT ID, NAME, PHONE, NOTES, CURDEBT, MAXDEBT, VISIBLE FROM CUSTOMERS WHERE "
 						+ (includeInactive ? "1 = 1" : "VISIBLE = " + s.DB.TRUE())
-						+ (debtOnly ? " AND COALESCE(CURDEBT, 0) > 0" : "")
-						+ " AND (UPPER(NAME) LIKE UPPER(?) OR PHONE LIKE ?) ORDER BY NAME",
-				SerializerWriteParams.INSTANCE, new SerializerRead() {
+						+ (debtOnly ? " AND COALESCE(CURDEBT, 0) > 0" : "") + " ORDER BY NAME",
+				null, new SerializerRead() {
 					public Object readValues(DataRead dr) throws BasicException {
 						CustomerInfoExt c = new CustomerInfoExt(dr.getString(1));
 						c.setName(dr.getString(2));
@@ -187,12 +199,8 @@ public class DataLogicCustomers extends BeanFactoryDataSingle {
 						c.setVisible(dr.getBoolean(7).booleanValue());
 						return c;
 					}
-				}).list(new DataParams() {
-					public void writeValues() throws BasicException {
-						setString(1, "%" + search + "%");
-						setString(2, phoneSearch);
-					}
-				});
+				}).list();
+		return filterCustomers(customers, value);
 	}
 
 	public int updateCustomer(final CustomerInfoExt customer) throws BasicException {
