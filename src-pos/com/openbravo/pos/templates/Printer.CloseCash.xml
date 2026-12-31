@@ -57,6 +57,10 @@
             <text align ="left" length="32" bold="true">Total</text>
             <text align ="right" length="10" bold="true">${payments.printPaymentsTotal()}</text>
         </line>
+        <line>
+            <text align ="left" length="32" bold="true">${payments.printExpectedCashLabel()}</text>
+            <text align ="right" length="10" bold="true">${payments.printExpectedCash()}</text>
+        </line>
 
         <line></line>
         <line>
