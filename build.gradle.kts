@@ -264,6 +264,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.clickUsesCurrentPhoneAndDisabledButtonDoesNothing",
 	"com.openbravo.pos.customers.CustomerWhatsAppTest.customerDetailsFitTranslatedActionAndRefreshWhenPhoneChanges",
 	"com.openbravo.pos.forms.AdministrationWelcomeCatalogueEntryTest",
+	"com.openbravo.pos.forms.ReplenishmentSidebarIconTest",
 	"com.openbravo.pos.forms.CatalogTsvParserTest",
 	"com.openbravo.pos.forms.ConfigurationStoreTest",
 	"com.openbravo.pos.forms.DemoModeTest",
