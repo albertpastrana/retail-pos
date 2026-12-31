@@ -332,6 +332,7 @@ class ReceiptNotificationsUiTest {
 	}
 
 	private static void assertLiveReceiptLayout(String language, boolean dark, String scale) throws Exception {
+		assertTrue(com.openbravo.pos.util.PosIcons.bookmark().hasFound());
 		StockReceivingPanel panel = new StockReceivingPanel();
 		StockSessionRepository.Line line = new StockSessionRepository.Line();
 		line.id = "line";

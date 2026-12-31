@@ -283,7 +283,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
 			private final JLabel productName = new JLabel();
 			private final JLabel orderBadge = new JLabel(tr("receiving.customerOrderBadge"),
-					com.openbravo.pos.util.PosIcons.ticketCheck().derive(16, 16), SwingConstants.LEADING);
+					com.openbravo.pos.util.PosIcons.bookmark().derive(16, 16), SwingConstants.LEADING);
 			private final JPanel orderCell = new JPanel(new BorderLayout(4, 0));
 			{
 				productName.putClientProperty("html.disable", Boolean.TRUE);
@@ -326,7 +326,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 				.setMinWidth(Math.max(140,
 						table.getFontMetrics(table.getFont().deriveFont(java.awt.Font.BOLD, 13f))
 								.stringWidth(tr("receiving.customerOrderBadge"))
-								+ com.openbravo.pos.util.PosIcons.ticketCheck().derive(16, 16).getIconWidth() + 12));
+								+ com.openbravo.pos.util.PosIcons.bookmark().derive(16, 16).getIconWidth() + 12));
 		int barcodeColumnWidth = table.getFontMetrics(table.getFont()).stringWidth("0000000000000") + 36;
 		table.getColumnModel().getColumn(2).setPreferredWidth(barcodeColumnWidth);
 		table.getColumnModel().getColumn(2)
@@ -512,7 +512,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		liveOrders.setName("receiving.liveOrders");
 		liveOrders.setOpaque(false);
 		liveOrdersTitle.setFont(RetailPOSTheme.MANROPE_BOLD);
-		liveOrdersTitle.setIcon(com.openbravo.pos.util.PosIcons.ticketCheck());
+		liveOrdersTitle.setIcon(com.openbravo.pos.util.PosIcons.bookmark());
 		liveOrders.add(liveOrdersTitle, BorderLayout.NORTH);
 		liveOrdersDetails.setName("receiving.liveOrders.details");
 		liveOrdersDetails.setEditable(false);
@@ -1012,7 +1012,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		liveOrders.setVisible(!reviewing && (reviewOrdersFailed || !matches.isEmpty()));
 		liveOrdersTitle.setText(
 				tr(reviewOrdersFailed ? "receiving.customerOrdersUnavailable" : "receiving.customerOrderBadge"));
-		liveOrdersTitle.setIcon(reviewOrdersFailed ? null : com.openbravo.pos.util.PosIcons.ticketCheck());
+		liveOrdersTitle.setIcon(reviewOrdersFailed ? null : com.openbravo.pos.util.PosIcons.bookmark());
 		if (reviewOrdersFailed) {
 			liveOrdersDetails.setText(tr("receiving.customerOrdersScanFailed"));
 		} else {

@@ -15,6 +15,10 @@ during goods receiving, so they can set them aside before final review.
 - Show an icon and explicit Customer order label on matching receipt lines.
   The selected/scanned product shows every matching customer and request note,
   including requests not covered by the incoming quantity.
+- Follow-up decision: use Lucide `bookmark` for the scan-time badge and selected
+  product details. Do not imply receipt/confirmation with a checkmark. Keep
+  `ticket-check` unchanged for its existing payment/cash/customer-visit usages.
+  Sidebar icon alternatives are discussion-only and outside this change.
 - Reuse the read-only review matching rules: linked pending/ordered customer
   requests only, exact product identity, ordered first and oldest first.
 - No popups, focus stealing, automatic messages, notification draft marks,
@@ -80,3 +84,16 @@ selected-product customer/notes details while scanning. `StockSessionRepository`
 reuses the review rules in one parameterised bulk read. EN/ES/CA resources and
 the three existing receipt/receiving regression classes cover the behaviour.
 Submitted in PR #251; awaiting review and CI, not merged.
+
+## Bookmark follow-up
+
+- Replaced the scan-time badge/detail `ticket-check` with the approved Lucide
+  `bookmark`, through a new `PosIcons.bookmark()` accessor. Other ticket-check
+  callers and both sidebar entries are unchanged.
+- Added identical upstream SVGs to the design-system and runtime assets, with
+  source attribution. Confirmed the runtime SVG is packaged in `retail-pos.jar`.
+- `spotlessApply`, `spotlessCheck`, `verifyTestLaneCoverage`, full `fastTest`
+  (226 tests, one skipped), the nine focused Derby receipt/receiving tests and
+  `git diff --check` pass. Existing layout coverage renders EN/ES/CA light/dark
+  at all four scales; inspected the updated actual Catalan selected-product
+  capture at `build/receiving-ca-selected.png`. No physical input/device test.
