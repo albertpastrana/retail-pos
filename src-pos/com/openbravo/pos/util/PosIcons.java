@@ -56,6 +56,10 @@ public final class PosIcons {
 		return icon("ticket-check.svg", 24);
 	}
 
+	public static FlatSVGIcon clipboardList() {
+		return icon("clipboard-list.svg", 24);
+	}
+
 	public static FlatSVGIcon search() {
 		return icon("search.svg", 24);
 	}
