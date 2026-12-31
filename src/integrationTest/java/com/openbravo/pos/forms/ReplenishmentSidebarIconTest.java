@@ -7,7 +7,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.openbravo.pos.inventory.ReplenishmentPanel;
 import com.openbravo.pos.theme.RetailPOSColors;
 import com.openbravo.pos.theme.RetailPOSTheme;
-import com.openbravo.pos.util.HiDpiIcon;
+import com.formdev.flatlaf.extras.FlatSVGIcon;
 import com.openbravo.pos.util.PosIcons;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 
 class ReplenishmentSidebarIconTest {
 	@Test
-	void clipboardAndExistingCatalogueBoxRenderInBothMenuModesWithoutChangingNavigation() throws Exception {
+	void clipboardAndLucideCatalogueBoxRenderInBothMenuModesWithoutChangingNavigation() throws Exception {
 		Locale originalLocale = Locale.getDefault();
 		LookAndFeel originalTheme = UIManager.getLookAndFeel();
 		String originalScale = System.getProperty("flatlaf.uiScale");
@@ -79,7 +79,7 @@ class ReplenishmentSidebarIconTest {
 		assertEquals(com.formdev.flatlaf.util.UIScale.scale(24), icon.getIconWidth());
 		String task = ReplenishmentPanel.class.getName();
 		var replenishment = new MenuPanelAction(app, icon, "Menu.Replenishment", task, ReplenishmentPanel.class);
-		var catalogue = new MenuPanelAction(app, "/com/openbravo/images/menu-stock.png", "Menu.StockManagement",
+		var catalogue = new MenuPanelAction(app, PosIcons.catalogue(), "Menu.StockManagement",
 				"com.openbravo.pos.forms.MenuStockManagement", null);
 		MenuSidebar sidebar = new MenuSidebar();
 		MenuSidebarGroup group = new MenuSidebarGroup();
@@ -89,7 +89,7 @@ class ReplenishmentSidebarIconTest {
 		sidebar.add(group);
 		sidebar.setSelectedTask(task);
 		assertSame(icon, expanded.getIcon());
-		assertInstanceOf(HiDpiIcon.class, catalogueButton.getIcon());
+		assertInstanceOf(FlatSVGIcon.class, catalogueButton.getIcon());
 		assertEquals(RetailPOSColors.brandSubtle(), expanded.getBackground());
 		assertEquals(RetailPOSColors.surface0(), catalogueButton.getBackground());
 		assertFalse(expanded.isFocusable(), "Menu appearance must not take scanner focus");

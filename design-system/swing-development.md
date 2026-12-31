@@ -131,6 +131,12 @@ Whatever layout manager a screen already uses (`GridBagLayout`, SwingX, absolute
 
 The existing templates (`Button.OpenDrawer.png`, `Button.Print.png`, the coin/banknote set) remain legacy PNGs. New design-system icons are local SVG resources and are loaded through `com.openbravo.pos.util.PosIcons`, which uses `com.formdev:flatlaf-extras:3.7.2` and `FlatSVGIcon`. The shared loader validates the packaged resource before returning a critical icon and derives the requested logical size from the 24×24 source geometry. Do not create separate 1x/2x exports.
 
+The entire main sidebar, in compact and expanded modes, uses Lucide SVGs at 24
+logical pixels through `PosIcons`, including home, configuration, password and
+exit. Do not add a PNG or hand-painted glyph to this family. See
+`assets/Icons/README.md` for the action-to-asset mapping; legacy submenu images
+remain separate.
+
 SVGs use `stroke="currentColor"` and `fill="currentColor"` only for filled details. `PosIcons` applies `RetailPOSColors.ink()` through a `FlatSVGIcon` colour filter, so icons follow light and dark theme tokens without browser-only assumptions. Semantic colour is not available through this shared loader; use a separate intentional component or icon implementation when an icon must carry semantic meaning.
 
 ## 6. Dialog actions: order, appearance, and keyboard safety

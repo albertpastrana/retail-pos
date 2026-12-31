@@ -27,6 +27,58 @@ public final class PosIcons {
 		return icon("printer.svg", 24);
 	}
 
+	public static FlatSVGIcon home() {
+		return icon("house.svg", 24);
+	}
+
+	public static FlatSVGIcon sales() {
+		return icon("receipt.svg", 24);
+	}
+
+	public static FlatSVGIcon editSales() {
+		return icon("receipt-text.svg", 24);
+	}
+
+	public static FlatSVGIcon customers() {
+		return icon("users-round.svg", 24);
+	}
+
+	public static FlatSVGIcon payments() {
+		return icon("banknote.svg", 24);
+	}
+
+	public static FlatSVGIcon closeCash() {
+		return icon("vault.svg", 24);
+	}
+
+	public static FlatSVGIcon closedCash() {
+		return icon("archive.svg", 24);
+	}
+
+	public static FlatSVGIcon catalogue() {
+		return icon("package.svg", 24);
+	}
+
+	public static FlatSVGIcon reports() {
+		return icon("chart-no-axes-combined.svg", 24);
+	}
+
+	public static FlatSVGIcon maintenance() {
+		return icon("wrench.svg", 24);
+	}
+
+	public static FlatSVGIcon settings() {
+		return icon("settings.svg", 24);
+	}
+
+	public static FlatSVGIcon password() {
+		return icon("rectangle-ellipsis.svg", 24);
+	}
+
+	public static FlatSVGIcon logOut() {
+		return icon("log-out.svg", 24);
+	}
+
 	public static FlatSVGIcon edit() {
 		return icon("pencil.svg", 20);
 	}

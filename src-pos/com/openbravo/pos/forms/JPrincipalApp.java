@@ -112,26 +112,26 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		ScriptMenu menu = new ScriptMenu();
 		m_scriptMenu = menu;
 		ScriptGroup group = menu.addGroup("Menu.Home");
-		group.addPanel(new HomeMenuIcon(), "Menu.Home", "com.openbravo.pos.forms.JPanelWelcome", JPanelWelcome.class);
+		group.addPanel(PosIcons.home(), "Menu.Home", "com.openbravo.pos.forms.JPanelWelcome", JPanelWelcome.class);
 
 		group = menu.addGroup("Menu.Main");
-		group.addPanel("/com/openbravo/images/menu-sales.png", "Menu.Ticket",
-				"com.openbravo.pos.sales.JPanelTicketSales", com.openbravo.pos.sales.JPanelTicketSales.class);
-		group.addPanel("/com/openbravo/images/menu-edit-sales.png", "Menu.TicketEdit",
-				"com.openbravo.pos.sales.JPanelTicketEdits", com.openbravo.pos.sales.JPanelTicketEdits.class);
+		group.addPanel(PosIcons.sales(), "Menu.Ticket", "com.openbravo.pos.sales.JPanelTicketSales",
+				com.openbravo.pos.sales.JPanelTicketSales.class);
+		group.addPanel(PosIcons.editSales(), "Menu.TicketEdit", "com.openbravo.pos.sales.JPanelTicketEdits",
+				com.openbravo.pos.sales.JPanelTicketEdits.class);
 		group.addPanel(PosIcons.clipboardList(), "Menu.Replenishment", "com.openbravo.pos.inventory.ReplenishmentPanel",
 				com.openbravo.pos.inventory.ReplenishmentPanel.class);
-		group.addPanel("/com/openbravo/images/menu-customers-payment.png", "Menu.CustomersPayment",
-				"com.openbravo.pos.customers.CustomersPanel", com.openbravo.pos.customers.CustomersPanel.class);
-		group.addPanel("/com/openbravo/images/menu-payments.png", "Menu.Payments",
-				"com.openbravo.pos.panels.JPanelPayments", com.openbravo.pos.panels.JPanelPayments.class);
-		group.addPanel("/com/openbravo/images/menu-close-cash.png", "Menu.CloseTPV",
-				"com.openbravo.pos.panels.JPanelCloseMoney", com.openbravo.pos.panels.JPanelCloseMoney.class);
-		group.addPanel("/com/openbravo/images/menu-cash-closed.png", "Menu.Closing",
-				"com.openbravo.pos.panels.JPanelClosedCash", com.openbravo.pos.panels.JPanelClosedCash.class);
+		group.addPanel(PosIcons.customers(), "Menu.CustomersPayment", "com.openbravo.pos.customers.CustomersPanel",
+				com.openbravo.pos.customers.CustomersPanel.class);
+		group.addPanel(PosIcons.payments(), "Menu.Payments", "com.openbravo.pos.panels.JPanelPayments",
+				com.openbravo.pos.panels.JPanelPayments.class);
+		group.addPanel(PosIcons.closeCash(), "Menu.CloseTPV", "com.openbravo.pos.panels.JPanelCloseMoney",
+				com.openbravo.pos.panels.JPanelCloseMoney.class);
+		group.addPanel(PosIcons.closedCash(), "Menu.Closing", "com.openbravo.pos.panels.JPanelClosedCash",
+				com.openbravo.pos.panels.JPanelClosedCash.class);
 
 		group = menu.addGroup("Menu.Backoffice");
-		ScriptSubmenu submenu = group.addSubmenu("/com/openbravo/images/menu-stock.png", "Menu.StockManagement",
+		ScriptSubmenu submenu = group.addSubmenu(PosIcons.catalogue(), "Menu.StockManagement",
 				"com.openbravo.pos.forms.MenuStockManagement");
 		submenu.addTitle("Menu.StockManagement.Edit");
 		submenu.addPanel("/com/openbravo/images/menu-products.png", "Menu.Products",
@@ -154,7 +154,7 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		m_aPreparedViews.put("com.openbravo.pos.forms.MenuStockManagement",
 				new com.openbravo.pos.inventory.JPanelStockWelcome(m_appview, submenu.getMenuDefinition()));
 
-		submenu = group.addSubmenu("/com/openbravo/images/menu-sales-reports.png", "Menu.SalesManagement",
+		submenu = group.addSubmenu(PosIcons.reports(), "Menu.SalesManagement",
 				"com.openbravo.pos.forms.MenuSalesManagement");
 		submenu.addTitle("Menu.SalesManagement.Reports");
 		submenu.addPanel("/com/openbravo/images/menu-product-sales.png", "Menu.ProductSalesSummary",
@@ -172,7 +172,7 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		m_aPreparedViews.put("com.openbravo.pos.forms.MenuSalesManagement",
 				new com.openbravo.pos.reports.JPanelReportsWelcome(m_appview, submenu.getMenuDefinition()));
 
-		submenu = group.addSubmenu("/com/openbravo/images/menu-maintenance.png", "Menu.Maintenance",
+		submenu = group.addSubmenu(PosIcons.maintenance(), "Menu.Maintenance",
 				"com.openbravo.pos.forms.MenuMaintenance");
 		submenu.addTitle("Menu.Maintenance.POS");
 		submenu.addPanel("/com/openbravo/images/menu-users.png", "Menu.Users", "com.openbravo.pos.admin.PeoplePanel",
@@ -190,10 +190,10 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		group.addPanel(PosIcons.history(), "Menu.WhatsNew", JPanelReleaseNotes.class.getName(),
 				JPanelReleaseNotes.class);
 		group.addChangePasswordAction();
-		group.addPanel("/com/openbravo/images/menu-configuration.png", "Menu.Configuration",
-				"com.openbravo.pos.config.JPanelConfiguration", com.openbravo.pos.config.JPanelConfiguration.class);
-		group.addPanel("/com/openbravo/images/menu-printer.png", "Menu.Printer",
-				"com.openbravo.pos.panels.JPanelPrinter", com.openbravo.pos.panels.JPanelPrinter.class);
+		group.addPanel(PosIcons.settings(), "Menu.Configuration", "com.openbravo.pos.config.JPanelConfiguration",
+				com.openbravo.pos.config.JPanelConfiguration.class);
+		group.addPanel(PosIcons.printer(), "Menu.Printer", "com.openbravo.pos.panels.JPanelPrinter",
+				com.openbravo.pos.panels.JPanelPrinter.class);
 		group.addExitAction();
 
 		m_jMenuRail = menu.getRailMenu();
@@ -373,6 +373,10 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		}
 
 		public ScriptSubmenu addSubmenu(String icon, String key, String classname) {
+			return addSubmenu(new HiDpiIcon(JPrincipalApp.class.getResource(icon)), key, classname);
+		}
+
+		public ScriptSubmenu addSubmenu(Icon icon, String key, String classname) {
 			ScriptSubmenu submenu = new ScriptSubmenu(key);
 			m_aPreparedViews.put(classname, new JPanelMenu(submenu.getMenuDefinition()));
 			addAction(new MenuPanelAction(m_appview, icon, key, classname, null));
@@ -380,12 +384,11 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		}
 
 		public void addChangePasswordAction() {
-			addAction(
-					new ChangePasswordAction("/com/openbravo/images/menu-change-password.png", "Menu.ChangePassword"));
+			addAction(new ChangePasswordAction(PosIcons.password(), "Menu.ChangePassword"));
 		}
 
 		public void addExitAction() {
-			addAction(new ExitAction("/com/openbravo/images/menu-exit.png", "Menu.Exit"));
+			addAction(new ExitAction(PosIcons.logOut(), "Menu.Exit"));
 		}
 
 		private void addAction(Action act) {
@@ -438,12 +441,11 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 		}
 
 		public void addChangePasswordAction() {
-			addAction(
-					new ChangePasswordAction("/com/openbravo/images/menu-change-password.png", "Menu.ChangePassword"));
+			addAction(new ChangePasswordAction(PosIcons.password(), "Menu.ChangePassword"));
 		}
 
 		public void addExitAction() {
-			addAction(new ExitAction("/com/openbravo/images/menu-exit.png", "Menu.Exit"));
+			addAction(new ExitAction(PosIcons.logOut(), "Menu.Exit"));
 		}
 
 		private void addAction(Action action) {
@@ -506,8 +508,8 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 
 	private class ExitAction extends AbstractAction {
 
-		public ExitAction(String icon, String keytext) {
-			putValue(Action.SMALL_ICON, new HiDpiIcon(JPrincipalApp.class.getResource(icon)));
+		public ExitAction(Icon icon, String keytext) {
+			putValue(Action.SMALL_ICON, icon);
 			putValue(Action.NAME, AppLocal.getIntString(keytext));
 			putValue(AppUserView.ACTION_TASKNAME, keytext);
 		}
@@ -519,8 +521,8 @@ public class JPrincipalApp extends javax.swing.JPanel implements AppUserView {
 
 	// La accion de cambio de password..
 	private class ChangePasswordAction extends AbstractAction {
-		public ChangePasswordAction(String icon, String keytext) {
-			putValue(Action.SMALL_ICON, new HiDpiIcon(JPrincipalApp.class.getResource(icon)));
+		public ChangePasswordAction(Icon icon, String keytext) {
+			putValue(Action.SMALL_ICON, icon);
 			putValue(Action.NAME, AppLocal.getIntString(keytext));
 			putValue(AppUserView.ACTION_TASKNAME, keytext);
 
