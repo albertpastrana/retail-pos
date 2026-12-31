@@ -19,6 +19,23 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void pickupTransfersRequestedUnitsAndKeepsManualQuantityInTheReminder() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var product = f.order("customer", "RECEIVED", "product");
+			var manual = f.order("customer", "RECEIVED", null);
+			try (var sql = f.session.getConnection().createStatement()) {
+				sql.executeUpdate("UPDATE REPLENISHMENT_ENTRIES SET QUANTITY=3 WHERE ID='" + product.id + "'");
+				sql.executeUpdate("UPDATE REPLENISHMENT_ENTRIES SET QUANTITY=4 WHERE ID='" + manual.id + "'");
+			}
+			var result = f.pickup.transfer("customer", List.of(product.id, manual.id), new TicketInfo(), "sale", false,
+					true, "till", "0");
+			assertEquals(3.0, result.ticket().getLine(0).getMultiply());
+			assertEquals(3.0, f.receipts.getSharedTicket("sale").getLine(0).getMultiply());
+			assertEquals(List.of("4 × Manual request"), result.manualProducts());
+		}
+	}
+
+	@Test
 	void aResolvablePickupRepeatsTheEarlierManualHandoffWhenReclaiming() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var first = f.order("customer", "RECEIVED", null);

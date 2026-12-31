@@ -229,6 +229,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JLabel supplierPhone;
 	private JLabel detailStatus;
 	private JTextArea detailNote;
+	private ReplenishmentQuantityField detailQuantity;
+	private ReplenishmentQuantityField formQuantity;
 	private JLabel detailCustomer;
 	private JLabel detailCustomerPhone;
 	private CustomerWhatsApp detailCustomerWhatsApp;
@@ -2308,6 +2310,11 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		manualDescriptionScroll.setPreferredSize(new java.awt.Dimension(0, 64));
 		c.gridy = 7;
 		productGroup.add(manualDescriptionScroll, c);
+		c.gridy = 8;
+		productGroup.add(sectionLabel("Replenishment.Quantity"), c);
+		formQuantity = new ReplenishmentQuantityField(this::updateSaveState);
+		c.gridy = 9;
+		productGroup.add(formQuantity, c);
 		JPanel customerGroup = new JPanel(new GridBagLayout()) {
 			private boolean stacked;
 			@Override
@@ -2693,9 +2700,11 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		});
 		JScrollPane noteScroll = new JScrollPane(detailNote);
 		styleAreaScroll(noteScroll, detailNote);
+		detailQuantity = new ReplenishmentQuantityField(this::updateDetailSaveState);
 		for (javax.swing.JComponent component : new javax.swing.JComponent[]{detailReference, detailProduct,
 				detailCreated, statusLine, nextStep, detailHint, supplierLine, customerLine, notificationPanel,
-				sectionLabel("Replenishment.Note"), noteScroll}) {
+				sectionLabel("Replenishment.Quantity"), detailQuantity, sectionLabel("Replenishment.Note"),
+				noteScroll}) {
 			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
 			component.setAlignmentX(Component.LEFT_ALIGNMENT);
 			contents.add(component);
@@ -2908,9 +2917,11 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private void updateDetailSaveState() {
 		if (loadingDetail || editingEntry == null || detailSave == null)
 			return;
-		boolean dirty = !detailNote.getText().trim().equals(valueOrEmpty(editingEntry.note)) || !java.util.Objects
-				.equals(formCustomer == null ? null : formCustomer.getId(), editingEntry.customerId)
-				|| !java.util.Objects.equals(draftSupplierId, editingEntry.supplierId);
+		boolean dirty = !detailNote.getText().trim().equals(valueOrEmpty(editingEntry.note))
+				|| !java.util.Objects.equals(formCustomer == null ? null : formCustomer.getId(),
+						editingEntry.customerId)
+				|| !java.util.Objects.equals(draftSupplierId, editingEntry.supplierId)
+				|| detailQuantity.differsFrom(editingEntry.quantity);
 		detailSave.setEnabled(dirty);
 		detailUndo.setEnabled(dirty);
 		detailSave.setVisible(dirty);
@@ -3091,10 +3102,13 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 					formCustomer == null ? null : formCustomer.getId(),
 					formCustomer == null ? null : customerDisplayName(formCustomer), draftSupplierId,
 					editingEntry.status, app.getAppUserView().getUser().getId(), editingEntry.updatedAt,
-					editingEntry.status);
+					editingEntry.status, detailQuantity.quantity());
 			load(search.getText(), false, editingEntry.id);
 		} catch (BasicException ex) {
-			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.StatusUpdateFailed"));
+			JOptionPane.showMessageDialog(this,
+					AppLocal.getIntString("Replenishment.InvalidQuantity".equals(ex.getMessage())
+							? "Replenishment.InvalidQuantity"
+							: "Replenishment.StatusUpdateFailed"));
 		}
 	}
 	private String nextStatus() {
@@ -3122,12 +3136,16 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			data.updateDetailsSupplierAndStatus(id, detailNote.getText().trim(),
 					formCustomer == null ? null : formCustomer.getId(),
 					formCustomer == null ? null : customerDisplayName(formCustomer), draftSupplierId, status,
-					app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
+					app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status,
+					detailQuantity.quantity());
 			load(search.getText(), false, id);
 			offerReceivedWhatsApp(previousStatus, status, customer);
 		} catch (BasicException ex) {
 			logStatusFailure("next-step", status, id, ex);
-			JOptionPane.showMessageDialog(this, AppLocal.getIntString("Replenishment.StatusUpdateFailed"));
+			JOptionPane.showMessageDialog(this,
+					AppLocal.getIntString("Replenishment.InvalidQuantity".equals(ex.getMessage())
+							? "Replenishment.InvalidQuantity"
+							: "Replenishment.StatusUpdateFailed"));
 		}
 	}
 	private void offerReceivedWhatsApp(String previousStatus, String status, CustomerInfo customer) {
@@ -3218,10 +3236,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private void updateSaveState() {
 		if (save == null)
 			return;
-		boolean dirty = editingEntry == null
-				|| !formNoteArea.getText().trim().equals(valueOrEmpty(editingEntry.note)) || !java.util.Objects
-						.equals(formCustomer == null ? null : formCustomer.getId(), editingEntry.customerId)
-				|| !formStatus.equals(editingEntry.status);
+		boolean dirty = editingEntry == null || !formNoteArea.getText().trim().equals(valueOrEmpty(editingEntry.note))
+				|| !java.util.Objects.equals(formCustomer == null ? null : formCustomer.getId(),
+						editingEntry.customerId)
+				|| !formStatus.equals(editingEntry.status) || formQuantity.differsFrom(editingEntry.quantity);
 		save.setEnabled(dirty);
 		if (cancelNewRequest != null)
 			cancelNewRequest.setEnabled(editingEntry == null && hasDraftContent());
@@ -3265,6 +3283,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		try {
 			if (editingEntry == null) {
 				ReplenishmentEntry e = new ReplenishmentEntry();
+				e.quantity = formQuantity.quantity();
 				if (formProduct != null) {
 					e.productId = formProduct.getID();
 					e.reference = formProduct.getReference();
@@ -3305,7 +3324,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				CustomerInfo customer = formCustomer;
 				data.updateDetailsAndStatus(id, formNoteArea.getText().trim(), customerId,
 						formCustomer == null ? null : customerDisplayName(formCustomer), formStatus,
-						app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status);
+						app.getAppUserView().getUser().getId(), editingEntry.updatedAt, editingEntry.status,
+						formQuantity.quantity());
 				load(search.getText(), false, id);
 				offerReceivedWhatsApp(previousStatus, savedStatus, customer);
 			}
@@ -3313,7 +3333,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			logStatusFailure("save", formStatus, editingEntry == null ? null : editingEntry.id, ex);
 			String message = DataLogicReplenishment.STORE_REPLENISHMENT_EXISTS.equals(ex.getMessage())
 					? AppLocal.getIntString("Replenishment.StoreAlreadyExists")
-					: AppLocal.getIntString("Replenishment.StatusUpdateFailed");
+					: AppLocal.getIntString("Replenishment.InvalidQuantity".equals(ex.getMessage())
+							? "Replenishment.InvalidQuantity"
+							: "Replenishment.StatusUpdateFailed");
 			JOptionPane.showMessageDialog(this, message);
 		}
 	}
@@ -3360,6 +3382,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailStatus.setIconTextGap(6);
 		detailSupplierName.setText(supplierName(entry.supplierId));
 		detailNote.setText(valueOrEmpty(entry.note));
+		detailQuantity.setQuantity(entry.quantity);
+		formQuantity.setQuantity(entry.quantity);
 		showDetailCustomer(entry.customerId == null
 				? AppLocal.getIntString("Replenishment.NoCustomer")
 				: valueOrEmpty(entry.customerName), entry.customerPhone);
@@ -3445,6 +3469,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		formDescription.setText("");
 		formDescription.setEditable(true);
 		formNoteArea.setText("");
+		formQuantity.setQuantity(1);
 		formCustomer = null;
 		detailCustomerWhatsApp.setPhone(null);
 		formProduct = null;
@@ -3869,9 +3894,10 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			name.setForeground(RetailPOSColors.ink());
 			reference.setBackground(background);
 			reference.setForeground(RetailPOSColors.inkMuted());
-			reference.setText(entry.productId == null
-					? AppLocal.getIntString("Replenishment.Manual")
-					: displayReference(entry.name, entry.reference, entry.brand));
+			reference.setText(entry.quantity + " × "
+					+ (entry.productId == null
+							? AppLocal.getIntString("Replenishment.Manual")
+							: displayReference(entry.name, entry.reference, entry.brand)));
 			reference.setVisible(true);
 			metadata.setVisible(compactList);
 			notification.setText(notificationSummary(entry));
@@ -4276,7 +4302,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private boolean hasDraftContent() {
 		return formProduct != null || !formCode.getText().trim().isEmpty()
 				|| !formDescription.getText().trim().isEmpty() || !formNoteArea.getText().trim().isEmpty()
-				|| formCustomer != null || !"PENDING".equals(formStatus);
+				|| formCustomer != null || !"PENDING".equals(formStatus)
+				|| (formQuantity != null && formQuantity.differsFrom(1));
 	}
 	@Override
 	public boolean deactivate() {

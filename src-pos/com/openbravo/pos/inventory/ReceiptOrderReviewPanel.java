@@ -50,7 +50,7 @@ final class ReceiptOrderReviewPanel extends JPanel implements Scrollable {
 			else
 				labels.add(label(tr("pickup.receipt.noPhone")));
 			for (var order : group) {
-				labels.add(label(order.product()));
+				labels.add(label(order.quantity() + " × " + order.product()));
 				JLabel outcome = label(
 						tr(order.included() ? "receiving.customerOrderIncluded" : "receiving.customerOrderShort"));
 				outcome.setForeground(RetailPOSColors.inkMuted());

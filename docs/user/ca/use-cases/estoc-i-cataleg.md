@@ -22,15 +22,17 @@ La cua compartida `PENDING_BARCODES` encara no està disponible. No assumeixis q
 1. Obre **Reposició i encàrrecs** i prem **Nova sol·licitud**.
 2. Escaneja o introdueix l'EAN. Si no trobes el producte, cerca'l o introdueix una descripció manual.
 3. Si és una petició d'una clienta, associa-hi la clienta i afegeix una nota si cal.
-4. Desa la sol·licitud. No cal introduir una quantitat: cada entrada oberta representa que cal reposar aquell producte o variant.
+4. Indica les **Unitats** i desa la sol·licitud, tant si és una reposició com un encàrrec. El valor inicial és 1; pots escriure la quantitat o utilitzar `−` i `+`, i corregir-la després al detall.
 5. Des de la llista, passa l'estat de **Pendent** a **Encarregat** quan s'hagi demanat al proveïdor i a **Rebut** quan arribi. Pots reobrir una entrada si l'encàrrec es cancel·la o no arriba.
 
 Crear un encàrrec no crea una venda ni reserva estoc. Les reposicions obertes del mateix producte es reutilitzen per evitar duplicats; els encàrrecs de clienta són entrades separades.
 
+La llista mostra les unitats de cada petició. En compartir la comanda amb el majorista, se sumen les del mateix producte i variant del catàleg, sense ajuntar els encàrrecs dins del programa. Les entrades manuals es mantenen separades. Si inclous opcionalment noms de clientes o notes, cada petició conserva la seva línia i quantitat.
+
 ### Passar un encàrrec al tiquet
 
 1. A **Clientes**, selecciona la clienta. Al **Resum** o a **Encàrrecs**, prem **Passar al tiquet** quan hi hagi productes **Per recollir**.
-2. S'obre Vendes amb tots els encàrrecs rebuts d'aquesta clienta: una unitat per entrada, amb el preu actual del catàleg.
+2. S'obre Vendes amb tots els encàrrecs rebuts d'aquesta clienta: les unitats demanades de cada entrada, amb el preu actual del catàleg. El recordatori dels productes que cal afegir manualment també n'indica la quantitat quan és superior a 1.
 3. Si el tiquet actual no tenia clienta, s'hi afegeixen els productes i s'hi assigna aquesta clienta. Si ja en tenia una, encara que sigui la mateixa, es conserva aparcat i se'n crea un de nou.
 4. Continua la venda i cobra amb normalitat.
 
@@ -49,6 +51,8 @@ Aquesta acció requereix el mode de tiquets **Standard**, amb desament i recuper
 ## Entrada de mercaderia
 
 L'entrada de mercaderia es registra des de **Estoc → Diari d'estoc**. Marcar una reposició com a **Rebuda** no actualitza l'estoc. Una comanda és una intenció de compra; una entrada al diari és el moviment que omple l'estoc.
+
+En revisar una entrada de mercaderia, l'avís d'encàrrecs mostra les unitats de cada clienta per saber què cal apartar. Només es dona automàticament per rebuda una petició si hi caben totes les unitats demanades: primer els encàrrecs de clientes i després les reposicions de botiga amb les unitats restants. No es porta el compte de recepcions parcials entre entrades ni es reserva estoc automàticament.
 
 ## Imports i preus
 

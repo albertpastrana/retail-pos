@@ -80,6 +80,7 @@ class ReceiptNotificationsUiTest {
 					reviewOrder("4", "No phone", "PENDING", true, null));
 			cards.setOrders(orders, marked);
 			assertNoTextComponents(cards);
+			assertTrue(labelText(cards).contains("3 × "));
 			JButton whatsapp = named(cards, "receiving.order.whatsapp.0", JButton.class);
 			JCheckBox notified = named(cards, "receiving.order.notified.0", JCheckBox.class);
 			assertTrue(whatsapp.isEnabled());
@@ -106,6 +107,7 @@ class ReceiptNotificationsUiTest {
 		SwingUtilities.invokeAndWait(() -> {
 			try {
 				MemoryData data = new MemoryData();
+				data.entries.get(0).quantity = 3;
 				List<String> opened = new ArrayList<>();
 				String text = "Ja és aquí!\nGràcies & fins aviat + 100% ☺ 🤗";
 				ReceiptNotificationsPanel panel = new ReceiptNotificationsPanel(data, List.of("1", "2", "3"), "2",
@@ -116,6 +118,7 @@ class ReceiptNotificationsUiTest {
 				JButton mark = named(panel, "pickup.receipt.notify", JButton.class);
 				assertEquals(2, table.getRowCount());
 				assertEquals(2, table.getValueAt(0, 2));
+				assertTrue(named(panel, "pickup.receipt.details", JTextArea.class).getText().contains("3 × "));
 				whatsapp.doClick();
 				assertEquals(1, opened.size());
 				assertTrue(opened.get(0).startsWith("https://api.whatsapp.com/send?phone=34612345678&text="));
@@ -316,7 +319,7 @@ class ReceiptNotificationsUiTest {
 	private static StockSessionRepository.CustomerOrderPreview reviewOrder(String id, String customer, String status,
 			boolean included, String phone) {
 		return new StockSessionRepository.CustomerOrderPreview(id, "Samarreta blava · M", customer, status, included,
-				"customer-" + customer, phone, new java.sql.Timestamp(3000));
+				"customer-" + customer, phone, new java.sql.Timestamp(3000), 3);
 	}
 
 	private static void assertNoTextComponents(Container root) {

@@ -250,8 +250,9 @@ class ReplenishmentCustomerWhatsAppTest {
 
 		@Override
 		public void updateDetailsSupplierAndStatus(String id, String note, String customerId, String customerName,
-				String supplierId, String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus)
-				throws BasicException {
+				String supplierId, String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus,
+				int quantity) throws BasicException {
+			assertEquals(1, quantity);
 			writes++;
 			if (fail)
 				throw new BasicException("Stale request");
@@ -260,10 +261,10 @@ class ReplenishmentCustomerWhatsAppTest {
 
 		@Override
 		public void updateDetailsAndStatus(String id, String note, String customerId, String customerName,
-				String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus)
+				String status, String user, java.util.Date expectedUpdatedAt, String expectedStatus, int quantity)
 				throws BasicException {
 			updateDetailsSupplierAndStatus(id, note, customerId, customerName, null, status, user, expectedUpdatedAt,
-					expectedStatus);
+					expectedStatus, quantity);
 		}
 
 		@Override

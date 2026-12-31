@@ -736,7 +736,11 @@ class ReplenishmentModesLayoutTest {
 								field(panel, "formCode", javax.swing.JTextField.class).setText("A-ADMIN");
 								((javax.swing.JTextArea) field(panel, "formDescription",
 										javax.swing.text.JTextComponent.class)).setText("Sol·licitud administrativa");
+								field(field(panel, "formQuantity", JPanel.class), "value", javax.swing.JTextField.class)
+										.setText("5");
 								field(panel, "save", javax.swing.JButton.class).doClick();
+								assertEquals(5,
+										data.list("Sol·licitud administrativa", "ALL", "PENDING").get(0).quantity);
 								assertFalse(field(panel, "detailDock", JPanel.class).isVisible(),
 										"Admin list reclaims space after saving a new request");
 							}
@@ -927,9 +931,14 @@ class ReplenishmentModesLayoutTest {
 		code.setText("990000");
 		((javax.swing.JTextArea) field(panel, "formDescription", javax.swing.text.JTextComponent.class))
 				.setText("Brusa del taulell");
+		JPanel quantity = field(panel, "formQuantity", JPanel.class);
+		javax.swing.JTextField units = field(quantity, "value", javax.swing.JTextField.class);
+		units.setText("6");
 		field(panel, "save", javax.swing.JButton.class).doClick();
 		assertEquals("", code.getText(), "Saving clears the scanner field");
 		assertTrue(data.list("Brusa del taulell", "ALL", "PENDING").size() == 1);
+		assertEquals(6, data.list("Brusa del taulell", "ALL", "PENDING").get(0).quantity);
+		assertEquals("1", units.getText(), "Next request defaults to one unit");
 		layout(panel);
 		capture(panel, screenshots, "sales-flow-new", theme, locale, 1470);
 		@SuppressWarnings("unchecked")
@@ -943,10 +952,22 @@ class ReplenishmentModesLayoutTest {
 		search.postActionEvent();
 		assertEquals(3, table.getRowCount(), "Customer name finds the three requests");
 		table.setRowSelectionInterval(0, 0);
+		javax.swing.JTextField detailUnits = field(field(panel, "detailQuantity", JPanel.class), "value",
+				javax.swing.JTextField.class);
+		detailUnits.setText("2");
+		assertTrue(field(panel, "detailSave", javax.swing.JButton.class).isEnabled());
+		field(panel, "detailUndo", javax.swing.JButton.class).doClick();
+		assertEquals("1", detailUnits.getText(), "Undo restores the saved quantity");
+		detailUnits.setText("2");
+		field(panel, "detailSave", javax.swing.JButton.class).doClick();
+		assertEquals(2, field(panel, "editingEntry", ReplenishmentEntry.class).quantity);
 		layout(panel);
 		capture(panel, screenshots, "sales-flow-find", theme, locale, 1470);
 		javax.swing.JButton next = field(panel, "nextStep", javax.swing.JButton.class);
+		detailUnits.setText("3");
 		next.doClick();
+		assertEquals(3, field(panel, "editingEntry", ReplenishmentEntry.class).quantity,
+				"Next step saves the edited quantity together with the status");
 		java.util.concurrent.atomic.AtomicBoolean offered = new java.util.concurrent.atomic.AtomicBoolean();
 		java.util.concurrent.atomic.AtomicReference<Throwable> promptFailure = new java.util.concurrent.atomic.AtomicReference<>();
 		javax.swing.Timer dismissReceiptPrompt = new javax.swing.Timer(20, event -> {

@@ -2,6 +2,9 @@ package com.openbravo.pos.inventory;
 
 import com.openbravo.pos.forms.AppLocal;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -18,10 +21,23 @@ final class ReplenishmentOrderText {
 	}
 
 	static String format(List<ReplenishmentEntry> entries, boolean includeNotes, boolean includeCustomer) {
+		Map<String, Long> totals = new LinkedHashMap<>();
+		List<ReplenishmentEntry> lines = new ArrayList<>();
+		for (ReplenishmentEntry entry : entries) {
+			// Only catalogue identity establishes the exact product/variant.
+			// Internal-detail exports keep each request beside its private details.
+			if (!includeNotes && !includeCustomer && entry.productId != null) {
+				if (!totals.containsKey(entry.productId))
+					lines.add(entry);
+				totals.merge(entry.productId, (long) entry.quantity, Long::sum);
+			} else {
+				lines.add(entry);
+			}
+		}
 		StringBuilder text = new StringBuilder();
 		String brand = null;
 		String family = null;
-		for (ReplenishmentEntry entry : entries) {
+		for (ReplenishmentEntry entry : lines) {
 			String nextBrand = clean(entry.brand);
 			String nextFamily = clean(entry.family);
 			if (nextFamily.matches("(?i)[A-Z]*\\d+[A-Z\\d_-]*"))
@@ -43,7 +59,10 @@ final class ReplenishmentOrderText {
 			String name = clean(entry.productId == null
 					? entry.manualDescription
 					: ReplenishmentPanel.displayProductName(entry.name, entry.reference));
-			text.append(reference);
+			long quantity = !includeNotes && !includeCustomer && entry.productId != null
+					? totals.get(entry.productId)
+					: entry.quantity;
+			text.append(quantity).append(" × ").append(reference);
 			if (!reference.isEmpty() && !name.isEmpty())
 				text.append(" - ");
 			text.append(name).append('\n');

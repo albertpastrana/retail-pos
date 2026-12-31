@@ -186,7 +186,7 @@ final class ReceiptNotificationsPanel extends JPanel {
 		if (first != null && CustomerWhatsApp.linkFor(first.customerPhone) == null)
 			text.append(tr("pickup.receipt.missingPhone")).append("\n\n");
 		for (ReplenishmentEntry entry : group) {
-			text.append(entry.displayName());
+			text.append(entry.quantity).append(" × ").append(entry.displayName());
 			if (entry.notifiedAt != null)
 				text.append(" — ")
 						.append(String.format(tr("Replenishment.NotificationDetails"),
