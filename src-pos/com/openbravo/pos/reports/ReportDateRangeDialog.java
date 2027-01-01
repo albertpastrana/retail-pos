@@ -2,6 +2,7 @@ package com.openbravo.pos.reports;
 
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.theme.RetailPOSColors;
+import com.openbravo.pos.theme.RetailPOSTheme;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dialog;
@@ -111,7 +112,7 @@ public final class ReportDateRangeDialog extends JDialog {
 					}
 				});
 			}
-			day.setPreferredSize(new Dimension(48, 48));
+			RetailPOSTheme.touchHeight(day, 48);
 			day.setEnabled(YearMonth.from(date).equals(month));
 			day.setSelected(last != null && !date.isBefore(first) && !date.isAfter(last));
 			if (day.isSelected()) {
