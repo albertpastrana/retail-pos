@@ -3,6 +3,7 @@ package com.openbravo.pos.forms;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.formdev.flatlaf.FlatDarkLaf;
@@ -549,11 +550,17 @@ class ReplenishmentPanelLayoutTest {
 			assertTrue(action.isEnabled(), "Supplier changes are available for " + status);
 			assertTrue(action.isFocusable());
 			assertEquals(AppLocal.getIntString("Replenishment.ChangeSupplier"), action.getText());
+			setSupplier.invoke(panel, originalSupplier);
+			ReplenishmentEntry unchanged = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
+					.orElseThrow();
+			assertEquals(status, unchanged.status, "Selecting the current supplier must preserve status");
+			assertEquals(entry.updatedAt, unchanged.updatedAt, "Selecting the current supplier must not write");
 			setSupplier.invoke(panel, otherSupplier);
 			ReplenishmentEntry changed = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
 					.orElseThrow();
 			assertEquals(otherSupplier, changed.supplierId);
-			assertEquals(status, changed.status);
+			assertEquals("PENDING", changed.status);
+			assertEquals(original.quantity, changed.quantity);
 			assertEquals(original.customerId, changed.customerId);
 			assertEquals(original.customerName, changed.customerName);
 			assertEquals(original.note, changed.note);
@@ -575,7 +582,17 @@ class ReplenishmentPanelLayoutTest {
 			assertTrue(directory.isDirectory() || directory.mkdirs());
 			ImageIO.write(image, "png", new File(directory, "supplier-change-" + status + "-"
 					+ (theme instanceof FlatDarkLaf ? "dark" : "light") + "-" + locale.getLanguage() + ".png"));
+			data.updateStatus(id, status, "2");
+			loadEntry.invoke(panel,
+					data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst().orElseThrow());
 			setSupplier.invoke(panel, new Object[]{null});
+			ReplenishmentEntry removed = data.list("", "ALL", "ALL").stream().filter(e -> id.equals(e.id)).findFirst()
+					.orElseThrow();
+			assertNull(removed.supplierId);
+			assertEquals("PENDING", removed.status, "Removing a supplier must return ordered requests to pending");
+			assertEquals(original.quantity, removed.quantity);
+			assertEquals(original.customerId, removed.customerId);
+			assertEquals(original.note, removed.note);
 			assertTrue(action.isEnabled());
 			assertEquals(AppLocal.getIntString("Replenishment.AssignSupplier"), action.getText());
 			setSupplier.invoke(panel, originalSupplier);
