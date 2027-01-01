@@ -163,7 +163,32 @@ public final class CustomerAccountPanel extends JPanel {
 		if (!actionGuard.getAsBoolean())
 			return;
 		try {
-			visitPanel = new CustomerVisitPanel(app, customer, () -> {
+			var pending = CustomerAccount.load(app.getSession(), customer).movements().stream()
+					.filter(m -> m.type() == com.openbravo.pos.ticket.TicketInfo.RECEIPT_NORMAL && m.pending() != null
+							&& m.pending().signum() > 0)
+					.toList();
+			if (pending.size() == 1) {
+				showVisit(pending.get(0).ticketId());
+			} else if (pending.isEmpty()) {
+				showAccount();
+				setStatus(AppLocal.getIntString("customer.visit.noPendingTickets"));
+			} else {
+				content.removeAll();
+				content.add(new CustomerAccountTicketPicker(pending, this::showAccount, this::showVisit),
+						BorderLayout.CENTER);
+				content.revalidate();
+				content.repaint();
+			}
+		} catch (BasicException exception) {
+			state.setText(AppLocal.getIntString("customer.account.loaderror"));
+		}
+	}
+
+	private void showVisit(String ticketId) {
+		if (!actionGuard.getAsBoolean())
+			return;
+		try {
+			visitPanel = new CustomerVisitPanel(app, customer, ticketId, () -> {
 				showAccount();
 				if (visitPanel.getResult() != null)
 					setStatus(visitPanel.getCompletionMessage());

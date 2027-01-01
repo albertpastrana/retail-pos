@@ -79,6 +79,21 @@ public class TicketInfo implements SerializableRead, Externalizable {
 			attributes.setProperty("refund.originalTicket", id);
 	}
 
+	/**
+	 * Explicit settlement scope; persisted allocations remain the accounting source
+	 * of truth.
+	 */
+	public String getAccountTicket() {
+		return attributes.getProperty("account.selectedTicket");
+	}
+
+	public void setAccountTicket(String id) {
+		if (id == null)
+			attributes.remove("account.selectedTicket");
+		else
+			attributes.setProperty("account.selectedTicket", id);
+	}
+
 	public boolean hasAccountBalance() {
 		return hasAccountReturnBalance()
 				|| (tickettype == RECEIPT_PAYMENT && attributes.getProperty("account.payment.balance") != null);

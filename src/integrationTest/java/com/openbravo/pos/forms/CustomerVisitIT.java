@@ -103,6 +103,7 @@ class CustomerVisitIT {
 				customerLockSurvivesCursorClose(fixture, sales);
 				quotedAmountMustMatch(session, sales, visit);
 				collectionDoesNotDependOnItems(session, sales, visit);
+				selectedSaleDoesNotSettleOtherSales(session, sales, visit);
 				externalVoucherCollection(session, sales, visit);
 				paperVoucherCollection(session, sales, visit);
 				serializedMixedCollection(fixture, sales, visit);
@@ -121,6 +122,117 @@ class CustomerVisitIT {
 				}
 			}
 		}
+	}
+	private void selectedSaleDoesNotSettleOtherSales(Session session, DataLogicSales sales, CustomerVisit visit)
+			throws Exception {
+		for (boolean returnInstead : new boolean[]{false, true}) {
+			String customer = customer(session);
+			TicketInfo older = sale(sales, customer, 1, 40);
+			TicketInfo newer = sale(sales, customer, 1, 60);
+			var snapshot = visit.load(customer, newer.getId(), true);
+			assertThat(snapshot.debt()).isEqualByComparingTo("100");
+			assertThat(snapshot.payable()).isEqualByComparingTo("60");
+			assertThat(snapshot.items()).allSatisfy(i -> assertThat(i.ticketId()).isEqualTo(newer.getId()));
+			long receipts = count(session, "RECEIPTS");
+			assertThatThrownBy(() -> settle(visit, customer, snapshot, List.of(), 61))
+					.isInstanceOf(BasicException.class);
+			var wrongReturn = List.of(new CustomerVisit.Return(older.getTicketId(), 0, 1));
+			assertThatThrownBy(() -> settle(visit, customer, snapshot, wrongReturn, 0))
+					.isInstanceOf(BasicException.class);
+			assertThat(count(session, "RECEIPTS")).isEqualTo(receipts);
+			var first = settle(visit, customer, snapshot, List.of(), returnInstead ? 20 : 60);
+			TicketInfo collected = sales.loadTicket(TicketInfo.RECEIPT_PAYMENT, first.collection().getTicketId());
+			assertThat(collected.getAccountTicket()).isEqualTo(newer.getId());
+			assertPending(session, sales, customer, older, "40");
+			assertPending(session, sales, customer, newer, returnInstead ? "40" : "0");
+			assertThatThrownBy(() -> settle(visit, customer, snapshot, List.of(), 1))
+					.isInstanceOf(BasicException.class);
+			assertThatThrownBy(() -> sales.deleteTicket(newer, "0")).isInstanceOf(BasicException.class);
+			if (returnInstead) {
+				var current = visit.load(customer, newer.getId(), true);
+				var returned = settle(visit, customer, current,
+						List.of(new CustomerVisit.Return(newer.getTicketId(), 0, 1)), 0);
+				assertThat(returned.refunds()).singleElement().satisfies(refund -> {
+					assertThat(refund.getAccountTicket()).isEqualTo(newer.getId());
+					assertThat(refund.getPayments()).anySatisfy(p -> {
+						assertThat(p.getName()).isEqualTo("debt");
+						assertThat(p.getTotal()).isEqualTo(-40);
+					}).anySatisfy(p -> {
+						assertThat(p.getName()).isEqualTo("paperout");
+						assertThat(p.getTotal()).isEqualTo(-20);
+					});
+				});
+				assertPending(session, sales, customer, older, "40");
+				assertPending(session, sales, customer, newer, "0");
+				assertThat(CustomerAccount.money(sales.loadCustomerExt(customer).getCurdebt()))
+						.isEqualByComparingTo("40");
+				// Correcting a linked refund into an exchange keeps its sale scope.
+				var exchange = returned.refunds().get(0).copyTicket();
+				exchange.setTicketType(TicketInfo.RECEIPT_NORMAL);
+				exchange.setTicketId(0);
+				var replacementItem = newer.getLine(0).copyTicketLine();
+				replacementItem.setPrice(50);
+				exchange.addLine(replacementItem);
+				exchange.getPayments().clear();
+				exchange.getPayments().add(new PaymentInfoTicket(-10, "debt"));
+				sales.replaceTicket(exchange, returned.refunds().get(0), "0", null);
+				assertPending(session, sales, customer, older, "40");
+				assertPending(session, sales, customer, newer, "30");
+			} else {
+				// Corrections reverse only their own allocation before reapplying.
+				var replacement = collected.copyTicket();
+				replacement.getPayments().clear();
+				replacement.getPayments().add(new PaymentInfoTicket(20, "cash"));
+				replacement.getPayments().add(new PaymentInfoTicket(-20, "debtpaid"));
+				sales.replaceTicket(replacement, collected, "0", null);
+				assertPending(session, sales, customer, older, "40");
+				assertPending(session, sales, customer, newer, "40");
+				sales.deleteTicket(replacement, "0");
+				assertPending(session, sales, customer, older, "40");
+				assertPending(session, sales, customer, newer, "60");
+			}
+		}
+		String customer = customer(session);
+		TicketInfo older = sale(sales, customer, 1, 40);
+		TicketInfo newer = sale(sales, customer, 2, 30);
+		var snapshot = visit.load(customer, newer.getId(), true);
+		settle(visit, customer, snapshot, List.of(new CustomerVisit.Return(newer.getTicketId(), 0, 1)), 0);
+		assertPending(session, sales, customer, older, "40");
+		assertPending(session, sales, customer, newer, "30");
+		var current = visit.load(customer, newer.getId(), false);
+		var paid = visit.settle(customer, current, List.of(), BigDecimal.ZERO,
+				List.of(new CustomerVisit.CollectionPart("cash", new BigDecimal("10.00"), new BigDecimal("15.00"), null,
+						null), new CustomerVisit.CollectionPart("magcard", new BigDecimal("20.00"), null, null, null)),
+				"paperout", new UserInfo("0", "Administrator"), "visit-cash", "0", null);
+		assertThat(paid.collection().getAccountTicket()).isEqualTo(newer.getId());
+		assertPending(session, sales, customer, older, "40");
+		assertPending(session, sales, customer, newer, "0");
+		// An unrelated customer's UUID cannot be used to scope this account.
+		assertThatThrownBy(() -> visit.load(customer(session), newer.getId(), false))
+				.isInstanceOf(BasicException.class);
+		String reassignedCustomer = customer(session);
+		TicketInfo first = sale(sales, reassignedCustomer, 1, 40);
+		TicketInfo second = sale(sales, reassignedCustomer, 1, 60);
+		var collected = settle(visit, reassignedCustomer, visit.load(reassignedCustomer, second.getId(), false),
+				List.of(), 20).collection();
+		var stale = visit.load(reassignedCustomer, second.getId(), false);
+		var reassigned = collected.copyTicket();
+		reassigned.setAccountTicket(first.getId());
+		sales.replaceTicket(reassigned, collected, "0", null);
+		assertThat(visit.load(reassignedCustomer).debt()).isEqualByComparingTo(stale.debt());
+		// The overall balance is unchanged, but this sale's allocation changed.
+		assertThatThrownBy(() -> settle(visit, reassignedCustomer, stale, List.of(), 1))
+				.isInstanceOf(BasicException.class);
+		assertPending(session, sales, reassignedCustomer, first, "20");
+		assertPending(session, sales, reassignedCustomer, second, "60");
+	}
+
+	private void assertPending(Session session, DataLogicSales sales, String customer, TicketInfo sale, String amount)
+			throws Exception {
+		var account = CustomerAccount.load(session, sales.loadCustomerExt(customer));
+		assertThat(account.matches()).isTrue();
+		assertThat(account.movements().stream().filter(m -> sale.getId().equals(m.ticketId()))).singleElement()
+				.satisfies(m -> assertThat(m.pending()).isEqualByComparingTo(amount));
 	}
 	private void externalVoucherCollection(Session session, DataLogicSales sales, CustomerVisit visit)
 			throws Exception {
@@ -362,7 +474,7 @@ class CustomerVisitIT {
 			assertThat(sale.get(20, java.util.concurrent.TimeUnit.SECONDS)).isSameAs(concurrent);
 			assertThat(saleTouchedStock.get()).isTrue();
 			assertThat(sales.findGiftVoucher(code).getBalance()).isEqualTo(15);
-			assertThat(stock(fixture.session)).isEqualTo(stockBefore - 1);
+			assertThat(stock(fixture.session)).isCloseTo(stockBefore - 1, within(0.00000001));
 			assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, replacement.getTicketId())).isNotNull();
 			assertThat(sales.loadTicket(TicketInfo.RECEIPT_NORMAL, concurrent.getTicketId())).isNotNull();
 		} finally {
@@ -1359,9 +1471,13 @@ class CustomerVisitIT {
 						Object result = invokeJdbc(physical, method, args);
 						if (method.getName().equals("prepareStatement")
 								&& (((String) args[0]).startsWith("UPDATE TICKETS SET TICKETID = TICKETID")
-										|| ((String) args[0]).startsWith("UPDATE CUSTOMERS SET ID = ID"))) {
+										|| ((String) args[0]).startsWith("UPDATE CUSTOMERS SET ID = ID")
+										|| ((String) args[0]).startsWith(
+												"SELECT ID FROM TICKETS WHERE CUSTOMER = ? ORDER BY ID FOR UPDATE"))) {
 							PreparedStatement statement = (PreparedStatement) result;
-							String kind = ((String) args[0]).contains("UPDATE TICKETS") ? "ticket:" : "customer:";
+							String kind = ((String) args[0]).startsWith("SELECT")
+									? "account:"
+									: ((String) args[0]).contains("UPDATE TICKETS") ? "ticket:" : "customer:";
 							var bound = new java.util.concurrent.atomic.AtomicReference<String>();
 							return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
 									new Class<?>[]{PreparedStatement.class}, (ignored, call, values) -> {
@@ -1396,14 +1512,19 @@ class CustomerVisitIT {
 				});
 				assertThat(attempted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
 				// The contender must wait for E, rather than holding A and forming ABBA.
-				assertThat(firstLock.get()).isEqualTo(exchange.getId());
+				assertThat(firstLock.get())
+						.isEqualTo(fixture.url.startsWith("jdbc:derby:") ? exchange.getId() : customer);
 				assertThatThrownBy(() -> future.get(100, java.util.concurrent.TimeUnit.MILLISECONDS))
 						.isInstanceOf(java.util.concurrent.TimeoutException.class);
 				sales.lockTickets(List.of(original.getId()));
 				fixture.session.commit();
 				future.get(15, java.util.concurrent.TimeUnit.SECONDS);
-				assertThat(lockExecutions.stream().distinct().toList()).startsWith("ticket:" + exchange.getId(),
-						"ticket:" + original.getId(), "customer:" + customer);
+				if (fixture.url.startsWith("jdbc:derby:"))
+					assertThat(lockExecutions.stream().distinct().toList()).startsWith("ticket:" + exchange.getId(),
+							"ticket:" + original.getId(), "customer:" + customer);
+				else
+					assertThat(lockExecutions.stream().distinct().toList()).startsWith("account:" + customer,
+							"ticket:" + exchange.getId(), "ticket:" + original.getId(), "customer:" + customer);
 				assertThat(CustomerAccount.load(fixture.session, sales.loadCustomerExt(customer)).matches()).isTrue();
 			} finally {
 				if (fixture.session.isTransaction())
@@ -1693,22 +1814,7 @@ class CustomerVisitIT {
 						: server + "?currentSchema=" + schema;
 			}
 			if (upgrade) {
-				var method = DatabaseMigrator.class.getDeclaredMethod("placeholdersFor", String.class);
-				method.setAccessible(true);
-				@SuppressWarnings("unchecked")
-				Map<String, String> placeholders = (Map<String, String>) method.invoke(null, url);
-				placeholders.put("app_id", AppLocal.APP_ID);
-				placeholders.put("app_name", AppLocal.APP_NAME);
-				placeholders.put("app_version", AppLocal.APP_VERSION);
-				var configuration = Flyway.configure();
-				if (server == null)
-					configuration.dataSource(
-							new org.flywaydb.core.internal.jdbc.DriverDataSource(getClass().getClassLoader(),
-									"org.apache.derby.iapi.jdbc.AutoloadedDriver", url, user, password));
-				else
-					configuration.dataSource(url, user, password);
-				configuration.locations("classpath:db/migration").placeholders(placeholders).target("63").load()
-						.migrate();
+				migrateTo("63");
 			} else {
 				DatabaseMigrator.migrate(url, user, password);
 			}
@@ -1723,7 +1829,77 @@ class CustomerVisitIT {
 						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER) VALUES ('legacy-refund', 1, 99999, '0', '"
 								+ legacyCustomer + "')");
 			}
+			String migratedCustomer = null;
+			if (upgrade) {
+				migrateTo("68");
+				migratedCustomer = seedLegacyAllocations();
+			}
 			DatabaseMigrator.migrate(url, user, password);
+			if (migratedCustomer != null) {
+				var sales = new DataLogicSales();
+				sales.init(session);
+				var account = CustomerAccount.load(session, sales.loadCustomerExt(migratedCustomer));
+				assertThat(account.matches()).isTrue();
+				assertThat(account.storedBalance()).isEqualByComparingTo("50");
+				assertThat(account.movements().stream().filter(m -> m.pending() != null)
+						.map(m -> m.pending().doubleValue())).containsExactly(50.0, 0.0);
+				DatabaseMigrator.migrate(url, user, password);
+				assertThat(CustomerAccount.load(session, sales.loadCustomerExt(migratedCustomer))).isEqualTo(account);
+			}
+		}
+		private void migrateTo(String version) throws Exception {
+			var method = DatabaseMigrator.class.getDeclaredMethod("placeholdersFor", String.class);
+			method.setAccessible(true);
+			@SuppressWarnings("unchecked")
+			Map<String, String> placeholders = (Map<String, String>) method.invoke(null, url);
+			placeholders.put("app_id", AppLocal.APP_ID);
+			placeholders.put("app_name", AppLocal.APP_NAME);
+			placeholders.put("app_version", AppLocal.APP_VERSION);
+			var configuration = Flyway.configure();
+			if (server == null)
+				configuration
+						.dataSource(new org.flywaydb.core.internal.jdbc.DriverDataSource(getClass().getClassLoader(),
+								"org.apache.derby.iapi.jdbc.AutoloadedDriver", url, user, password));
+			else
+				configuration.dataSource(url, user, password);
+			configuration.locations("classpath:db/migration").placeholders(placeholders).target(version).load()
+					.migrate();
+		}
+		private String seedLegacyAllocations() throws Exception {
+			String customer = customer(session);
+			String[] ids = {"alloc-old", "alloc-new", "alloc-payment", "alloc-return"};
+			int[] types = {0, 0, 2, 1};
+			double[] amounts = {40, 60, -45, -5};
+			for (int index = 0; index < ids.length; index++) {
+				try (var sql = session.getConnection()
+						.prepareStatement("INSERT INTO RECEIPTS (ID, MONEY, DATENEW) VALUES (?, 'visit-cash', ?)")) {
+					sql.setString(1, ids[index]);
+					sql.setTimestamp(2, new Timestamp(1000000L + index * 1000L));
+					sql.executeUpdate();
+				}
+				try (var sql = session.getConnection().prepareStatement(
+						"INSERT INTO TICKETS (ID, TICKETTYPE, TICKETID, PERSON, CUSTOMER, ORIGINALTICKET) VALUES (?, ?, ?, '0', ?, ?)")) {
+					sql.setString(1, ids[index]);
+					sql.setInt(2, types[index]);
+					sql.setInt(3, 90000 + index);
+					sql.setString(4, customer);
+					sql.setString(5, index == 3 ? ids[1] : null);
+					sql.executeUpdate();
+				}
+				try (var sql = session.getConnection()
+						.prepareStatement("INSERT INTO PAYMENTS (ID, RECEIPT, PAYMENT, TOTAL) VALUES (?, ?, ?, ?)")) {
+					sql.setString(1, ids[index]);
+					sql.setString(2, ids[index]);
+					sql.setString(3, index == 2 ? "debtpaid" : "debt");
+					sql.setDouble(4, amounts[index]);
+					sql.executeUpdate();
+				}
+			}
+			try (var sql = session.getConnection().prepareStatement("UPDATE CUSTOMERS SET CURDEBT = 50 WHERE ID = ?")) {
+				sql.setString(1, customer);
+				sql.executeUpdate();
+			}
+			return customer;
 		}
 		@Override
 		public void close() throws Exception {

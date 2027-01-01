@@ -2,7 +2,7 @@
 
 **Situation:** A customer takes goods on account, brings some back, or pays all or part of what she owes.
 
-The customer has one account balance. A sale on account increases it; an account return or collection reduces it. Payments reduce the account rather than being allocated to one receipt. This balance is separate from gift vouchers and the paper loyalty card.
+The customer has one account balance, with a separate pending amount for each sale. A sale on account increases it; an account return or collection reduces it. **Collect or return** applies only to the ticket you choose, leaving other tickets unchanged. This balance is separate from gift vouchers and the paper loyalty card.
 
 ## Sell goods on account
 
@@ -45,18 +45,27 @@ Illustrations use fictional data. Displayed currency follows the configured loca
 
 ![Integrated cash collection](../../assets/account-screen/en-collection.png)
 
-1. From Account, press **Collect or return**. Payment uses the existing screen, not another window.
+1. From Account, press **Collect or return**. If several tickets are pending, select one by its number, date and pending amount, then press **Collect or return**. Nothing is selected initially. With only one pending ticket it opens directly. Payment uses the existing screen, not another window.
 2. Leave every item on **Keeps** if this is only a collection.
 3. Under **Pay now**, leave the full amount or type what the customer pays today. The keypad writes to the field with the dark border; touch a field to activate it.
 4. Choose **Cash**, **Card**, **External voucher** or **Voucher**, as permitted by the role. Validate **External voucher** with its issuer before recording it. **Voucher** is a POS-issued gift voucher and requires its code.
 5. For cash, leave **Cash received** empty for exact payment, or enter the money received and check **Change to return**. An amount below the collection blocks confirmation and explains why.
-6. Review **Left on account** and press **Collect [amount]**.
+6. Review **Left on ticket** and press **Collect [amount]**.
 
 **Example:** With €200 owed, collecting €20 without selecting returns leaves €180. Enter **20** in **Pay now**, not in **Cash received**.
 
+All amounts and items on the payment screen belong to the selected ticket.
+For example, with tickets of €40 and €60, choosing and collecting the €60 ticket
+leaves the €40 ticket pending. Partial collections are also assigned to the chosen
+ticket and retain that assignment after reopening the account. To work on another
+ticket, return to Account and open **Collect or return** again.
+
+Historical payments keep the previous linked-return/oldest-first distribution;
+the update does not infer which ticket an operator intended to collect in the past.
+
 ## Collect only part of the debt
 
-Follow the same collection steps, replacing **Pay now** with what the customer pays today. Review **Left on account** before confirming. **Cash received** records the money handed over to calculate change, not the partial collection amount.
+Follow the same collection steps, replacing **Pay now** with what the customer pays today. Review **Left on ticket** before confirming. **Cash received** records the money handed over to calculate change, not the partial collection amount.
 
 For a POS-issued **Voucher**, enter or scan its **Voucher code** and set **Pay now** to the amount to redeem. Confirmation checks its current balance; if it is insufficient, the available balance is shown and nothing is saved. The remaining voucher balance stays available. **External voucher** is a separate tender redeemed with its issuer; it does not consume a POS gift voucher.
 
@@ -81,7 +90,7 @@ A seller session asks for supervisor authorisation on confirmation. For card pay
 
 ## Return items and collect the remainder
 
-1. Press **Collect or return**.
+1. Press **Collect or return** and choose the ticket containing the returned goods if several are pending.
 2. Single-unit lines have a **Keeps | Returns** selector. The dark option is selected; **Keeps** is the initial choice. Choose **Returns** only for goods being brought back. This defaults to the whole unit; for a fractional return, edit the quantity that appears below. For multi-unit or fractional lines, use the quantity controls in the next step.
 3. For a line with multiple or fractional units, use **− / +** or touch the quantity and enter it with the keypad. Check **Returns n of total**; decimal quantities such as `0.25` are supported.
 4. Review **Returned value** and **To pay**. **Pay now** updates to the remaining debt.
@@ -106,7 +115,7 @@ The account shortcut belongs to ordinary Sales, not receipt correction. Finish o
 
 ## Return more than the remaining debt
 
-The account cannot become negative in the customer's favour. If selected returns exceed the debt, **Pay now** becomes zero and the excess can be refunded by **Voucher** (the initial choice), cash or card, subject to permissions.
+If selected returns exceed the **selected ticket's pending amount**, **Pay now** becomes zero and the excess can be refunded by **Voucher** (the initial choice), cash or card, subject to permissions. The excess does not pay down another ticket.
 
 **Example:** Debt €30 and returns worth €50: the account ends at zero and €20 is refunded using the chosen method. Give the customer the receipt; an issued gift voucher's code appears there.
 
