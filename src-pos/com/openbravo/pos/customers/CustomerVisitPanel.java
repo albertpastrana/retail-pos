@@ -79,6 +79,21 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 	public CustomerVisitPanel(AppView app, CustomerInfoExt customer, Runnable back, Runnable changed)
 			throws BasicException {
+		this(app, customer, onlyPendingTicket(app, customer), back, changed);
+	}
+
+	private static String onlyPendingTicket(AppView app, CustomerInfoExt customer) throws BasicException {
+		var pending = CustomerAccount.load(app.getSession(), customer).movements().stream()
+				.filter(m -> m.type() == com.openbravo.pos.ticket.TicketInfo.RECEIPT_NORMAL && m.pending() != null
+						&& m.pending().signum() > 0)
+				.toList();
+		if (pending.size() != 1)
+			throw new BasicException(text("selectTicket"));
+		return pending.get(0).ticketId();
+	}
+
+	public CustomerVisitPanel(AppView app, CustomerInfoExt customer, String ticketId, Runnable back, Runnable changed)
+			throws BasicException {
 		this.app = app;
 		this.customer = customer;
 		this.back = back;
@@ -120,11 +135,13 @@ public final class CustomerVisitPanel extends JPanel {
 		cashRefund.setEnabled(user.hasPermission("refund.cash"));
 		cardRefundChoice.setEnabled(user.hasPermission("refund.magcard"));
 		visit = new CustomerVisit(app.getSession(), app.getBean(DataLogicSales.class));
-		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), false);
+		if (ticketId == null)
+			throw new BasicException(text("selectTicket"));
+		CustomerVisit.Snapshot loaded = visit.load(customer.getId(), ticketId, false);
 		if (user.hasPermission("sales.Total") && user.hasPermission("com.openbravo.pos.sales.JPanelTicketEdits")
 				&& user.hasPermission("sales.RefundTicket")) {
 			try {
-				loaded = visit.load(customer.getId(), true);
+				loaded = visit.load(customer.getId(), ticketId, true);
 			} catch (BasicException exception) {
 				// A changed return-history snapshot must not block a balance-only
 				// collection. Reopen the account to retry item-level returns.
@@ -195,8 +212,10 @@ public final class CustomerVisitPanel extends JPanel {
 		JPanel options = new JPanel(new GridBagLayout());
 		JPanel summary = new JPanel();
 		summary.setLayout(new BoxLayout(summary, BoxLayout.Y_AXIS));
-		JLabel debtAmount = new JLabel(CustomerAccountPrint.amount(snapshot.debt()), SwingConstants.RIGHT);
-		summary.add(summaryRow(text("debt"), debtAmount, false));
+		var selectedSale = CustomerAccount.load(app.getSession(), customer).movements().stream()
+				.filter(m -> ticketId.equals(m.ticketId())).findFirst().orElseThrow();
+		JLabel debtAmount = new JLabel(CustomerAccountPrint.amount(snapshot.payable()), SwingConstants.RIGHT);
+		summary.add(summaryRow(text("ticketPending", Integer.toString(selectedSale.number())), debtAmount, false));
 		if (canReturn()) {
 			fillSummaryRow(returnedRow, text("returned"), returned, false);
 			fillSummaryRow(balanceRow, text("toPay"), balance, true);
@@ -735,7 +754,7 @@ public final class CustomerVisitPanel extends JPanel {
 	}
 
 	private BigDecimal balanceAfterReturns() {
-		return snapshot.debt().subtract(quotedValue == null ? BigDecimal.ZERO : quotedValue).max(BigDecimal.ZERO);
+		return snapshot.payable().subtract(quotedValue == null ? BigDecimal.ZERO : quotedValue).max(BigDecimal.ZERO);
 	}
 
 	private void setAmount(BigDecimal amount) {
@@ -778,15 +797,15 @@ public final class CustomerVisitPanel extends JPanel {
 				quotedSelections = selected;
 			}
 			BigDecimal value = quotedValue;
-			BigDecimal after = snapshot.debt().subtract(value).max(BigDecimal.ZERO);
+			BigDecimal after = snapshot.payable().subtract(value).max(BigDecimal.ZERO);
 			BigDecimal available = after.subtract(stagedTotal()).max(BigDecimal.ZERO);
 			returned.setText(CustomerAccountPrint.amount(value));
 			balance.setText(CustomerAccountPrint.amount(after));
 			returnedRow.setVisible(canReturn() && value.signum() > 0);
 			balanceRow.setVisible(canReturn() && value.signum() > 0);
 			shortcuts.setVisible(!selected.isEmpty() && after.signum() > 0);
-			excessPanel.setVisible(value.compareTo(snapshot.debt()) > 0);
-			excessValue.setText(CustomerAccountPrint.amount(value.subtract(snapshot.debt()).max(BigDecimal.ZERO)));
+			excessPanel.setVisible(value.compareTo(snapshot.payable()) > 0);
+			excessValue.setText(CustomerAccountPrint.amount(value.subtract(snapshot.payable()).max(BigDecimal.ZERO)));
 			if (previousBalance == null || !previousBalance.equals(after)) {
 				changingAmount = true;
 				partial.setText(available.setScale(2).toPlainString().replace('.',
@@ -825,7 +844,7 @@ public final class CustomerVisitPanel extends JPanel {
 					.map(CustomerVisit.CollectionPart::amount)
 					.reduce(card.isSelected() ? collectAmount : BigDecimal.ZERO, BigDecimal::add);
 			cardRefund = cardRefundChoice.isSelected()
-					? value.subtract(snapshot.debt()).max(BigDecimal.ZERO)
+					? value.subtract(snapshot.payable()).max(BigDecimal.ZERO)
 					: BigDecimal.ZERO;
 			cardHandoff.setVisible(cardCollection.signum() > 0 || cardRefund.signum() > 0);
 			cardHandoff.setText("<html>"
@@ -1026,7 +1045,7 @@ public final class CustomerVisitPanel extends JPanel {
 			case "magcard" -> "payment.magcard";
 			case "paperin" -> "payment.paper";
 			default -> "payment.externalvoucher";
-		})) && (quotedValue.compareTo(snapshot.debt()) <= 0 || user.hasPermission(refundPermission));
+		})) && (quotedValue.compareTo(snapshot.payable()) <= 0 || user.hasPermission(refundPermission));
 	}
 	private static void group(JToggleButton... buttons) {
 		ButtonGroup group = new ButtonGroup();

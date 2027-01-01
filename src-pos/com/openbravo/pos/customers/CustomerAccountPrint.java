@@ -37,6 +37,10 @@ public final class CustomerAccountPrint {
 		line(xml, Formats.TIMESTAMP.formatValue(collected == null ? new java.util.Date() : collected.getDate()));
 		if (collected != null) {
 			line(xml, AppLocal.getIntString("customer.account.receipt.2") + " " + collected.getTicketId());
+			if (collected.getAccountTicket() != null)
+				account.movements().stream().filter(m -> collected.getAccountTicket().equals(m.ticketId())).findFirst()
+						.ifPresent(
+								sale -> line(xml, AppLocal.getIntString("customer.visit.sale") + " #" + sale.number()));
 			double total = -collected.getPayments().stream().filter(p -> "debtpaid".equals(p.getName()))
 					.mapToDouble(p -> p.getTotal()).sum();
 			line(xml, AppLocal.getIntString("customer.account.payment") + " " + amount(CustomerAccount.money(total)));

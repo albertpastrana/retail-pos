@@ -2,7 +2,7 @@
 
 **Situació:** Una clienta s'endú articles a compte, en retorna alguns o paga tot o part del que deu.
 
-La clienta té un únic saldo. Una venda a compte l'augmenta; una devolució al compte o un cobrament el redueix. Els pagaments redueixen el compte, sense assignar-se a un tiquet concret. Aquest saldo és independent dels vals regal i del carnet de fidelització en paper.
+La clienta té un únic saldo, amb un import pendent per a cada venda. Una venda a compte l'augmenta; una devolució al compte o un cobrament el redueix. **Cobrar o retornar** només afecta el tiquet que tries i deixa els altres intactes. Aquest saldo és independent dels vals regal i del carnet de fidelització en paper.
 
 ## Vendre articles a compte
 
@@ -45,18 +45,28 @@ Les captures utilitzen només dades fictícies.
 
 ![Cobrament integrat amb efectiu](../../assets/account-screen/ca-collection.png)
 
-1. Des del compte, prem **Cobrar o retornar**. El cobrament ocupa la pantalla, sense obrir una altra finestra.
+1. Des del compte, prem **Cobrar o retornar**. Si té diversos tiquets pendents, tria'n un pel número, la data i l'import pendent, i prem **Cobrar o retornar**. D'entrada no n'hi ha cap de seleccionat. Si només en té un, s'obre directament. El cobrament ocupa la pantalla, sense obrir una altra finestra.
 2. No marquis cap peça com **Torna** si només vols cobrar.
 3. A **Paga ara**, deixa l'import complet o escriu directament el que paga avui. El teclat escriu al camp amb la vora fosca; toca el camp per activar-lo.
 4. Tria **Efectiu**, **Targeta**, **Val extern** o **Val**, segons els permisos del perfil. Valida **Val extern** amb l'emissor abans de registrar-lo. **Val** és un val regal emès pel TPV i requereix el codi.
 5. Amb efectiu, deixa **Efectiu rebut** buit si paga just o introdueix els diners rebuts i comprova **Canvi a tornar**. Un import rebut inferior al cobrament impedeix confirmar i mostra el motiu.
-6. Revisa **Quedarà a compte** i prem **Cobra [import]**.
+6. Revisa **Quedarà al tiquet** i prem **Cobra [import]**.
 
 **Exemple:** Amb un deute de 200 €, cobrar 20 € sense marcar peces deixa 180 €. Escriu **20** a **Paga ara**, no a **Efectiu rebut**.
 
+Tots els imports i les peces de la pantalla de cobrament corresponen al tiquet triat.
+Per exemple, amb un tiquet de 40 € i un de 60 €, triar i cobrar el de 60 € deixa
+pendent el de 40 €. Els cobraments parcials també queden assignats al tiquet triat,
+fins i tot després de tornar a obrir el compte. Per treballar amb un altre tiquet,
+torna al compte i obre de nou **Cobrar o retornar**.
+
+Els cobraments antics conserven el repartiment anterior: primer les devolucions
+vinculades i després els tiquets més antics. L'actualització no suposa quin tiquet
+volia cobrar l'operadora en el passat.
+
 ## Cobrar només una part del deute
 
-Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'import que paga avui. Revisa **Quedarà a compte** abans de confirmar. **Efectiu rebut** només indica els diners lliurats per calcular el canvi, no l'import del cobrament parcial.
+Segueix els mateixos passos de cobrament, però substitueix **Paga ara** per l'import que paga avui. Revisa **Quedarà al tiquet** abans de confirmar. **Efectiu rebut** només indica els diners lliurats per calcular el canvi, no l'import del cobrament parcial.
 
 Amb un **Val** emès pel TPV, escriu o escaneja el **Codi del val** i posa a **Paga ara** l'import que vols bescanviar. En confirmar es comprova el saldo actual; si és insuficient, es mostra el saldo disponible i no es desa res. El saldo restant del val es pot fer servir més endavant. **Val extern** és un mitjà diferent, que es bescanvia amb l'emissor; no consumeix cap val regal del TPV.
 
@@ -81,7 +91,7 @@ En una sessió de caixa es demana l'autorització de supervisió en confirmar. A
 
 ## Retornar peces i cobrar la resta
 
-1. Prem **Cobrar o retornar**.
+1. Prem **Cobrar o retornar** i, si hi ha diversos tiquets pendents, tria el que conté les peces retornades.
 2. Les línies d'una sola unitat tenen el selector **Es queda | Torna**. L'opció fosca està seleccionada; **Es queda** és el valor inicial. Tria **Torna** només per a les peces que retorna. Per defecte retorna la unitat sencera; si només en retorna una fracció, edita la quantitat que apareix a sota. Per a línies amb diverses unitats o una quantitat fraccionària, utilitza els controls del pas següent.
 3. Si una línia conté diverses unitats o una quantitat fraccionària, utilitza **− / +** o toca la quantitat i escriu-la amb el teclat. Comprova **Torna n de total**; també s'admeten decimals, com ara `0,25`.
 4. Revisa **Valor retornat** i **Per pagar**. **Paga ara** s'actualitza amb el deute restant.
@@ -106,7 +116,7 @@ L'accés directe al compte és de Vendes normals, no de correcció de rebuts. Ac
 
 ## Retornar més valor del deute pendent
 
-El compte no pot quedar negatiu a favor de la clienta. Si les peces marcades superen el deute, **Paga ara** queda a zero i s'ofereix retornar l'excés amb **Val** —opció inicial—, efectiu o targeta, segons els permisos.
+Si les peces marcades superen **el pendent del tiquet triat**, **Paga ara** queda a zero i s'ofereix retornar l'excés amb **Val** —opció inicial—, efectiu o targeta, segons els permisos. L'excés no redueix el deute d'un altre tiquet.
 
 **Exemple:** Deute de 30 € i peces retornades per valor de 50 €: el compte queda a zero i es retornen 20 € pel mitjà triat. Entrega el rebut; si has emès un val regal, hi trobaràs el codi.
 

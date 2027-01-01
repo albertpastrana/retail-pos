@@ -23,7 +23,13 @@ public final class CustomerVisit {
 	}
 	public record Return(int sale, int line, double units) {
 	}
-	public record Snapshot(BigDecimal debt, List<Item> items) {
+	public record Snapshot(BigDecimal debt, List<Item> items, String ticketId, BigDecimal pending) {
+		public Snapshot(BigDecimal debt, List<Item> items) {
+			this(debt, items, null, null);
+		}
+		public BigDecimal payable() {
+			return ticketId == null ? debt : pending;
+		}
 	}
 	public record Result(List<TicketInfo> refunds, TicketInfo collection, CashSession cash) {
 	}
@@ -40,15 +46,28 @@ public final class CustomerVisit {
 		return load(customerId, true);
 	}
 	public Snapshot load(String customerId, boolean includeSaleLines) throws BasicException {
+		return load(customerId, null, includeSaleLines);
+	}
+
+	public Snapshot load(String customerId, String selectedTicket, boolean includeSaleLines) throws BasicException {
 		CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 		if (customer == null)
 			throw changed();
 		CustomerAccount account = CustomerAccount.load(session, customer);
+		BigDecimal pending = null;
+		if (selectedTicket != null) {
+			pending = account.movements().stream()
+					.filter(m -> selectedTicket.equals(m.ticketId()) && m.type() == TicketInfo.RECEIPT_NORMAL
+							&& m.pending() != null && m.pending().signum() > 0)
+					.map(CustomerAccount.Movement::pending).findFirst().orElseThrow(CustomerVisit::changed)
+					.setScale(2, java.math.RoundingMode.HALF_UP);
+		}
 		List<Item> items = new ArrayList<>();
 		if (includeSaleLines && account.storedBalance().signum() > 0) {
 			for (var movement : account.movements()) {
 				if (movement.type() != TicketInfo.RECEIPT_NORMAL || movement.pending() == null
-						|| movement.pending().signum() <= 0)
+						|| movement.pending().signum() <= 0
+						|| selectedTicket != null && !selectedTicket.equals(movement.ticketId()))
 					continue;
 				TicketInfo sale = loadExpectedTicket(TicketInfo.RECEIPT_NORMAL, movement.number(), movement.ticketId());
 				if (sale == null || !Objects.equals(sale.getId(), movement.ticketId())
@@ -64,7 +83,8 @@ public final class CustomerVisit {
 				}
 			}
 		}
-		return new Snapshot(account.storedBalance().setScale(2, java.math.RoundingMode.HALF_UP), List.copyOf(items));
+		return new Snapshot(account.storedBalance().setScale(2, java.math.RoundingMode.HALF_UP), List.copyOf(items),
+				selectedTicket, pending);
 	}
 	/**
 	 * Quantity is tracked by original line, never by product (which can repeat).
@@ -175,6 +195,7 @@ public final class CustomerVisit {
 		return new Transaction<Result>(session) {
 			@Override
 			protected Result transact() throws BasicException {
+				sales.lockAccountTickets(customerId);
 				// Lock selected originals before any consistent read establishes a
 				// MySQL REPEATABLE READ snapshot. Ordinary refunds lock these too.
 				Set<String> originals = new TreeSet<>();
@@ -194,19 +215,23 @@ public final class CustomerVisit {
 				if (locked == null || expected.debt().compareTo(CustomerAccount.money((Double) locked[1])) != 0)
 					throw changed();
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
-				Snapshot current = returns.isEmpty()
-						? new Snapshot(CustomerAccount.money(customer.getCurdebt()), List.of())
-						: load(customerId);
+				Snapshot current = expected.ticketId() != null
+						? load(customerId, expected.ticketId(), !returns.isEmpty())
+						: returns.isEmpty()
+								? new Snapshot(CustomerAccount.money(customer.getCurdebt()), List.of())
+								: load(customerId);
+				if (expected.ticketId() != null && !current.payable().equals(expected.payable()))
+					throw changed();
 				if (!returns.isEmpty() && !current.equals(expected))
 					throw changed();
 				List<TicketInfo> refunds = prepareRefunds(current, returns, customer, user, cashId);
 				BigDecimal returned = totalReturned(refunds);
 				if (returned.compareTo(quotedReturn) != 0)
 					throw changed();
-				BigDecimal balance = current.debt().subtract(returned).max(BigDecimal.ZERO);
+				BigDecimal balance = current.payable().subtract(returned).max(BigDecimal.ZERO);
 				if (collectionTotal.compareTo(balance) > 0 || (refunds.isEmpty() && collectionTotal.signum() == 0))
 					throw changed();
-				BigDecimal available = current.debt();
+				BigDecimal available = current.payable();
 				CashSession cash = null;
 				// Match ordinary saves/replacements: vouchers precede every stock write,
 				// including the returns saved before this visit's collection receipt.
@@ -216,6 +241,7 @@ public final class CustomerVisit {
 						voucherCodes.add(voucherCode(part));
 				sales.lockGiftVouchers(voucherCodes);
 				for (TicketInfo refund : refunds) {
+					refund.setAccountTicket(expected.ticketId());
 					BigDecimal value = CustomerAccount.money(-refund.getTotal());
 					BigDecimal reduction = value.min(available);
 					if (reduction.signum() > 0)
@@ -246,6 +272,7 @@ public final class CustomerVisit {
 						voucherBalances.put(code, CustomerAccount.money((Double) row[1]));
 					}
 					collection = receipt(TicketInfo.RECEIPT_PAYMENT, sales.loadCustomerExt(customerId), user, cashId);
+					collection.setAccountTicket(expected.ticketId());
 					for (var part : parts) {
 						if ("paperin".equals(part.tender())) {
 							String code = voucherCode(part);

@@ -1141,6 +1141,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction<CashSession> t = new Transaction<CashSession>(s) {
 			public CashSession transact() throws BasicException {
+				if (ticket.getPayments().stream().anyMatch(
+						p -> ("debt".equals(p.getName()) || "debtpaid".equals(p.getName())) && p.getTotal() < 0))
+					lockAccountTickets(ticket.getCustomerId());
 				if (ticket.getOriginalTicket() != null)
 					lockTicket(ticket.getOriginalTicket());
 				if (terminal != null)
@@ -1154,6 +1157,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				String cashId = cash == null ? ticket.getActiveCash() : cash.getId();
 				Date receiptDate = cash == null ? ticket.getDate() : cash.getOperationTime();
 				validateLinkedReturn(ticket, null);
+				var accountAllocations = com.openbravo.pos.customers.CustomerAccountAllocations.prepare(s,
+						DataLogicSales.this, ticket);
 				boolean accountReduction = reduceCustomerAccount(ticket);
 				// Every receipt path acquires its complete voucher set before stock.
 				lockGiftVouchers(ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()))
@@ -1207,6 +1212,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 								setString(6, ticket.getOriginalTicket());
 							}
 						});
+				com.openbravo.pos.customers.CustomerAccountAllocations.save(s, ticket.getId(), accountAllocations);
 
 				SentenceExec ticketlineinsert = new PreparedSentence(s,
 						"INSERT INTO TICKETLINES (TICKET, LINE, PRODUCT, UNITS, PRICE, TAXID, ATTRIBUTES, LOYALTYREDEMPTION) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1381,6 +1387,23 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			lockTicket(id);
 	}
 
+	/**
+	 * Locking reads do not establish an obsolete MySQL RR snapshot. Before
+	 * terminal/customer locks.
+	 */
+	public final void lockAccountTickets(String customer) throws BasicException {
+		if (customer != null) {
+			// Derby disallows ORDER BY in an updatable cursor; explicit ordered
+			// write locks also survive cursor close there.
+			boolean derby = s.DB instanceof SessionDBDerby;
+			List<String> ids = new PreparedSentence(s,
+					"SELECT ID FROM TICKETS WHERE CUSTOMER = ? ORDER BY ID" + (derby ? " WITH UR" : " FOR UPDATE"),
+					SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(customer);
+			if (derby)
+				lockTickets(ids);
+		}
+	}
+
 	public final void validateCurrentTicket(TicketInfo previous) throws BasicException {
 		TicketInfo current = loadTicket(previous.getTicketType(), previous.getTicketId());
 		if (current == null || !current.getId().equals(previous.getId()))
@@ -1445,7 +1468,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 	public final boolean hasLinkedReturns(String id) throws BasicException {
 		return ((Integer) new PreparedSentence(s, "SELECT COUNT(*) FROM TICKETS WHERE ORIGINALTICKET = ?",
-				SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(id)) > 0;
+				SerializerWriteString.INSTANCE, SerializerReadInteger.INSTANCE).find(id)) > 0
+				|| com.openbravo.pos.customers.CustomerAccountAllocations.hasDependants(s, id);
 	}
 
 	private void lockCustomer(String id) throws BasicException {
@@ -1464,6 +1488,9 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 		return new Transaction<CashSession>(s) {
 			@Override
 			protected CashSession transact() throws BasicException {
+				for (String id : java.util.stream.Stream.of(previous.getCustomerId(), replacement.getCustomerId())
+						.filter(java.util.Objects::nonNull).distinct().sorted().toList())
+					lockAccountTickets(id);
 				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket(),
 						replacement.getOriginalTicket()));
 				if (terminal != null)
@@ -1478,7 +1505,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 				lockCorrectionCash(current);
 				List linked = new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
 						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(current.getId());
-				if (!linked.isEmpty())
+				if (!linked.isEmpty()
+						|| com.openbravo.pos.customers.CustomerAccountAllocations.hasDependants(s, current.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 				var voucherCodes = new java.util.ArrayList<String>(issuedGiftVoucherCodes(current.getId()));
 				java.util.stream.Stream.concat(current.getPayments().stream(), replacement.getPayments().stream())
@@ -1565,6 +1593,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 
 		Transaction t = new Transaction(s) {
 			public Object transact() throws BasicException {
+				lockAccountTickets(previous.getCustomerId());
 				lockTickets(java.util.Arrays.asList(previous.getId(), previous.getOriginalTicket()));
 				lockCustomer(previous.getCustomerId());
 				TicketInfo ticket = loadTicket(previous.getTicketType(), previous.getTicketId());
@@ -1572,8 +1601,7 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					throw new BasicException(AppLocal.getIntString("customer.visit.changed"));
 				validateExternalCorrection(ticket);
 				lockCorrectionCash(ticket);
-				if (!new PreparedSentence(s, "SELECT ID FROM TICKETS WHERE ORIGINALTICKET = ?",
-						SerializerWriteString.INSTANCE, SerializerReadString.INSTANCE).list(ticket.getId()).isEmpty())
+				if (hasLinkedReturns(ticket.getId()))
 					throw new BasicException(AppLocal.getIntString("customer.visit.linkededit"));
 				var voucherCodes = new java.util.ArrayList<String>(issuedGiftVoucherCodes(ticket.getId()));
 				ticket.getPayments().stream().filter(p -> "paperin".equals(p.getName()) && p.getTransactionID() != null)
@@ -1633,6 +1661,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 					}
 				}
 				// and delete the receipt
+				new StaticSentence(s, "DELETE FROM CUSTOMERACCOUNTALLOCATIONS WHERE RECEIPT = ?",
+						SerializerWriteString.INSTANCE).exec(ticket.getId());
 				new StaticSentence(s, "DELETE FROM TAXLINES WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)
 						.exec(ticket.getId());
 				new StaticSentence(s, "DELETE FROM PAYMENTS WHERE RECEIPT = ?", SerializerWriteString.INSTANCE)

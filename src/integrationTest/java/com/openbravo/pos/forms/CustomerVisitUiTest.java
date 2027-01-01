@@ -155,12 +155,22 @@ class CustomerVisitUiTest {
 			grouped.getPayments().add(new com.openbravo.pos.payment.PaymentInfoTicket(100, "debt"));
 			sales.saveTicket(grouped, "0");
 			CustomerInfoExt multipleCustomer = sales.loadCustomerExt(multipleCustomerId);
+			String severalTicketsId = CustomerVisitIT.customer(session);
+			var olderTicket = CustomerVisitIT.sale(sales, severalTicketsId, 1, 40);
+			var newerTicket = CustomerVisitIT.sale(sales, severalTicketsId, 1, 60);
+			CustomerInfoExt severalTickets = sales.loadCustomerExt(severalTicketsId);
 			for (var theme : List.of(new com.formdev.flatlaf.FlatLightLaf(), new com.formdev.flatlaf.FlatDarkLaf())) {
 				UIManager.setLookAndFeel(theme);
 				for (String language : List.of("en", "es", "ca")) {
 					AppLocal.setLocale(Locale.forLanguageTag(language + ("en".equals(language) ? "-GB" : "-ES")));
 					com.openbravo.format.Formats.setCurrencyPattern(null);
 					SwingUtilities.invokeAndWait(() -> {
+						try {
+							verifyTicketSelection(app, severalTickets, newerTicket, language,
+									theme instanceof com.formdev.flatlaf.FlatDarkLaf ? "dark" : "light");
+						} catch (Exception exception) {
+							throw new AssertionError(exception);
+						}
 						CustomerAccountPanel account = new CustomerAccountPanel(app, customer, () -> {
 						});
 						account.setSize(900, 620);
@@ -637,6 +647,30 @@ class CustomerVisitUiTest {
 					assertThat(collection.getResult()).isSameAs(saved);
 					assertThat(CustomerAccount.money(sales.loadCustomerExt(customerId).getCurdebt()))
 							.isEqualByComparingTo("0");
+					selectedField.set(customersScreen, severalTickets);
+					refresh.invoke(customersScreen, severalTickets);
+					var multiAccount = find(customersScreen, CustomerAccountPanel.class);
+					button(multiAccount, AppLocal.getIntString("customer.visit.action")).doClick(0);
+					var picker = find(multiAccount, com.openbravo.pos.customers.CustomerAccountTicketPicker.class);
+					find(picker, JTable.class).setRowSelectionInterval(0, 0);
+					button(picker, AppLocal.getIntString("customer.visit.action")).doClick(0);
+					CustomerVisitPanel selectedCollection = find(customersScreen, CustomerVisitPanel.class);
+					field(selectedCollection, "confirm", JButton.class).doClick(0);
+					assertThat(selectedCollection.getResult()).isNotNull();
+					assertThat(selectedCollection.getResult().collection().getAccountTicket())
+							.isEqualTo(newerTicket.getId());
+					var afterSelection = CustomerAccount.load(session, severalTickets);
+					assertThat(afterSelection.matches()).isTrue();
+					assertThat(afterSelection.storedBalance()).isEqualByComparingTo("40");
+					assertThat(
+							afterSelection.movements().stream().filter(m -> olderTicket.getId().equals(m.ticketId())))
+							.singleElement().satisfies(m -> assertThat(m.pending()).isEqualByComparingTo("40"));
+					multiAccount = find(customersScreen, CustomerAccountPanel.class);
+					button(multiAccount, AppLocal.getIntString("customer.visit.action")).doClick(0);
+					assertThat(find(customersScreen, com.openbravo.pos.customers.CustomerAccountTicketPicker.class))
+							.isNull();
+					assertThat(field(find(customersScreen, CustomerVisitPanel.class), "snapshot",
+							CustomerVisit.Snapshot.class).ticketId()).isEqualTo(olderTicket.getId());
 					String voucherCustomer = CustomerVisitIT.customer(session);
 					CustomerVisitIT.sale(sales, voucherCustomer, 1, 50);
 					system.setExternalVoucherName("Fictional shared campaign");
@@ -684,6 +718,75 @@ class CustomerVisitUiTest {
 			com.openbravo.format.Formats.setCurrencyPattern(null);
 			session.close();
 		}
+	}
+
+	private void verifyTicketSelection(AppView app, CustomerInfoExt customer,
+			com.openbravo.pos.ticket.TicketInfo selected, String language, String theme) throws Exception {
+		for (int width : new int[]{900, 1024, 1600}) {
+			CustomerAccountPanel account = new CustomerAccountPanel(app, customer, () -> {
+			});
+			account.setSize(width, 620);
+			layout(account);
+			button(account, AppLocal.getIntString("customer.visit.action")).doClick(0);
+			var picker = find(account, com.openbravo.pos.customers.CustomerAccountTicketPicker.class);
+			assertThat(picker).isNotNull();
+			JTable tickets = find(picker, JTable.class);
+			assertThat(tickets.getRowCount()).isEqualTo(2);
+			assertThat(tickets.getSelectedRow()).isEqualTo(-1);
+			assertThat(tickets.getSelectionModel().getSelectionMode())
+					.isEqualTo(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+			JButton next = button(picker, AppLocal.getIntString("customer.visit.action"));
+			assertThat(next.isEnabled()).isFalse();
+			layout(account);
+			assertButtonsFit(account);
+			assertThat(tickets.getRowHeight()).isGreaterThanOrEqualTo(48);
+			saveSelectionImage(account, width, language, theme, "picker");
+			// Customers reserves a 440 px minimum detail column before settlement.
+			picker.setSize(440, 500);
+			layout(picker);
+			assertButtonsFit(picker);
+			for (int column = 0; column < tickets.getColumnCount(); column++)
+				assertThat(tickets.getTableHeader().getFontMetrics(tickets.getTableHeader().getFont())
+						.stringWidth(tickets.getColumnName(column)) + 8)
+						.isLessThanOrEqualTo(tickets.getColumnModel().getColumn(column).getWidth());
+			// Cancellation leaves the account unchanged and no settlement is opened.
+			button(picker, AppLocal.getIntString("customer.visit.back")).doClick(0);
+			assertThat(find(account, CustomerVisitPanel.class)).isNull();
+			assertThat(CustomerAccount.load(app.getSession(), customer).storedBalance()).isEqualByComparingTo("100");
+			button(account, AppLocal.getIntString("customer.visit.action")).doClick(0);
+			picker = find(account, com.openbravo.pos.customers.CustomerAccountTicketPicker.class);
+			tickets = find(picker, JTable.class);
+			// Use JTable's keyboard selection and the explicit Enter navigation action.
+			tickets.getActionMap().get("selectNextRow")
+					.actionPerformed(new java.awt.event.ActionEvent(tickets, 0, "keyboard"));
+			assertThat(tickets.getValueAt(tickets.getSelectedRow(), 0)).isEqualTo("#" + selected.getTicketId());
+			tickets.getActionMap().get("openSelectedAccountTicket")
+					.actionPerformed(new java.awt.event.ActionEvent(tickets, 0, "keyboard"));
+			CustomerVisitPanel visit = find(account, CustomerVisitPanel.class);
+			assertThat(visit).isNotNull();
+			var snapshot = field(visit, "snapshot", CustomerVisit.Snapshot.class);
+			assertThat(snapshot.ticketId()).isEqualTo(selected.getId());
+			assertThat(snapshot.payable()).isEqualByComparingTo("60");
+			assertThat(field(visit, "table", JTable.class).getRowCount()).isEqualTo(1);
+			assertThat(field(visit, "partial", javax.swing.JTextField.class).getText().replace(',', '.'))
+					.isEqualTo("60.00");
+			layout(account);
+			assertButtonsFit(account);
+			assertThat(field(visit, "confirm", JButton.class).getHeight()).isGreaterThanOrEqualTo(48);
+			saveSelectionImage(account, width, language, theme, "selected");
+		}
+	}
+
+	private void saveSelectionImage(CustomerAccountPanel panel, int width, String language, String theme, String state)
+			throws Exception {
+		var image = new java.awt.image.BufferedImage(width, 620, java.awt.image.BufferedImage.TYPE_INT_RGB);
+		var graphics = image.createGraphics();
+		panel.paint(graphics);
+		graphics.dispose();
+		var directory = java.nio.file.Path.of("build/reports/account-ticket-selection");
+		java.nio.file.Files.createDirectories(directory);
+		javax.imageio.ImageIO.write(image, "png",
+				directory.resolve(language + "-" + theme + "-" + width + "-" + state + ".png").toFile());
 	}
 
 	private static <T> T field(Object source, String name, Class<T> type) {
