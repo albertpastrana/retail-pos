@@ -110,13 +110,16 @@ class ProductDuplicationUiTest {
 							assertFalse(duplicate.isEnabled());
 							Object[] copy = (Object[]) editor.createValue();
 							assertNotEquals(original[0], copy[0]);
+							assertEquals("", pendingBarcode.getText());
+							assertTrue(pendingBarcode.isEnabled());
+							assertEquals("", copy[2]);
 							assertThrows(com.openbravo.basic.BasicException.class, data::saveData,
 									"Existing identifiers must not overwrite the source");
 							assertEquals(BrowsableEditableData.ST_INSERT, data.getState());
 							assertTrue(panel.dirty().isDirty());
 							assertNull(BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID",
 									(String) copy[0], "ID"));
-							for (int index : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18, 19, 23})
+							for (int index : new int[]{1, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18, 19, 23})
 								assertEquals(original[index], copy[index], "Copied field " + index);
 							assertEquals(Color.RED.getRGB(), ((BufferedImage) copy[10]).getRGB(1, 1));
 							assertEquals(true, copy[19]);
@@ -172,6 +175,8 @@ class ProductDuplicationUiTest {
 							assertEquals(BrowsableEditableData.ST_UPDATE, data.getState());
 							assertEquals("copy-" + id,
 									BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", id, "REFERENCE"));
+							assertEquals("barcode-" + id,
+									BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", id, "CODE"));
 							assertEquals("Blue", BrandServiceTest.value(session.getConnection(), "PRODUCT_ATTRIBUTES",
 									"PRODUCT_ID", id, "ATTRIBUTE_VALUE"));
 							assertEquals("source", BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID",
@@ -207,7 +212,9 @@ class ProductDuplicationUiTest {
 									"PRODUCT_ID", id, "ATTRIBUTE_VALUE"));
 							assertEquals(List.of("Colour", "Red"), attributes.batchSnapshot());
 							String navigationId = (String) ((Object[]) editor.createValue())[0];
-							assertEquals("changed-" + id, barcode.getText());
+							assertEquals("", barcode.getText());
+							assertEquals("changed-" + id,
+									BrandServiceTest.value(session.getConnection(), "PRODUCTS", "ID", id, "CODE"));
 							reference.setText("navigation-" + navigationId);
 							barcode.setText("navigation-" + navigationId);
 							field(editor, "m_jName", JTextField.class).setText("Navigation " + navigationId);
