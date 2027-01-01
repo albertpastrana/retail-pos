@@ -26,6 +26,84 @@ import org.junit.jupiter.api.Assumptions;
 public class SharedDateRangeTest {
 
 	@Test
+	public void calendarDayNumbersFitNaturalGridCellsInBothThemesAndTranslatedLocales() throws Exception {
+		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+		Locale original = Locale.getDefault();
+		LookAndFeel originalTheme = UIManager.getLookAndFeel();
+		Object originalFont = UIManager.get("defaultFont");
+		try {
+			com.openbravo.pos.theme.RetailPOSTheme.registerDefaultsSource();
+			for (Locale locale : new Locale[]{Locale.ENGLISH, Locale.forLanguageTag("es-ES"),
+					Locale.forLanguageTag("ca-ES")}) {
+				AppLocal.setLocale(locale);
+				for (boolean dark : new boolean[]{false, true}) {
+					for (float fontSize : new float[]{15f, 19f, 23f}) {
+						SwingUtilities.invokeAndWait(() -> {
+							if (dark)
+								com.formdev.flatlaf.FlatDarkLaf.setup();
+							else
+								com.formdev.flatlaf.FlatLightLaf.setup();
+							UIManager.put("defaultFont",
+									com.openbravo.pos.theme.RetailPOSTheme.MANROPE_MEDIUM.deriveFont(fontSize));
+							JDialog dialog = newRangeDialog();
+							try {
+								layout(dialog);
+								checkCalendarDays(dialog);
+								clickDay(dialog, LocalDate.of(2026, 12, 10));
+								layout(dialog);
+								checkCalendarDays(dialog);
+								clickDay(dialog, LocalDate.of(2026, 12, 24));
+								layout(dialog);
+								checkCalendarDays(dialog);
+							} finally {
+								dialog.dispose();
+							}
+						});
+					}
+				}
+			}
+		} finally {
+			AppLocal.setLocale(original);
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					UIManager.put("defaultFont", originalFont);
+					UIManager.setLookAndFeel(originalTheme);
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			});
+		}
+	}
+
+	private static JDialog newRangeDialog() {
+		try {
+			var constructor = ReportDateRangeDialog.class.getDeclaredConstructor(Component.class, LocalDate.class,
+					LocalDate.class);
+			constructor.setAccessible(true);
+			return constructor.newInstance(new JPanel(), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+		} catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	private static void checkCalendarDays(JDialog dialog) {
+		int count = 0;
+		for (Component child : ((JPanel) field(dialog, "days")).getComponents()) {
+			if (child instanceof JToggleButton day) {
+				count++;
+				assertFalse(day.isPreferredSizeSet(), "Day sizing must remain content-derived");
+				assertTrue(day.getHeight() >= com.formdev.flatlaf.util.UIScale.scale(48), day.getText());
+				var insets = day.getInsets();
+				assertTrue(
+						day.getFontMetrics(day.getFont()).stringWidth(day.getText()) + insets.left + insets.right <= day
+								.getWidth(),
+						() -> "Clipped day " + day.getText() + " at " + day.getFont().getSize() + "pt");
+			}
+		}
+		assertEquals(42, count);
+	}
+
+	@Test
 	public void reportsApplyBothDatesOnceAndCancelKeepsTheAppliedRange() throws Exception {
 		Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
 		SwingUtilities.invokeAndWait(() -> {
