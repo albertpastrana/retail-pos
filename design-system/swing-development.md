@@ -151,6 +151,23 @@ Use `JPosFileChooser` for the standard file/folder navigation. It keeps the
 supported FlatLaf chooser's navigation, filters, and action bindings, with a
 cancel-left/approve-right footer and touch-sized buttons.
 
-## 7. What to leave alone for now
+## 7. Shared modal background dimming
+
+`RetailPOSTheme.registerDefaultsSource()` also installs `ModalDialogEmphasis`
+once. Existing modal `JDialog` instances automatically dim their visible Swing
+owners using `modal-scrim` (`retailpos.modalScrim` in FlatLaf). The active dialog
+stays unchanged; a nested modal also dims its parent dialog without darkening
+the main window twice. Hidden, closed, and reused dialogs are handled centrally.
+
+The scrim lives in the owner's layered pane, preserving any existing glass pane.
+Swing still owns modality, keyboard defaults, focus, and input blocking. Native
+title bars, native OS dialogs, existing glass-pane content, and unrelated
+application windows are not dimmed; shadows remain native and platform-dependent.
+
+For a database-free comparison, run `./gradlew previewDialogs --args='ca'`.
+Use `en`/`es` for other languages and an optional second argument `dark`.
+Close the initial confirmation to change background dimming or theme.
+
+## 8. What to leave alone for now
 
 This maps tokens onto FlatLaf; it does not ask you to rebuild a screen's layout, replace SwingX components, or chase every Nimbus-era visual left in the app in one pass. Apply the theme file globally first (colours and type shift everywhere at once, for free), then work screen by screen on spacing and touch targets where the old layout fights the new numbers — the sales screen and its keypad first, since that's where a customer is standing and watching.

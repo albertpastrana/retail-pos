@@ -63,11 +63,13 @@ public final class RetailPOSTheme {
 	 * FlatLaf then looks up "FlatLightLaf.properties" / "FlatDarkLaf.properties"
 	 * next to this class whenever that look and feel is installed, and layers their
 	 * values (the design system's tokens) on top of its own defaults. Call once,
-	 * before UIManager.setLookAndFeel(...).
+	 * before UIManager.setLookAndFeel(...). Also installs the shared modal-owner
+	 * dimming hook.
 	 */
 	public static synchronized void registerDefaultsSource() {
 		if (!defaultsSourceRegistered) {
 			FlatLaf.registerCustomDefaultsSource(RetailPOSTheme.class.getPackage().getName());
+			ModalDialogEmphasis.install();
 			defaultsSourceRegistered = true;
 		}
 	}

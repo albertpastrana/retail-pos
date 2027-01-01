@@ -332,6 +332,7 @@ val fastTestPatterns = listOf(
 val derbyTestPatterns = listOf(
 	"com.openbravo.pos.forms.TicketSearchIT.derby",
 	"com.openbravo.pos.sales.TicketSearchUiTest",
+	"com.openbravo.pos.theme.ModalDialogEmphasisTest",
 	"com.openbravo.pos.inventory.ReplenishmentQuantityFieldTest",
 	"com.openbravo.pos.inventory.ReplenishmentQuantitiesIT.derby",
 	"com.openbravo.pos.forms.CustomerSearchIT.derby",
@@ -537,6 +538,17 @@ fun dataHelper(
             }
         }
     }
+}
+
+dataHelper(
+    "previewDialogs",
+    "com.openbravo.pos.theme.DialogEmphasisPreview",
+    "Open the database-free dialog comparison. Optional --args='ca dark' (en/es/ca).",
+    checkLock = false,
+)
+
+tasks.named<JavaExec>("previewDialogs") {
+    classpath += files("locales")
 }
 
 dataHelper(
