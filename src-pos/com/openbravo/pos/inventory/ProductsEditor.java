@@ -657,6 +657,7 @@ public class ProductsEditor extends JPanel implements EditorRecord {
 	void writeValueDuplicate(DuplicateDraft draft) {
 		writeValueEdit(draft.row, draft);
 		m_id = UUID.randomUUID().toString();
+		m_jCode.setText(null);
 		m_jTitle.setText(AppLocal.getIntString("label.recordnew"));
 		m_jStock.setText(null);
 		resetStockAdd();
