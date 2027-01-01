@@ -36,7 +36,10 @@ Find historical receipts in the existing sales list while keeping the receipt pr
 - Rendered layout checks cover English, Spanish and Catalan, light/dark themes, 1024/1280-pixel windows, and 100/125/150/200% scales. Twelve screenshots are generated under `build/test-screenshots/ticket-search/`; inspected the Catalan and Spanish search/filter views.
 - Physical scanner, touch hardware, real keyboard focus traversal and store operation have not been manually tested. No production or shop database was used.
 - Operator instructions updated in `docs/user/ca/use-cases/devolucio-o-edicio.md` and `docs/user/en/use-cases/refund-or-edit.md`.
-- The first full `./gradlew ciCheck` run reached the shell's two-minute limit without a reported test failure. It is running again with a ten-minute limit; the focused checks above have passed.
+- The first full `./gradlew ciCheck` run reached the shell's two-minute limit. A second run completed the 215-test Derby lane with one failure in the untouched `ReleaseNotesUiTest.keyboardReachesBothActionsAndHistoryAndEscapeClosesIt`: its initial default-button focus wait timed out (line 144), with macOS AWT accessibility/peer warnings. The existing focus case also fails alone on this Mac; do not describe the full local check as green.
+- Passed locally: `./gradlew fastTest externalDatabaseTest`. Test database containers were removed with `docker compose down -v`.
+- GitHub Actions passed both full Derby runs (including the new search tests), both fast/check/formatting runs, and the branch's full external-database lane. The PR merge-ref external-database run initially failed in the untouched `CustomerVisitIT.mysql` stock assertion at line 365 and passed on rerun. All implementation checks are green on commit `b6360c89` / PR run `53146610560`. No unrelated application/test changes were made to hide these failures.
+- Pull request: https://github.com/albertpastrana/retail-pos/pull/261 (awaiting review, not merged).
 
 ## Shipped
 
