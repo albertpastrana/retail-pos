@@ -234,7 +234,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 			m_jTabPayment.addTab(AppLocal.getIntString(jpay.getLabelKey()),
 					jpay instanceof JPaymentExternalVoucherCreator
 							? PosIcons.ticketCheck()
-							: new javax.swing.ImageIcon(getClass().getResource(jpay.getIconKey())),
+							: PosIcons.resource(jpay.getIconKey()),
 					jpayinterface.getComponent());
 			if (jpay instanceof JPaymentExternalVoucherCreator) {
 				m_jTabPayment.setTitleAt(m_jTabPayment.getTabCount() - 1,
@@ -493,7 +493,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		m_jRemaininglEuros.setRequestFocusEnabled(false);
 		jPanel6.add(m_jRemaininglEuros);
 
-		m_jButtonAdd.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnplus.png"))); // NOI18N
+		m_jButtonAdd.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/btnplus.png")); // NOI18N
 		m_jButtonAdd.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jButtonAddActionPerformed(evt);
@@ -501,8 +501,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		});
 		jPanel6.add(m_jButtonAdd);
 
-		m_jButtonRemove
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnminus.png"))); // NOI18N
+		m_jButtonRemove.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/btnminus.png")); // NOI18N
 		m_jButtonRemove.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jButtonRemoveActionPerformed(evt);
@@ -531,8 +530,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 
 		jPanel5.setLayout(new java.awt.BorderLayout());
 
-		m_jButtonPrint
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileprint.png"))); // NOI18N
+		m_jButtonPrint.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileprint.png")); // NOI18N
 		m_jButtonPrint.setSelected(true);
 		m_jButtonPrint.setFocusPainted(false);
 		m_jButtonPrint.setFocusable(false);
@@ -541,7 +539,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 		jPanel2.add(m_jButtonPrint);
 		jPanel2.add(jPanel1);
 
-		m_jButtonOK.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_ok.png"))); // NOI18N
+		m_jButtonOK.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_ok.png")); // NOI18N
 		m_jButtonOK.setText(AppLocal.getIntString("button.confirmpayment")); // NOI18N
 		m_jButtonOK.setFocusPainted(false);
 		m_jButtonOK.setFocusable(false);
@@ -552,8 +550,7 @@ public abstract class JPaymentSelect extends javax.swing.JDialog implements JPay
 				m_jButtonOKActionPerformed(evt);
 			}
 		});
-		m_jButtonCancel
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
+		m_jButtonCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_cancel.png")); // NOI18N
 		m_jButtonCancel.setText(AppLocal.getIntString("button.cancelpayment")); // NOI18N
 		m_jButtonCancel.setFocusPainted(false);
 		m_jButtonCancel.setFocusable(false);

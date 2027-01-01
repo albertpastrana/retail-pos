@@ -23,28 +23,23 @@ import java.awt.Component;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import javax.swing.JButton;
+import javax.swing.Icon;
 import com.openbravo.pos.forms.AppLocal;
 import com.openbravo.pos.forms.AppUser;
 import com.openbravo.pos.forms.SupervisorAuthorization;
-import com.openbravo.pos.util.HiDpiIcon;
-import com.openbravo.pos.util.ThumbNailBuilder;
+import com.openbravo.pos.util.PosIcons;
 import com.openbravo.pos.util.TillButtons;
 import java.util.Properties;
 
 public class JPanelButtons extends javax.swing.JPanel {
 
 	private Properties props;
-	private ThumbNailBuilder tnbmacro;
 
 	private JPanelTicket panelticket;
 
 	/** Creates new form JPanelButtons */
 	public JPanelButtons(JPanelTicket panelticket) {
 		initComponents();
-
-		// Load categories default thumbnail
-		tnbmacro = new ThumbNailBuilder(TillButtons.ICON_SOURCE_SIZE, TillButtons.ICON_SOURCE_SIZE,
-				"com/openbravo/images/greenled.png");
 
 		this.panelticket = panelticket;
 
@@ -53,14 +48,15 @@ public class JPanelButtons extends javax.swing.JPanel {
 		props.setProperty("pricevisible", "true");
 		props.setProperty("taxesincluded", "true");
 		props.setProperty("taxcategoryid", "001");
-		addButton("button.print", "Button.Print", AppLocal.getIntString("button.print"), "Printer.TicketPreview");
-		addButton("button.opendrawer", "Button.OpenDrawer", AppLocal.getIntString("button.opendrawer"),
-				"Printer.OpenDrawer");
+		addButton("button.print", PosIcons.printer().derive(TillButtons.ICON_SIZE, TillButtons.ICON_SIZE),
+				AppLocal.getIntString("button.print"), "Printer.TicketPreview");
+		addButton("button.opendrawer", PosIcons.openDrawer().derive(TillButtons.ICON_SIZE, TillButtons.ICON_SIZE),
+				AppLocal.getIntString("button.opendrawer"), "Printer.OpenDrawer");
 
 	}
 
-	private void addButton(String key, String image, String title, final String template) {
-		JButton btn = new JButtonFunc(key, image, title);
+	private void addButton(String key, Icon icon, String title, final String template) {
+		JButton btn = new JButtonFunc(key, icon, title);
 		btn.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
 				if ("Printer.OpenDrawer".equals(template) && !SupervisorAuthorization.authorize(panelticket,
@@ -94,10 +90,10 @@ public class JPanelButtons extends javax.swing.JPanel {
 
 	private class JButtonFunc extends JButton {
 
-		public JButtonFunc(String sKey, String sImage, String title) {
+		public JButtonFunc(String sKey, Icon icon, String title) {
 
 			setName(sKey);
-			setIcon(new HiDpiIcon(tnbmacro.getThumbNail(panelticket.getResourceAsImage(sImage))));
+			setIcon(icon);
 			TillButtons.labelUnderIcon(this, title);
 			setFocusPainted(false);
 			setFocusable(false);

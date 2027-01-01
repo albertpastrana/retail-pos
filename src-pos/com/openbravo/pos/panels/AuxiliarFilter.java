@@ -176,7 +176,7 @@ public class AuxiliarFilter extends javax.swing.JPanel implements ReportEditorCr
 			}
 		});
 
-		Enter1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		Enter1.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		Enter1.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				Enter1ActionPerformed(evt);
@@ -191,7 +191,7 @@ public class AuxiliarFilter extends javax.swing.JPanel implements ReportEditorCr
 			}
 		});
 
-		Enter2.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		Enter2.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		Enter2.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				Enter2ActionPerformed(evt);
@@ -202,7 +202,7 @@ public class AuxiliarFilter extends javax.swing.JPanel implements ReportEditorCr
 		m_jSearch.setFocusable(false);
 		m_jSearch.setRequestFocusEnabled(false);
 
-		search.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/search.png"))); // NOI18N
+		search.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/search.png")); // NOI18N
 		search.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				searchActionPerformed(evt);

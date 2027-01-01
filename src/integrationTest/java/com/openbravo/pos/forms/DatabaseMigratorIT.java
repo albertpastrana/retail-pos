@@ -349,6 +349,8 @@ public class DatabaseMigratorIT {
 		DatabaseMigrator.migrate(url, user, password);
 		Connection connection = open(url, user, password);
 		try {
+			assertEquals(0, queryInt(connection,
+					"SELECT COUNT(*) FROM RESOURCES WHERE NAME IN ('Button.Print', 'Button.OpenDrawer')"));
 			assertEquals(0, queryInt(connection, "SELECT COUNT(*) FROM RESOURCES WHERE NAME = 'Ticket.Buttons'"));
 			assertEquals(4, countWhereNotNull(connection, "ROLES", "PERMISSIONS"));
 			assertEquals(4, count(connection, "ROLES"));
@@ -426,6 +428,8 @@ public class DatabaseMigratorIT {
 		DatabaseMigrator.migrate(url, user, password);
 		Connection connection = open(url, user, password);
 		try {
+			assertEquals(0, queryInt(connection,
+					"SELECT COUNT(*) FROM RESOURCES WHERE NAME IN ('Button.Print', 'Button.OpenDrawer')"));
 			assertTrue(indexExists(connection, "PAYMENTS", "PAYMENTS_RECEIPT_INX"));
 			assertEquals(4, queryInt(connection,
 					"SELECT COUNT(*) FROM PRODUCTS WHERE CREATED_AT IS NOT NULL AND UPDATED_AT IS NOT NULL"));

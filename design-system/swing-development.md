@@ -129,9 +129,44 @@ Whatever layout manager a screen already uses (`GridBagLayout`, SwingX, absolute
 
 ## 5. Icons: local SVG with FlatSVGIcon
 
-The existing templates (`Button.OpenDrawer.png`, `Button.Print.png`, the coin/banknote set) remain legacy PNGs. New design-system icons are local SVG resources and are loaded through `com.openbravo.pos.util.PosIcons`, which uses `com.formdev:flatlaf-extras:3.7.2` and `FlatSVGIcon`. The shared loader validates the packaged resource before returning a critical icon and derives the requested logical size from the 24×24 source geometry. Do not create separate 1x/2x exports.
+Built-in UI glyphs are local SVG resources loaded only through
+`com.openbravo.pos.util.PosIcons`, backed by `flatlaf-extras:3.8` and `FlatSVGIcon`.
+Named factories, `glyph(name, size)`, and historical-key adapters all return
+`PosIcons.SvgIcon`: explicit logical dimensions, one Java2D device transform,
+validated packaged resources, and theme/control colours. Do not create separate
+1x/2x exports or let only the icon grow with FlatLaf user scale inside fixed
+controls. See `icon-audit.md` for the complete loading-path and semantic review.
 
-SVGs use `stroke="currentColor"` and `fill="currentColor"` only for filled details. `PosIcons` applies `RetailPOSColors.ink()` through a `FlatSVGIcon` colour filter, so icons follow light and dark theme tokens without browser-only assumptions. Semantic colour is not available through this shared loader; use a separate intentional component or icon implementation when an icon must carry semantic meaning.
+Photographs, branding, receipt/currency artwork and genuinely customized image
+data remain raster where appropriate. Historical templates are retained for
+immutable migrations, not for rendering action glyphs. The standard Print/Open
+drawer buttons always use packaged SVGs, with no database-image lookup or custom
+artwork fallback. V70 deletes only `Button.Print` and `Button.OpenDrawer` from
+`RESOURCES`, including artwork customized under those names. Other image
+resources, logos and photos remain untouched.
+
+The entire main sidebar, in compact and expanded modes, uses the Lucide outline
+convention at 24 logical pixels through `PosIcons`, including home, configuration,
+password and exit. Preserve the familiar symbols; documented POS-specific SVG
+exceptions are preferable to changing the metaphor. Do not add a PNG or a custom
+Java2D-painted glyph to this family. See `assets/Icons/README.md` for the mapping.
+Legacy submenu images remain separate.
+
+The sidebar intentionally keeps its existing 56px compact buttons and 48px action
+rows in fixed Swing coordinates. Use `PosIcons.sidebar(...)` to keep **all** its
+glyphs at 24px/2px in those same coordinates, including panel toggles, rather than
+letting FlatLaf user scale enlarge only the icons. The wrapper preserves Java2D's
+Retina/device transform. All other glyph consumers now use this same explicit
+logical-size contract, with context-appropriate dimensions instead of icon-only
+user scaling.
+
+SVGs use `stroke="currentColor"` and `fill="currentColor"` only for filled details.
+`PosIcons` resolves the painting control's foreground, or `RetailPOSColors.ink()`
+without a control, through a `FlatSVGIcon` colour filter. Primary/selected controls
+therefore retain contrast in both themes. Trash consistently uses `dangerText()`;
+other intentional semantic overrides use the same loader's colour filter, not
+another SVG loader or bespoke geometry. Each consumer owns its instance and
+disabled rendering follows FlatLaf.
 
 ## 6. Dialog actions: order, appearance, and keyboard safety
 

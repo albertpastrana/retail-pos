@@ -32,7 +32,9 @@ import javax.swing.ImageIcon;
  * An icon whose image resource is authored at twice the size it displays at.
  * The image is scaled down when painted rather than when loaded, so on a 2x
  * display Java2D maps it onto the device pixels one to one and the icon stays
- * sharp instead of being interpolated up from the logical size.
+ * sharp instead of being interpolated up from the logical size. Reserved for
+ * photographs, avatars and genuinely customized raster artwork. Built-in UI
+ * glyphs must use PosIcons instead.
  */
 public class HiDpiIcon implements Icon {
 

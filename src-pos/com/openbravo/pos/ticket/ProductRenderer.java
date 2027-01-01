@@ -36,7 +36,7 @@ public class ProductRenderer extends DefaultListCellRenderer {
 
 	/** Creates a new instance of ProductRenderer */
 	public ProductRenderer() {
-		tnbprod = new ThumbNailBuilder(64, 32, "com/openbravo/images/package.png");
+		tnbprod = new ThumbNailBuilder(64, 32);
 	}
 
 	@Override
@@ -49,7 +49,7 @@ public class ProductRenderer extends DefaultListCellRenderer {
 			setText("<html>" + prod.getReference() + " - " + prod.getName() + "<br>&nbsp;&nbsp;&nbsp;&nbsp;"
 					+ Formats.CURRENCY.formatValue(new Double(prod.getPriceSell())));
 			Image img = tnbprod.getThumbNail(prod.getImage());
-			setIcon(img == null ? null : new ImageIcon(img));
+			setIcon(img == null ? com.openbravo.pos.util.PosIcons.glyph("package", 32) : new ImageIcon(img));
 		}
 		return this;
 	}

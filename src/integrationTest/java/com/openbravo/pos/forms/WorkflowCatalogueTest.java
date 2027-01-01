@@ -54,7 +54,7 @@ public class WorkflowCatalogueTest {
 			graphics.dispose();
 		}
 		assertThat(image.getRGB(12, 3) >>> 24).isGreaterThan(0);
-		assertThat(image.getRGB(5, 15) >>> 24).isGreaterThan(0);
+		assertThat(image.getRGB(3, 15) >>> 24).isGreaterThan(0);
 		MenuPanelAction action = new MenuPanelAction(null, icon, "Menu.Home", "com.openbravo.pos.forms.JPanelWelcome",
 				JPanelWelcome.class);
 		assertThat(action.getValue(Action.SMALL_ICON)).isSameAs(icon);

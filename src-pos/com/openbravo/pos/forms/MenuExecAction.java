@@ -19,7 +19,7 @@
 
 package com.openbravo.pos.forms;
 
-import com.openbravo.pos.util.HiDpiIcon;
+import com.openbravo.pos.util.PosIcons;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -35,7 +35,7 @@ public class MenuExecAction extends AbstractAction {
 
 	/** Creates a new instance of MenuExecAction */
 	public MenuExecAction(AppView app, String icon, String keytext, Class<? extends ProcessAction> actionClass) {
-		putValue(Action.SMALL_ICON, new HiDpiIcon(JPrincipalApp.class.getResource(icon)));
+		putValue(Action.SMALL_ICON, PosIcons.resource(icon));
 		putValue(Action.NAME, AppLocal.getIntString(keytext));
 		putValue(AppUserView.ACTION_TASKNAME, actionClass.getName());
 		m_App = app;

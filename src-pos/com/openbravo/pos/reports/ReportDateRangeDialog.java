@@ -39,10 +39,12 @@ public final class ReportDateRangeDialog extends JDialog {
 		JPanel content = new JPanel(new BorderLayout(12, 12));
 		content.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 		JPanel navigation = new JPanel(new BorderLayout(8, 0));
-		JButton previous = new JButton("‹");
-		JButton next = new JButton("›");
+		JButton previous = new JButton(com.openbravo.pos.util.PosIcons.glyph("chevron-left", 20));
+		JButton next = new JButton(com.openbravo.pos.util.PosIcons.glyph("chevron-right", 20));
 		previous.getAccessibleContext().setAccessibleName(text("previousMonth"));
 		next.getAccessibleContext().setAccessibleName(text("nextMonth"));
+		previous.setToolTipText(text("previousMonth"));
+		next.setToolTipText(text("nextMonth"));
 		previous.addActionListener(e -> {
 			month = month.minusMonths(1);
 			refresh();

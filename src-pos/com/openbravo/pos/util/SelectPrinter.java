@@ -109,7 +109,7 @@ public class SelectPrinter extends javax.swing.JDialog {
 
 		jPanel8.setLayout(new java.awt.BorderLayout());
 
-		jcmdOK.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_ok.png"))); // NOI18N
+		jcmdOK.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_ok.png")); // NOI18N
 		jcmdOK.setText(AppLocal.getIntString("button.selectprinter")); // NOI18N
 		jcmdOK.setMargin(new java.awt.Insets(8, 16, 8, 16));
 		jcmdOK.addActionListener(new java.awt.event.ActionListener() {
@@ -117,8 +117,7 @@ public class SelectPrinter extends javax.swing.JDialog {
 				jcmdOKActionPerformed(evt);
 			}
 		});
-		jcmdCancel
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
+		jcmdCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_cancel.png")); // NOI18N
 		jcmdCancel.setText(AppLocal.getIntString("button.cancelprinter")); // NOI18N
 		jcmdCancel.setMargin(new java.awt.Insets(8, 16, 8, 16));
 		jcmdCancel.addActionListener(new java.awt.event.ActionListener() {

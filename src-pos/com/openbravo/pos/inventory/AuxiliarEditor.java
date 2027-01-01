@@ -227,21 +227,21 @@ public class AuxiliarEditor extends javax.swing.JPanel implements EditorRecord {
 			}
 		});
 
-		m_jEnter1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		m_jEnter1.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		m_jEnter1.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jEnter1ActionPerformed(evt);
 			}
 		});
 
-		m_jEnter2.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		m_jEnter2.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		m_jEnter2.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jEnter2ActionPerformed(evt);
 			}
 		});
 
-		m_jSearch.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/search.png"))); // NOI18N
+		m_jSearch.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/search.png")); // NOI18N
 		m_jSearch.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jSearchActionPerformed(evt);

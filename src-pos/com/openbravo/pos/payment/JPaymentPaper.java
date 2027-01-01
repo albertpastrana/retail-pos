@@ -171,7 +171,7 @@ public class JPaymentPaper extends JPanel implements JPaymentInterface {
 		fields.add(code, c);
 
 		JButton validate = new JButton(AppLocal.getIntString("button.validate"));
-		validate.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png")));
+		validate.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png"));
 		validate.addActionListener(evt -> validateCode());
 		c.gridx = 2;
 		c.fill = GridBagConstraints.NONE;
@@ -195,7 +195,7 @@ public class JPaymentPaper extends JPanel implements JPaymentInterface {
 		c.gridwidth = 3;
 		fields.add(message, c);
 
-		use.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
+		use.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/knotes.png"));
 		use.addActionListener(evt -> notifier.addSelectedPayment());
 		c.gridy = 4;
 		fields.add(use, c);

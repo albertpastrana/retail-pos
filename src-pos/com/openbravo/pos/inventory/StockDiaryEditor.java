@@ -423,15 +423,14 @@ public class StockDiaryEditor extends javax.swing.JPanel implements EditorRecord
 
 		jattributes.setEditable(false);
 
-		jEditAttributes
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/colorize16.png"))); // NOI18N
+		jEditAttributes.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/colorize16.png")); // NOI18N
 		jEditAttributes.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				jEditAttributesActionPerformed(evt);
 			}
 		});
 
-		m_jbtndate.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/date.png"))); // NOI18N
+		m_jbtndate.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/date.png")); // NOI18N
 		m_jbtndate.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jbtndateActionPerformed(evt);
@@ -452,7 +451,7 @@ public class StockDiaryEditor extends javax.swing.JPanel implements EditorRecord
 			}
 		});
 
-		m_jEnter.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		m_jEnter.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		m_jEnter.setFocusPainted(false);
 		m_jEnter.setFocusable(false);
 		m_jEnter.setRequestFocusEnabled(false);
@@ -468,7 +467,7 @@ public class StockDiaryEditor extends javax.swing.JPanel implements EditorRecord
 			}
 		});
 
-		m_jEnter1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/apply.png"))); // NOI18N
+		m_jEnter1.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/apply.png")); // NOI18N
 		m_jEnter1.setFocusPainted(false);
 		m_jEnter1.setFocusable(false);
 		m_jEnter1.setRequestFocusEnabled(false);
@@ -486,7 +485,7 @@ public class StockDiaryEditor extends javax.swing.JPanel implements EditorRecord
 
 		jproduct.setEditable(false);
 
-		jEditProduct.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/search.png"))); // NOI18N
+		jEditProduct.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/search.png")); // NOI18N
 		jEditProduct.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				jEditProductActionPerformed(evt);

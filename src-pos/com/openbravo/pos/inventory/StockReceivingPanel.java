@@ -1263,58 +1263,11 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 	private static Icon magnifierIcon() {
-		return new Icon() {
-			@Override
-			public int getIconWidth() {
-				return 20;
-			}
-			@Override
-			public int getIconHeight() {
-				return 20;
-			}
-			@Override
-			public void paintIcon(java.awt.Component component, Graphics graphics, int x, int y) {
-				Graphics2D g = (Graphics2D) graphics.create();
-				try {
-					g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-					g.setColor(RetailPOSColors.ink());
-					g.setStroke(new BasicStroke(2));
-					g.drawOval(x + 2, y + 2, 11, 11);
-					g.drawLine(x + 12, y + 12, x + 18, y + 18);
-				} finally {
-					g.dispose();
-				}
-			}
-		};
+		return com.openbravo.pos.util.PosIcons.search().derive(20, 20);
 	}
 
 	private static Icon removeIcon() {
-		return new Icon() {
-			@Override
-			public int getIconWidth() {
-				return 20;
-			}
-			@Override
-			public int getIconHeight() {
-				return 20;
-			}
-			@Override
-			public void paintIcon(java.awt.Component component, Graphics graphics, int x, int y) {
-				Graphics2D g = (Graphics2D) graphics.create();
-				try {
-					g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-					g.setColor(component.isEnabled() ? RetailPOSColors.dangerText() : RetailPOSColors.inkMuted());
-					g.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-					g.drawLine(x + 3, y + 5, x + 17, y + 5);
-					g.drawLine(x + 8, y + 3, x + 12, y + 3);
-					g.drawRoundRect(x + 5, y + 7, 10, 11, 2, 2);
-					g.drawLine(x + 9, y + 10, x + 9, y + 15);
-					g.drawLine(x + 12, y + 10, x + 12, y + 15);
-				} finally {
-					g.dispose();
-				}
-			}
-		};
+		return com.openbravo.pos.util.PosIcons.trash();
 	}
 	private JButton button(String key, Runnable callback) {
 		return button(key, callback, true);

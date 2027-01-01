@@ -27,8 +27,6 @@ import javax.swing.border.AbstractBorder;
  * A workflow action card whose visible content remains part of its hit area.
  */
 public final class WorkflowCard extends JButton {
-	private static final Color TEXT = new Color(36, 28, 20);
-	private static final Color MUTED = new Color(107, 97, 84);
 	private static final int CARD_RADIUS = 22;
 
 	public WorkflowCard(Icon icon, String title, String hint, javax.swing.Action action) {
@@ -55,8 +53,8 @@ public final class WorkflowCard extends JButton {
 		JPanel text = new JPanel();
 		text.setOpaque(false);
 		text.setLayout(new javax.swing.BoxLayout(text, javax.swing.BoxLayout.Y_AXIS));
-		text.add(label(title, 16, Font.BOLD, TEXT));
-		text.add(label(hint, 13, Font.PLAIN, MUTED));
+		text.add(label(title, 16, Font.BOLD, RetailPOSColors.ink()));
+		text.add(label(hint, 13, Font.PLAIN, RetailPOSColors.inkMuted()));
 		add(text, BorderLayout.CENTER);
 		wireEvents(iconLabel);
 		wireEvents(text);
@@ -64,11 +62,11 @@ public final class WorkflowCard extends JButton {
 
 	public JButton asLink() {
 		JButton link = new JButton(getAction());
-		link.setText("\u203a  " + getAction().getValue(javax.swing.Action.NAME));
-		link.setIcon(null);
+		link.setText((String) getAction().getValue(javax.swing.Action.NAME));
+		link.setIcon(com.openbravo.pos.util.PosIcons.glyph("chevron-right", 16));
 		link.setDisabledIcon(null);
 		link.setFont(link.getFont().deriveFont(Font.PLAIN, 14f));
-		link.setForeground(TEXT);
+		link.setForeground(RetailPOSColors.ink());
 		link.setHorizontalAlignment(SwingConstants.LEADING);
 		link.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
 		link.setContentAreaFilled(false);

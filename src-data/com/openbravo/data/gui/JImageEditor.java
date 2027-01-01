@@ -308,7 +308,7 @@ public class JImageEditor extends javax.swing.JPanel {
 		jPanel2.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 5, 0, 5));
 		jPanel2.setLayout(new java.awt.GridLayout(0, 1, 0, 5));
 
-		m_jbtnopen.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileopen.png"))); // NOI18N
+		m_jbtnopen.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileopen.png")); // NOI18N
 		m_jbtnopen.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jbtnopenActionPerformed(evt);
@@ -316,7 +316,7 @@ public class JImageEditor extends javax.swing.JPanel {
 		});
 		jPanel2.add(m_jbtnopen);
 
-		m_jbtnclose.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileclose.png"))); // NOI18N
+		m_jbtnclose.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileclose.png")); // NOI18N
 		m_jbtnclose.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jbtncloseActionPerformed(evt);
@@ -324,7 +324,7 @@ public class JImageEditor extends javax.swing.JPanel {
 		});
 		jPanel2.add(m_jbtnclose);
 
-		m_jbtnzoomin.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/viewmag+.png"))); // NOI18N
+		m_jbtnzoomin.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/viewmag+.png")); // NOI18N
 		m_jbtnzoomin.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jbtnzoominActionPerformed(evt);
@@ -341,7 +341,7 @@ public class JImageEditor extends javax.swing.JPanel {
 		m_jPercent.setOpaque(true);
 		jPanel2.add(m_jPercent);
 
-		m_jbtnzoomout.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/viewmag-.png"))); // NOI18N
+		m_jbtnzoomout.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/viewmag-.png")); // NOI18N
 		m_jbtnzoomout.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				m_jbtnzoomoutActionPerformed(evt);

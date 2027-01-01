@@ -132,15 +132,42 @@ class ReleaseNotesUiTest {
 			frame.setSize(1024, 768);
 			frame.setVisible(true);
 			owner.set(frame);
-			try {
-				summary.set(ReleaseNotesDialog.summary(frame.getRootPane(),
-						new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault()), "3.1.0"));
-				SwingUtilities.invokeLater(() -> summary.get().setVisible(true));
-			} catch (Exception e) {
-				throw new RuntimeException(e);
-			}
 		});
 		try {
+			// A Gradle-launched JVM can start behind the active macOS application.
+			// Activate the owner before showing the modal window, without forcing
+			// focus onto any control or bypassing the initial-focus assertion.
+			requestForeground();
+			SwingUtilities.invokeAndWait(() -> {
+				owner.get().toFront();
+				owner.get().requestFocus();
+			});
+			await(() -> owner.get().isFocused());
+			SwingUtilities.invokeAndWait(() -> {
+				try {
+					summary.set(ReleaseNotesDialog.summary(owner.get().getRootPane(),
+							new ReleaseNotes().note(AppLocal.APP_VERSION, Locale.getDefault()), "3.1.0"));
+					SwingUtilities.invokeLater(() -> summary.get().setVisible(true));
+				} catch (Exception e) {
+					throw new RuntimeException(e);
+				}
+			});
+			await(() -> summary.get().isShowing());
+			requestForeground();
+			SwingUtilities.invokeAndWait(() -> {
+				summary.get().toFront();
+			});
+			AtomicReference<java.awt.Point> titleBar = new AtomicReference<>();
+			SwingUtilities.invokeAndWait(() -> {
+				JDialog dialog = summary.get();
+				java.awt.Point point = dialog.getLocationOnScreen();
+				point.translate(dialog.getWidth() / 2, Math.max(1, dialog.getInsets().top / 2));
+				titleBar.set(point);
+			});
+			robot.mouseMove(titleBar.get().x, titleBar.get().y);
+			robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+			robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+			robot.waitForIdle();
 			await(() -> summary.get().getRootPane().getDefaultButton().isFocusOwner());
 			robot.keyPress(java.awt.event.KeyEvent.VK_SHIFT);
 			robot.keyPress(java.awt.event.KeyEvent.VK_TAB);
@@ -181,6 +208,14 @@ class ReleaseNotesUiTest {
 		}
 	}
 
+	private static void requestForeground() {
+		if (java.awt.Desktop.isDesktopSupported()) {
+			var desktop = java.awt.Desktop.getDesktop();
+			if (desktop.isSupported(java.awt.Desktop.Action.APP_REQUEST_FOREGROUND))
+				desktop.requestForeground(true);
+		}
+	}
+
 	private static void await(java.util.function.BooleanSupplier condition) throws Exception {
 		for (int i = 0; i < 100; i++) {
 			AtomicReference<Boolean> success = new AtomicReference<>(false);
@@ -190,7 +225,10 @@ class ReleaseNotesUiTest {
 			}
 			Thread.sleep(50);
 		}
-		throw new AssertionError("Timed out waiting for the keyboard/focus action");
+		var focus = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager();
+		throw new AssertionError("Timed out waiting for the keyboard/focus action: activeWindow="
+				+ focus.getActiveWindow() + ", focusedWindow=" + focus.getFocusedWindow() + ", focusOwner="
+				+ focus.getFocusOwner() + ", windows=" + java.util.Arrays.toString(Window.getWindows()));
 	}
 
 	@Test

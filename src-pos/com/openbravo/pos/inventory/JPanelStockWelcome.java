@@ -31,7 +31,6 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.Path2D;
 import java.sql.SQLException;
 import java.text.DateFormat;
 import java.text.NumberFormat;
@@ -1181,96 +1180,42 @@ public final class JPanelStockWelcome extends JPanel implements JPanelView, Bean
 		}
 	}
 
-	/** The same 24px, 2px rounded-stroke icon family used in the wireframe. */
+	/**
+	 * Semantic adapter; all geometry and rendering come from the shared SVG
+	 * catalogue.
+	 */
 	private static final class LineIcon implements Icon {
-		private final String name;
-		private final Color color;
-		private final int size;
+		private final Icon delegate;
 		private LineIcon(String name, Color color, int size) {
-			this.name = name;
-			this.color = color;
-			this.size = size;
+			String glyph = switch (name) {
+				case "scan" -> "barcode-scan";
+				case "new", "box" -> "package";
+				case "sale" -> "tag";
+				case "edit", "editProducts" -> "pencil";
+				case "receive" -> "inbox";
+				case "correct" -> "refresh-cw";
+				case "priceRules" -> "badge-percent";
+				case "organize" -> "folder-open";
+				case "truck" -> "truck";
+				case "person" -> "circle-user-round";
+				case "next" -> "chevron-right";
+				case "down" -> "chevron-down";
+				default -> throw new IllegalArgumentException("Unknown stock action icon: " + name);
+			};
+			delegate = com.openbravo.pos.util.PosIcons.glyph(glyph, size)
+					.setColorFilter(new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(ignored -> color));
 		}
 		@Override
 		public int getIconWidth() {
-			return size;
+			return delegate.getIconWidth();
 		}
 		@Override
 		public int getIconHeight() {
-			return size;
+			return delegate.getIconHeight();
 		}
 		@Override
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.translate(x, y);
-			g.scale(size / 24.0, size / 24.0);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(color);
-			g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			switch (name) {
-				case "scan" -> {
-					line(g, 3, 8, 3, 5, 6, 5);
-					line(g, 18, 5, 21, 5, 21, 8);
-					line(g, 3, 16, 3, 19, 6, 19);
-					line(g, 18, 19, 21, 19, 21, 16);
-					for (int i : new int[]{7, 10, 14, 17})
-						g.drawLine(i, 9, i, 15);
-				}
-				case "new", "box" -> {
-					line(g, 3, 7, 12, 3, 21, 7, 21, 17, 12, 21, 3, 17, 3, 7);
-					line(g, 3, 7, 12, 11, 21, 7);
-					g.drawLine(12, 11, 12, 21);
-				}
-				case "sale" -> {
-					line(g, 3, 4, 12, 4, 21, 13, 21, 16, 16, 21, 13, 21, 3, 11, 3, 4);
-					g.drawOval(6, 7, 2, 2);
-				}
-				case "edit", "editProducts" -> {
-					line(g, 4, 17, 5, 20, 8, 19, 19, 8, 15, 4, 4, 15);
-					line(g, 14, 5, 17, 8);
-				}
-				case "receive" -> {
-					g.drawRoundRect(3, 5, 18, 15, 2, 2);
-					g.drawLine(3, 9, 21, 9);
-					g.drawLine(12, 11, 12, 17);
-					line(g, 9, 14, 12, 17, 15, 14);
-				}
-				case "correct" -> {
-					g.drawArc(4, 4, 16, 16, 40, 160);
-					g.drawArc(4, 4, 16, 16, 220, 160);
-					line(g, 17, 4, 20, 6, 20, 10);
-					line(g, 7, 20, 4, 18, 4, 14);
-				}
-				case "priceRules" -> {
-					g.drawLine(4, 20, 4, 10);
-					g.drawLine(10, 20, 10, 4);
-					g.drawLine(16, 20, 16, 13);
-					g.drawLine(2, 20, 22, 20);
-				}
-				case "organize" -> line(g, 3, 6, 10, 6, 12, 8, 21, 8, 21, 19, 3, 19, 3, 6);
-				case "truck" -> {
-					line(g, 2, 7, 13, 7, 13, 18, 2, 18, 2, 7);
-					line(g, 13, 10, 17, 10, 21, 14, 21, 18, 13, 18);
-					g.drawOval(5, 17, 3, 3);
-					g.drawOval(16, 17, 3, 3);
-				}
-				case "person" -> {
-					g.drawOval(9, 3, 6, 6);
-					g.drawArc(4, 11, 16, 14, 0, 180);
-				}
-				case "next" -> line(g, 9, 5, 16, 12, 9, 19);
-				case "down" -> line(g, 5, 9, 12, 16, 19, 9);
-				default -> {
-				}
-			}
-			g.dispose();
-		}
-		private static void line(Graphics2D g, int... coordinates) {
-			Path2D path = new Path2D.Double();
-			path.moveTo(coordinates[0], coordinates[1]);
-			for (int i = 2; i < coordinates.length; i += 2)
-				path.lineTo(coordinates[i], coordinates[i + 1]);
-			g.draw(path);
+			delegate.paintIcon(component, graphics, x, y);
 		}
 	}
 }

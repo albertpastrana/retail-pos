@@ -709,6 +709,8 @@ public final class CatalogImportDialog {
 
 	private static final class VariantCheckIcon implements Icon {
 		private final boolean checked;
+		private final Icon mark = com.openbravo.pos.util.PosIcons.glyph("check", 16).setColorFilter(
+				new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(ignored -> RetailPOSColors.surface100()));
 
 		private VariantCheckIcon(boolean checked) {
 			this.checked = checked;
@@ -732,10 +734,7 @@ public final class CatalogImportDialog {
 				pen.setColor(checked ? RetailPOSColors.ink() : RetailPOSColors.surface100());
 				pen.fillRoundRect(x + 1, y + 1, 20, 20, 3, 3);
 				if (checked) {
-					pen.setColor(RetailPOSColors.surface100());
-					pen.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-					pen.drawLine(x + 5, y + 11, x + 9, y + 15);
-					pen.drawLine(x + 9, y + 15, x + 17, y + 6);
+					mark.paintIcon(component, pen, x + 3, y + 3);
 				} else {
 					pen.setColor(RetailPOSColors.border());
 					pen.drawRoundRect(x + 1, y + 1, 20, 20, 3, 3);

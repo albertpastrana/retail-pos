@@ -113,7 +113,7 @@ public class JSaver extends JPanel implements StateListener {
 
 		setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
 
-		jbtnNew.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/editnew.png")));
+		jbtnNew.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/editnew.png"));
 		jbtnNew.setFocusPainted(false);
 		jbtnNew.setFocusable(false);
 		jbtnNew.setMargin(new java.awt.Insets(2, 8, 2, 8));
@@ -126,7 +126,7 @@ public class JSaver extends JPanel implements StateListener {
 
 		add(jbtnNew);
 
-		jbtnDelete.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/editdelete.png")));
+		jbtnDelete.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/editdelete.png"));
 		jbtnDelete.setFocusPainted(false);
 		jbtnDelete.setFocusable(false);
 		jbtnDelete.setMargin(new java.awt.Insets(2, 8, 2, 8));
@@ -141,7 +141,7 @@ public class JSaver extends JPanel implements StateListener {
 
 		add(jSeparator1);
 
-		jbtnSave.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/filesave.png")));
+		jbtnSave.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/filesave.png"));
 		jbtnSave.setFocusPainted(false);
 		jbtnSave.setFocusable(false);
 		jbtnSave.setMargin(new java.awt.Insets(2, 8, 2, 8));

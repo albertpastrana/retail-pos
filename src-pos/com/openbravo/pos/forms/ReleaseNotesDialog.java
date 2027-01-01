@@ -80,10 +80,22 @@ final class ReleaseNotesDialog {
 		page.add(actions, BorderLayout.SOUTH);
 		dialog.setContentPane(page);
 		dialog.getRootPane().setDefaultButton(gotIt);
-		dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+		dialog.setFocusTraversalPolicy(new javax.swing.LayoutFocusTraversalPolicy() {
 			@Override
-			public void windowOpened(java.awt.event.WindowEvent event) {
-				gotIt.requestFocusInWindow();
+			public Component getDefaultComponent(java.awt.Container container) {
+				return gotIt;
+			}
+		});
+		dialog.addWindowFocusListener(new java.awt.event.WindowAdapter() {
+			@Override
+			public void windowGainedFocus(java.awt.event.WindowEvent event) {
+				// Native activation may arrive after windowOpened (notably on macOS).
+				// Set initial focus only once; never steal it when returning later.
+				SwingUtilities.invokeLater(() -> {
+					if (gotIt.requestFocusInWindow()) {
+						dialog.removeWindowFocusListener(this);
+					}
+				});
 			}
 		});
 		fit(dialog, parent, 700, 600);

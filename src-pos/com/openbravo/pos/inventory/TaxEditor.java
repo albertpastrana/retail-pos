@@ -294,7 +294,7 @@ public class TaxEditor extends JPanel implements EditorRecord {
 		add(txtValidFrom);
 		txtValidFrom.setBounds(240, 80, 200, 19);
 
-		btnValidFrom.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/date.png"))); // NOI18N
+		btnValidFrom.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/date.png")); // NOI18N
 		btnValidFrom.addActionListener(new java.awt.event.ActionListener() {
 			public void actionPerformed(java.awt.event.ActionEvent evt) {
 				btnValidFromActionPerformed(evt);

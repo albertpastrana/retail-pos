@@ -19,7 +19,7 @@
 
 package com.openbravo.pos.forms;
 
-import com.openbravo.pos.util.HiDpiIcon;
+import com.openbravo.pos.util.PosIcons;
 import java.awt.event.ActionEvent;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
@@ -38,7 +38,7 @@ public class MenuPanelAction extends AbstractAction {
 	/** Creates a new instance of MenuPanelAction */
 	public MenuPanelAction(AppView app, String icon, String keytext, String sMyView,
 			Class<? extends JPanelView> viewClass) {
-		this(app, new HiDpiIcon(JPrincipalApp.class.getResource(icon)), keytext, sMyView, viewClass);
+		this(app, PosIcons.resource(icon), keytext, sMyView, viewClass);
 	}
 
 	public MenuPanelAction(AppView app, Icon icon, String keytext, String sMyView,

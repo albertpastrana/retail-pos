@@ -86,7 +86,7 @@ public class JTicketsBagTicketBag extends javax.swing.JPanel {
 
 		jPanEdit.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
 
-		m_jBtnDelete.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/editdelete.png"))); // NOI18N
+		m_jBtnDelete.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/editdelete.png")); // NOI18N
 		m_jBtnDelete.setText(AppLocal.getIntString("Button.DeleteTicket")); // NOI18N
 		m_jBtnDelete.setFocusPainted(false);
 		m_jBtnDelete.setFocusable(false);
@@ -99,7 +99,7 @@ public class JTicketsBagTicketBag extends javax.swing.JPanel {
 			}
 		});
 
-		m_jBtnCancel.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileclose.png"))); // NOI18N
+		m_jBtnCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileclose.png")); // NOI18N
 		m_jBtnCancel.setText(AppLocal.getIntString("Button.Cancel")); // NOI18N
 		m_jBtnCancel.setFocusPainted(false);
 		m_jBtnCancel.setFocusable(false);
@@ -118,7 +118,7 @@ public class JTicketsBagTicketBag extends javax.swing.JPanel {
 
 		jPanRefund.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
 
-		m_jBtnCancel1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileclose.png"))); // NOI18N
+		m_jBtnCancel1.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileclose.png")); // NOI18N
 		m_jBtnCancel1.setText(AppLocal.getIntString("Button.Cancel")); // NOI18N
 		m_jBtnCancel1.setFocusPainted(false);
 		m_jBtnCancel1.setFocusable(false);

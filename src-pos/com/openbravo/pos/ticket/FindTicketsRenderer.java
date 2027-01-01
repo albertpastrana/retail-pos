@@ -22,7 +22,6 @@ package com.openbravo.pos.ticket;
 import java.awt.Component;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.JList;
 
 /**
@@ -38,9 +37,8 @@ public class FindTicketsRenderer extends DefaultListCellRenderer {
 
 	/** Creates a new instance of ProductRenderer */
 	public FindTicketsRenderer() {
-		this.icoTicketNormal = new ImageIcon(getClass().getClassLoader().getResource("com/openbravo/images/pay.png"));
-		this.icoTicketRefund = new ImageIcon(
-				getClass().getClassLoader().getResource("com/openbravo/images/refund.png"));
+		this.icoTicketNormal = com.openbravo.pos.util.PosIcons.resource("com/openbravo/images/pay.png");
+		this.icoTicketRefund = com.openbravo.pos.util.PosIcons.resource("com/openbravo/images/refund.png");
 	}
 
 	@Override
