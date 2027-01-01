@@ -21,10 +21,18 @@ package com.openbravo.pos.payment;
 
 import com.openbravo.format.Formats;
 import com.openbravo.pos.forms.AppLocal;
-import java.awt.Font;
+import com.openbravo.beans.JNumberKeys;
+import com.openbravo.pos.util.RoundUtils;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 public class PaymentPanelBasic extends javax.swing.JPanel implements PaymentPanel {
 
@@ -32,40 +40,89 @@ public class PaymentPanelBasic extends javax.swing.JPanel implements PaymentPane
 	private String m_sTransactionID;
 	private JPaymentNotifier m_notifier;
 
-	private JLabel m_jAmount;
+	private JTextField m_jAmount;
+	private JButton partial;
+	private JTextArea feedback;
+	private JPanel keypad;
 
 	/** Creates new form PaymentPanelSimple */
 	public PaymentPanelBasic(JPaymentNotifier notifier) {
 
 		m_notifier = notifier;
-		initComponents();
 		layoutInstructions();
+		m_jAmount.getDocument().addDocumentListener(new DocumentListener() {
+			public void insertUpdate(DocumentEvent event) {
+				printState();
+			}
+			public void removeUpdate(DocumentEvent event) {
+				printState();
+			}
+			public void changedUpdate(DocumentEvent event) {
+				printState();
+			}
+		});
 	}
 
 	private void layoutInstructions() {
 
-		remove(jLabel1);
+		m_jAmount = new JTextField(10);
+		m_jAmount.setName("cardAmount");
+		m_jAmount.setHorizontalAlignment(JTextField.RIGHT);
+		m_jAmount.setPreferredSize(
+				new Dimension(m_jAmount.getPreferredSize().width, Math.max(48, m_jAmount.getPreferredSize().height)));
+		JLabel label = new JLabel(AppLocal.getIntString("label.card.amount"));
+		label.setLabelFor(m_jAmount);
+		partial = new JButton(AppLocal.getIntString("button.card.addpartial"));
+		partial.setName("cardPartial");
+		partial.setMargin(new Insets(12, 12, 12, 12));
+		partial.addActionListener(event -> {
+			if (validAmount() && RoundUtils.compare(enteredAmount(), Math.abs(m_dTotal)) < 0) {
+				m_notifier.addSelectedPayment();
+			}
+		});
+		feedback = new JTextArea(3, 0);
+		feedback.setName("cardFeedback");
+		feedback.setFont(UIManager.getFont("Label.font"));
+		feedback.setEditable(false);
+		feedback.setFocusable(false);
+		feedback.setOpaque(false);
+		feedback.setLineWrap(true);
+		feedback.setWrapStyleWord(true);
+		feedback.setPreferredSize(new Dimension(1, feedback.getPreferredSize().height));
 
-		JLabel icon = new JLabel(
-				new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/vcard96.png")));
-		icon.setAlignmentX(CENTER_ALIGNMENT);
+		JPanel fields = new JPanel(new GridBagLayout());
+		fields.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+		GridBagConstraints c = new GridBagConstraints();
+		c.insets = new Insets(6, 6, 6, 6);
+		c.anchor = GridBagConstraints.LINE_START;
+		fields.add(label, c);
+		c.gridx = 1;
+		c.weightx = 1;
+		c.fill = GridBagConstraints.HORIZONTAL;
+		fields.add(m_jAmount, c);
+		c.gridx = 0;
+		c.gridy = 1;
+		c.gridwidth = 2;
+		fields.add(feedback, c);
+		c.gridy = 2;
+		fields.add(partial, c);
+		JPanel column = new JPanel(new BorderLayout());
+		column.add(fields, BorderLayout.NORTH);
+		setLayout(new BorderLayout());
+		add(column, BorderLayout.CENTER);
 
-		m_jAmount = new JLabel();
-		m_jAmount.setFont(new Font("Dialog", Font.BOLD, 24));
-		m_jAmount.setAlignmentX(CENTER_ALIGNMENT);
-
-		jLabel1.setAlignmentX(CENTER_ALIGNMENT);
-
-		JPanel block = new JPanel();
-		block.setLayout(new BoxLayout(block, BoxLayout.Y_AXIS));
-		block.add(icon);
-		block.add(Box.createVerticalStrut(16));
-		block.add(m_jAmount);
-		block.add(Box.createVerticalStrut(8));
-		block.add(jLabel1);
-
-		setLayout(new GridBagLayout());
-		add(block, new GridBagConstraints());
+		JNumberKeys keys = new JNumberKeys();
+		keys.setNumbersOnly(true);
+		keys.addJNumberEventListener(event -> {
+			if (event.getKey() == '\u007f') {
+				m_jAmount.setText("");
+			} else {
+				m_jAmount.replaceSelection(Character.toString(event.getKey()));
+			}
+		});
+		keypad = new JPanel(new BorderLayout());
+		keypad.add(keys, BorderLayout.NORTH);
+		add(keypad, BorderLayout.LINE_END);
 	}
 
 	public JComponent getComponent() {
@@ -77,40 +134,61 @@ public class PaymentPanelBasic extends javax.swing.JPanel implements PaymentPane
 		m_sTransactionID = sTransaction;
 		m_dTotal = dTotal;
 
-		String amount = Formats.CURRENCY.formatValue(new Double(Math.abs(m_dTotal)));
-
+		String amount = BigDecimal.valueOf(Math.abs(dTotal))
+				.setScale(Formats.getCurrencyDecimals(), RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+				.replace('.', Formats.getCurrencyDecimalSeparator());
+		m_jAmount.setEditable(dTotal > 0);
+		keypad.setVisible(dTotal > 0);
 		m_jAmount.setText(amount);
-		jLabel1.setText(AppLocal.getIntString("message.paymentmanualterminal"));
-
-		m_notifier.setStatus(true, true);
+		printState();
+		if (dTotal > 0) {
+			java.awt.EventQueue.invokeLater(() -> {
+				m_jAmount.requestFocusInWindow();
+				m_jAmount.selectAll();
+			});
+		}
 	}
 
 	public PaymentInfoMagcard getPaymentInfoMagcard() {
-
+		if (!validAmount()) {
+			return null;
+		}
 		if (m_dTotal > 0.0) {
-			return new PaymentInfoMagcard(m_sTransactionID, m_dTotal);
+			return new PaymentInfoMagcard(m_sTransactionID, enteredAmount());
 		} else {
 			return new PaymentInfoMagcardRefund(m_sTransactionID, m_dTotal);
 		}
 	}
 
-	/**
-	 * This method is called from within the constructor to initialize the form.
-	 * WARNING: Do NOT modify this code. The content of this method is always
-	 * regenerated by the Form Editor.
-	 */
-	// <editor-fold defaultstate="collapsed" desc=" Generated Code
-	// ">//GEN-BEGIN:initComponents
-	private void initComponents() {
-		jLabel1 = new javax.swing.JLabel();
-
-		add(jLabel1);
-
+	private double enteredAmount() {
+		String text = m_jAmount.getText();
+		int decimals = Formats.getCurrencyDecimals();
+		String fraction = decimals > 0 ? "(?:[.,][0-9]{1," + decimals + "})?" : "";
+		if (!text.matches("[0-9]+" + fraction)) {
+			return Double.NaN;
+		}
+		try {
+			return new BigDecimal(text.replace(',', '.')).doubleValue();
+		} catch (NumberFormatException exception) {
+			return Double.NaN;
+		}
 	}
-	// </editor-fold>//GEN-END:initComponents
 
-	// Variables declaration - do not modify//GEN-BEGIN:variables
-	private javax.swing.JLabel jLabel1;
-	// End of variables declaration//GEN-END:variables
+	private boolean validAmount() {
+		if (m_dTotal <= 0) {
+			return true; // Keep the existing full-card refund/zero-payment path.
+		}
+		double value = enteredAmount();
+		return Double.isFinite(value) && value > 0 && RoundUtils.compare(value, m_dTotal) <= 0;
+	}
+
+	private void printState() {
+		boolean valid = validAmount();
+		boolean isPartial = valid && m_dTotal > 0 && RoundUtils.compare(enteredAmount(), m_dTotal) < 0;
+		partial.setEnabled(isPartial);
+		feedback.setText(AppLocal.getIntString(valid ? "message.card.manualamount" : "message.card.invalidamount",
+				Formats.CURRENCY.formatValue(valid && m_dTotal > 0 ? enteredAmount() : Math.abs(m_dTotal))));
+		m_notifier.setStatus(valid, valid && !isPartial);
+	}
 
 }
