@@ -17,7 +17,9 @@ Editing requires supervisor authorisation. If the action is not available, ask a
 
 Enter the receipt number, customer or seller name, or the name or reference of a product it contains. You can also scan a product or receipt barcode into the same field. Combine words, such as a customer name and a product: every term must match.
 
-The list filters automatically across the full receipt history. A single click or the arrow keys lets you review results with the receipt preview on the right, without double-clicking or opening a selection window. Press **Down** from the search field to move into the results.
+Search covers the full history for the selected receipt type. **Sales** is selected by default, so refunds are excluded. To find them, expand **Filters** and select **Refunds** or **All**. Scanning a refund receipt barcode selects **Refunds** automatically.
+
+A single click or the arrow keys lets you review results with the receipt preview on the right, without double-clicking or opening a selection window. Press **Down** from the search field to move into the results.
 
 **Filters** expands the date range, sales/refunds and receipt-total options. Collapsing them does not clear them: the button shows **Filters (active)**. **Clear search** removes the text and optional filters and restores recent sales. Clearing only the text keeps any optional filters.
 

@@ -17,7 +17,9 @@ Per editar cal autorització d'una supervisora. Si l'acció no està disponible,
 
 Escriu el número de tiquet, el nom del client o del venedor, o el nom o la referència d'un producte que contingui. També pots escanejar el codi de barres del producte o del tiquet al mateix camp. Pots combinar paraules, com ara el nom del client i un producte: s'han de complir tots els termes.
 
-La llista es filtra automàticament sobre l'historial complet. Amb un clic o les fletxes pots recórrer els resultats i veure el tiquet a la dreta, sense doble clic ni cap finestra de selecció. Des del camp de cerca, prem **Avall** per passar als resultats.
+La cerca consulta tot l'historial del tipus de tiquet seleccionat. Per defecte està seleccionat **Vendes** i no s'hi inclouen les devolucions. Per trobar-les, desplega **Filtres** i tria **Devolucions** o **Tots**. Si escaneges el codi de barres d'un tiquet de devolució, se selecciona **Devolucions** automàticament.
+
+Amb un clic o les fletxes pots recórrer els resultats i veure el tiquet a la dreta, sense doble clic ni cap finestra de selecció. Des del camp de cerca, prem **Avall** per passar als resultats.
 
 **Filtres** desplega les opcions de dates, vendes/devolucions i import total. Plegar-les no les desactiva: el botó indica **Filtres (actius)**. **Neteja la cerca** esborra el text i els filtres i recupera les vendes recents. Si només esborres el text, es mantenen els filtres opcionals.
 

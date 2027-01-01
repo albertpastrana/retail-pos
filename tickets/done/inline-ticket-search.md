@@ -13,7 +13,7 @@ Find historical receipts in the existing sales list while keeping the receipt pr
 ## Context
 
 - One always-visible free-text field searches ticket number, customer, seller, and contained product name, reference or barcode (including registered barcode aliases).
-- Like product search, whitespace-separated terms must all match; each term may match a different attribute. Ticket numbers match exactly; names, references and barcodes match as literal case-insensitive substrings.
+- Like product search, whitespace-separated terms must all match; each term may match a different attribute. Ticket numbers match exactly; names, references and barcodes match as literal case-insensitive substrings, except for receipt-shaped terms as accepted below.
 - No product-picker button or product-selection dialog. Dates, sale/refund/all and total amount remain optional inline expandable filters.
 - Scanning a receipt's `T`/`R` barcode into the field selects the matching receipt type automatically; the existing receipt handoff API and numeric keypad remain available.
 - Results come from the full receipt history, not the loaded recent rows. Product lines must not duplicate receipts or inflate payment totals.
@@ -40,6 +40,15 @@ Find historical receipts in the existing sales list while keeping the receipt pr
 - Passed locally: `./gradlew fastTest externalDatabaseTest`. Test database containers were removed with `docker compose down -v`.
 - GitHub Actions passed both full Derby runs (including the new search tests), both fast/check/formatting runs, and the branch's full external-database lane. The PR merge-ref external-database run initially failed in the untouched `CustomerVisitIT.mysql` stock assertion at line 365 and passed on rerun. All implementation checks are green on commit `b6360c89` / PR run `53146610560`. No unrelated application/test changes were made to hide these failures.
 - Pull request: https://github.com/albertpastrana/retail-pos/pull/261 (awaiting review, not merged).
+
+## Review decisions
+
+- Latest implementation/documentation baseline `7c3de3de` passed all GitHub CI checks; CodeRabbit completed its full review with four findings.
+- Pending clarification/decision: CodeRabbit reports that a pending debounced search can clear the original-receipt edit baseline after entering Edit, potentially saving an additional sale instead of replacing the original. Explained the reported sequence and proposed protection to the user; not reproduced or fixed yet. Do not treat this finding as accepted or resolved.
+- Accepted limitation, no change requested: floating-point payment sums can miss exact/boundary amount filters for split payments (for example 0.10 + 0.20 versus 0.30). This concerns search filtering; no payment persistence changes are being made.
+- Accepted limitation, no change requested: uppercase receipt-shaped product references such as `R123` can be interpreted as receipt identifiers instead of literal product terms; the equivalent lowercase reference may match differently.
+- Documentation finding addressed in English and Catalan: text search defaults to Sales, Refunds/All must be selected to include refunds, and scanning a refund receipt barcode selects Refunds automatically.
+- This review follow-up changes only the two operator guides and this ticket. `git diff --check` and targeted documentation assertions verify it; no Java/database changes or new manual validation claims.
 
 ## Shipped
 
