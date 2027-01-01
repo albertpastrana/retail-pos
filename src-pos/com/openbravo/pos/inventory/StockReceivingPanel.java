@@ -1020,6 +1020,8 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			for (var order : matches) {
 				if (!details.isEmpty())
 					details.append("\n\n");
+				if (order.quantity() > 1)
+					details.append(order.quantity()).append(" × ");
 				details.append(text(order.customer()));
 				if (order.note() != null && !order.note().isBlank())
 					details.append("\n").append(order.note().trim());

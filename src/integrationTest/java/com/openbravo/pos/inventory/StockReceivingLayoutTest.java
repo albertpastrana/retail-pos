@@ -47,14 +47,15 @@ class StockReceivingLayoutTest {
 			sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(40),OPEN_PRODUCT_ID VARCHAR(40),"
 					+ "CUSTOMER_ID VARCHAR(40),CUSTOMER_NAME VARCHAR(80),STATUS VARCHAR(20),"
 					+ "CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL)");
-			sql.execute("INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
-					+ "('a1','a','c','Anna','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Talla M'),"
-					+ "('a2','a','c','Anna','ORDERED','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL),"
-					+ "('a3','a','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
-					+ "('b1','b','c','Anna','ORDERED','2026-01-01 10:30:00','2026-01-01 10:30:00',NULL),"
-					+ "('b2','b','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
-					+ "('store','a',NULL,NULL,'ORDERED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL),"
-					+ "('received','a','c','Anna','RECEIVED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL)");
+			sql.execute(
+					"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
+							+ "('a1','a','c','Anna','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Talla M'),"
+							+ "('a2','a','c','Anna','ORDERED','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL),"
+							+ "('a3','a','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
+							+ "('b1','b','c','Anna','ORDERED','2026-01-01 10:30:00','2026-01-01 10:30:00',NULL),"
+							+ "('b2','b','c','Anna','PENDING','2026-01-01 09:00:00','2026-01-01 09:00:00',NULL),"
+							+ "('store','a',NULL,NULL,'ORDERED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL),"
+							+ "('received','a','c','Anna','RECEIVED','2026-01-01 08:00:00','2026-01-01 08:00:00',NULL)");
 			int[] reads = {0};
 			Connection counted = (Connection) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
 					new Class<?>[]{Connection.class}, (proxy, method, args) -> {
@@ -80,10 +81,21 @@ class StockReceivingLayoutTest {
 			assertEquals("b", preview.get(0).productId());
 			assertEquals("a", preview.get(2).productId());
 			assertEquals("Talla M", preview.get(2).note());
+			sql.execute("UPDATE REPLENISHMENT_ENTRIES SET QUANTITY=3 WHERE ID='a1'");
+			var insufficient = repository.previewCustomerOrders(java.util.List.of(b, a, a));
+			assertEquals(java.util.List.of(true, false, false, true, true),
+					insufficient.stream().map(StockSessionRepository.CustomerOrderPreview::included).toList(),
+					"An oversized request stays open; later complete requests can still fit");
+			assertEquals(3, insufficient.get(2).quantity());
+			sql.execute("UPDATE REPLENISHMENT_ENTRIES SET QUANTITY=2 WHERE ID='a1'");
+			var complete = repository.previewCustomerOrders(java.util.List.of(b, a, a));
+			assertEquals(java.util.List.of(true, false, true, false, false),
+					complete.stream().map(StockSessionRepository.CustomerOrderPreview::included).toList(),
+					"A covered request consumes its whole quantity, not just one unit");
 			assertTrue(repository.previewCustomerOrders(java.util.List.of()).isEmpty());
 			assertTrue(
 					repository.previewCustomerOrders(java.util.List.of(new StockSessionRepository.Line())).isEmpty());
-			assertEquals(1, reads[0], "Empty/unknown-only receipts need no customer-order lookup");
+			assertEquals(3, reads[0], "Empty/unknown-only receipts need no customer-order lookup");
 		} finally {
 			org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class,
 					() -> DriverManager.getConnection(url + ";drop=true"));
@@ -123,9 +135,10 @@ class StockReceivingLayoutTest {
 						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL)");
 				sql.execute("CREATE TABLE CUSTOMERS (ID VARCHAR(255),PHONE VARCHAR(255))");
 				sql.execute("INSERT INTO CUSTOMERS VALUES ('customer','612345678'),('other',NULL)");
-				sql.execute("INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
-						+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Guardar a part'),"
-						+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL)");
+				sql.execute(
+						"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
+								+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Guardar a part'),"
+								+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL)");
 				sql.execute("INSERT INTO STOCKCURRENT (LOCATION,PRODUCT,UNITS) VALUES ('0','p1',1.5)");
 				StockSessionRepository repo = new StockSessionRepository(c);
 				StockSessionRepository.Session session = repo.open("Comercial Vinícola Segre", "A-24/3318", "0",

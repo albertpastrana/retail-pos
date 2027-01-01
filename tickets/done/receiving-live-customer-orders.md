@@ -30,6 +30,10 @@ during goods receiving, so they can set them aside before final review.
 - Fetch all receipt matches in one parameterised read per refresh, rather than
   adding a database round trip for every previously scanned product. Preserve
   product grouping and the existing per-product allocation/FIFO rules.
+- Integration update (2027-01-01): rebase onto `origin/main` at 66d49c09.
+  Preserve the newer per-request QUANTITY and stale-quantity validation; only
+  include a request when its entire quantity fits the remaining incoming units.
+  Keep the newer shared `PosIcons.SvgIcon` rendering contract for bookmark.
 - Use two separate renderer labels so long product names cannot wrap over or
   hide the order badge. Derive row height and minimum product-column width from
   content and display scale; keep the existing seven table columns.
@@ -97,3 +101,25 @@ Submitted in PR #251; awaiting review and CI, not merged.
   `git diff --check` pass. Existing layout coverage renders EN/ES/CA light/dark
   at all four scales; inspected the updated actual Catalan selected-product
   capture at `build/receiving-ca-selected.png`. No physical input/device test.
+
+## Integration review (2027-01-01)
+
+- User approved merging PR #251 after review. Rebased onto `origin/main`
+  66d49c09, retaining all newer quantity-aware receiving/posting/stale-draft
+  protections and the theme-aware explicit-size `PosIcons.SvgIcon` renderer.
+- The bulk preview now consumes each request's entire QUANTITY, matching the
+  current posting rules. Additional coverage verifies oversized requests stay
+  open, later fitting requests remain eligible, and covered requests consume
+  their full quantity independently per product. Live details show requested
+  quantities above one beside the customer.
+- Kept both newer icon documentation and the bookmark attribution. Updated
+  fixture schemas/constructors to carry quantity together with product ID/notes;
+  no migration or unrelated application behaviour changed.
+- `spotlessApply`, `spotlessCheck`, `verifyTestLaneCoverage` and
+  `git diff --check` pass. Full fast lane: 253 tests, one skipped. Affected Derby
+  regression subset: 70 tests pass. The focused receipt/receiving tests also pass.
+  macOS emitted native AWT accessibility diagnostics; no test failed.
+- Re-rendered the receipt screen in EN/ES/CA light/dark at the existing tested
+  scales/sizes and inspected `build/receiving-ca-selected.png`. No physical
+  scanner/touch/keyboard test or live database change.
+- Awaiting fresh CI on the rebased PR before the approved GitHub rebase merge.

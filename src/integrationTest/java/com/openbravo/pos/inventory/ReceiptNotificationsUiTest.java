@@ -370,6 +370,7 @@ class ReceiptNotificationsUiTest {
 		assertTrue(live.isVisible());
 		assertTrue(details.getText().contains("Montserrat Ferrer"));
 		assertTrue(details.getText().contains("Anna"));
+		assertTrue(details.getText().contains("3 × Anna"));
 		assertTrue(details.getText().contains("<html>Nota"));
 		assertTrue(details.getText().contains(AppLocal.getIntString("receiving.customerOrderShort")));
 		assertFalse(details.isFocusable());
