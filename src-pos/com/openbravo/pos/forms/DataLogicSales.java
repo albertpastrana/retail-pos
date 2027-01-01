@@ -927,8 +927,8 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 			where.append(SearchTerms.containsAnyExpression(new String[]{"C.NAME", "P.NAME"}, term, parameters));
 			where.append(" OR EXISTS (SELECT 1 FROM TICKETLINES L JOIN PRODUCTS PR ON PR.ID = L.PRODUCT "
 					+ "WHERE L.TICKET = T.ID AND (");
-			where.append(SearchTerms.containsAnyExpression(new String[]{"PR.NAME", "PR.REFERENCE", "PR.CODE"}, term,
-					parameters));
+			where.append(SearchTerms.containsAnyExpression(
+					new String[]{"PR.NAME", "PR.REFERENCE", "PR.CODE", "PR.BRAND"}, term, parameters));
 			where.append(" OR EXISTS (SELECT 1 FROM BARCODE_TABLE B WHERE B.PID = PR.ID AND ");
 			where.append(SearchTerms.containsAnyExpression(new String[]{"B.CODE"}, term, parameters));
 			where.append("))))");

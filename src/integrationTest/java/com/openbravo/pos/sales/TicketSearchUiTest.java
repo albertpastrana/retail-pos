@@ -350,6 +350,11 @@ class TicketSearchUiTest {
 							try {
 								bag.activate();
 								JTextField text = named(bag, "ticketSearch.text", JTextField.class);
+								String hint = AppLocal.getIntString("ticketsearch.hint");
+								assertThat(hint).contains(language.equals("en") ? "brand" : "marca");
+								assertThat(text.getClientProperty("JTextField.placeholderText")).isEqualTo(hint);
+								assertThat(text.getToolTipText()).isEqualTo(hint);
+								assertThat(text.getAccessibleContext().getAccessibleName()).isEqualTo(hint);
 								search(text, "VAL10");
 								JToggleButton toggle = named(bag, "ticketSearch.filters", JToggleButton.class);
 								toggle.doClick(0);
