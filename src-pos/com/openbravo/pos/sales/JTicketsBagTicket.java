@@ -53,7 +53,7 @@ import com.openbravo.pos.scripting.ScriptEngine;
 import com.openbravo.pos.scripting.ScriptException;
 import com.openbravo.pos.scripting.ScriptFactory;
 import com.openbravo.pos.forms.DataLogicSystem;
-import com.openbravo.pos.panels.JTicketsFinder;
+import com.openbravo.pos.ticket.TicketSearchFilter;
 import com.openbravo.pos.ticket.FindTicketsInfo;
 import com.openbravo.pos.ticket.ReceiptBarcode;
 import com.openbravo.beans.JNumberEvent;
@@ -82,6 +82,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 	private static final int GIFT_RECEIPT_DIALOG_WIDTH = 760;
 	private static final int GIFT_RECEIPT_PRODUCT_WIDTH = 560;
 	private JTable m_jRecentTickets;
+	private TicketSearchPanel ticketSearch;
+	private JLabel ticketSearchStatus;
+	private JPanel ticketListPanel;
 
 	/** Creates new form JTicketsBagTicket */
 	public JTicketsBagTicket(AppView app, JPanelTicketEdits panelticket) {
@@ -125,12 +128,11 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		m_jTicketEditor.setText("");
 		SwingUtilities.invokeLater(() -> {
-			m_jTicketEditor.requestFocusInWindow();
+			ticketSearch.focusSearch();
 		});
 
 		m_panelticketedit.setActiveTicket(null, null);
 
-		jrbSales.setSelected(true);
 		loadRecentTickets();
 		LOGGER.log(Level.INFO, "event=recent_sales_activate duration_ms={0}", elapsedMillis(started));
 
@@ -145,6 +147,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 	public boolean deactivate() {
 
 		// precondicion es que tenemos ticket activado aqui y ticket en el panel
+		ticketSearch.stop();
 		m_ticket = null;
 		m_ticketCopy = null;
 		return true;
@@ -252,11 +255,23 @@ public class JTicketsBagTicket extends JTicketsBag {
 		});
 
 		JScrollPane scroll = new JScrollPane(m_jRecentTickets);
+		scroll.setColumnHeaderView(m_jRecentTickets.getTableHeader());
 		scroll.getVerticalScrollBar().setPreferredSize(new Dimension(35, 35));
 
-		JPanel panel = new JPanel(new BorderLayout());
-		panel.setBorder(BorderFactory.createTitledBorder(AppLocal.getIntString("label.recentsales")));
-		panel.add(scroll, BorderLayout.CENTER);
+		ticketListPanel = new JPanel(new BorderLayout());
+		ticketListPanel.setBorder(BorderFactory.createTitledBorder(AppLocal.getIntString("label.recentsales")));
+		ticketListPanel.add(scroll, BorderLayout.CENTER);
+		ticketSearchStatus = new JLabel(" ");
+		ticketSearchStatus.setName("ticketSearch.status");
+		ticketListPanel.add(ticketSearchStatus, BorderLayout.SOUTH);
+		ticketSearch = new TicketSearchPanel(this::loadRecentTickets, () -> {
+			if (m_jRecentTickets.getRowCount() > 0) {
+				if (m_jRecentTickets.getSelectedRow() < 0)
+					m_jRecentTickets.setRowSelectionInterval(0, 0);
+				m_jRecentTickets.requestFocusInWindow();
+			}
+		});
+		m_jOptions.add(ticketSearch, BorderLayout.SOUTH);
 
 		// Keep the ticket preview and keypad at their usable minimum widths and let
 		// the sales table consume the remaining space on the left.
@@ -270,7 +285,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		constraints.fill = GridBagConstraints.BOTH;
 		constraints.weighty = 1.0;
 		constraints.weightx = 1.0;
-		content.add(panel, constraints);
+		content.add(ticketListPanel, constraints);
 
 		constraints.gridx = 1;
 		constraints.weightx = 0.0;
@@ -283,13 +298,6 @@ public class JTicketsBagTicket extends JTicketsBag {
 		remove(jPanel3);
 		add(content, BorderLayout.CENTER);
 
-		java.awt.event.ActionListener reloadRecent = new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				loadRecentTickets();
-			}
-		};
-		jrbSales.addActionListener(reloadRecent);
-		jrbRefunds.addActionListener(reloadRecent);
 	}
 
 	private static DefaultTableCellRenderer alignedRenderer(int alignment) {
@@ -309,29 +317,47 @@ public class JTicketsBagTicket extends JTicketsBag {
 		RecentTicketsTableModel model = (RecentTicketsTableModel) m_jRecentTickets.getModel();
 		List<FindTicketsInfo> tickets = new ArrayList<FindTicketsInfo>();
 		long queryStarted = System.nanoTime();
+		String status = null;
+		boolean recent = false;
 		try {
-			int ticketType = jrbSales.isSelected() ? 0 : 1;
-			Calendar calendar = Calendar.getInstance();
-			calendar.set(Calendar.HOUR_OF_DAY, 0);
-			calendar.set(Calendar.MINUTE, 0);
-			calendar.set(Calendar.SECOND, 0);
-			calendar.set(Calendar.MILLISECOND, 0);
-			Date today = calendar.getTime();
-			calendar.add(Calendar.DATE, 1);
-			Date tomorrow = calendar.getTime();
-			tickets = m_dlSales.getRecentTickets(ticketType, today, tomorrow);
-			if (tickets.size() < RECENT_TICKETS) {
-				tickets = m_dlSales.getRecentTickets(ticketType, RECENT_TICKETS);
+			TicketSearchFilter filter = ticketSearch.value();
+			recent = filter.recentOnly();
+			if (recent) {
+				int ticketType = filter.ticketType();
+				Calendar calendar = Calendar.getInstance();
+				calendar.set(Calendar.HOUR_OF_DAY, 0);
+				calendar.set(Calendar.MINUTE, 0);
+				calendar.set(Calendar.SECOND, 0);
+				calendar.set(Calendar.MILLISECOND, 0);
+				Date today = calendar.getTime();
+				calendar.add(Calendar.DATE, 1);
+				Date tomorrow = calendar.getTime();
+				tickets = m_dlSales.getRecentTickets(ticketType, today, tomorrow);
+				if (tickets.size() < RECENT_TICKETS) {
+					tickets = m_dlSales.getRecentTickets(ticketType, RECENT_TICKETS);
+				}
+			} else {
+				tickets = m_dlSales.searchTickets(filter);
 			}
 		} catch (BasicException e) {
-			MessageInf msg = new MessageInf(MessageInf.SGN_WARNING, AppLocal.getIntString("message.cannotloadticket"),
-					e);
-			msg.show(this);
+			LOGGER.log(Level.WARNING, "event=inline_ticket_search_failed", e);
+			status = AppLocal.getIntString("ticketsearch.error");
 		}
 		long queryMillis = elapsedMillis(queryStarted);
 		m_jRecentTickets.clearSelection();
+		m_ticket = null;
+		m_ticketCopy = null;
+		printTicket();
 		long tableStarted = System.nanoTime();
 		model.setTickets(tickets);
+		ticketListPanel.setBorder(BorderFactory
+				.createTitledBorder(AppLocal.getIntString(recent ? "label.recentsales" : "ticketsearch.results")));
+		ticketSearchStatus.setText(status != null
+				? status
+				: tickets.isEmpty()
+						? AppLocal.getIntString("message.ticketfilter.empty")
+						: AppLocal.getIntString(tickets.size() == 1 ? "ticketsearch.count.one" : "ticketsearch.count",
+								tickets.size()));
 		long tableMillis = elapsedMillis(tableStarted);
 		long selectionMillis = 0;
 		if (model.getRowCount() > 0) {
@@ -342,12 +368,12 @@ public class JTicketsBagTicket extends JTicketsBag {
 		}
 		LOGGER.log(Level.INFO,
 				"event=recent_sales_loaded ticket_type={0} rows={1} query_ms={2} table_ms={3} selection_ms={4} total_ms={5}",
-				new Object[]{jrbSales.isSelected() ? 0 : 1, model.getRowCount(), queryMillis, tableMillis,
+				new Object[]{ticketSearch.directTicketType(), model.getRowCount(), queryMillis, tableMillis,
 						selectionMillis, elapsedMillis(started)});
 	}
 
 	private static class RecentTicketsTableModel extends AbstractTableModel {
-		private final String[] columns = {"label.ticketid", "label.date", "label.totalcash", "Empleada",
+		private final String[] columns = {"label.ticketid", "label.date", "label.totalcash", "ticketsearch.seller",
 				"label.paymentmethod"};
 		private List<FindTicketsInfo> tickets = new ArrayList<FindTicketsInfo>();
 		private final SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yy - HH:mm");
@@ -373,7 +399,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 		@Override
 		public String getColumnName(int column) {
-			return column < 3 || column == 4 ? AppLocal.getIntString(columns[column]) : columns[column];
+			return AppLocal.getIntString(columns[column]);
 		}
 
 		@Override
@@ -423,6 +449,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 		long started = System.nanoTime();
 		long loadStarted = System.nanoTime();
 		boolean found = false;
+		m_ticket = null;
+		m_ticketCopy = null;
 
 		try {
 			int ticketId = iTicketid;
@@ -453,6 +481,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 		long loadMillis = elapsedMillis(loadStarted);
 
 		m_jTicketEditor.setText("");
+		if (!found)
+			printTicket();
 		LOGGER.log(Level.INFO,
 				"event=recent_sale_selected ticket_id={0} ticket_type={1} found={2} load_ms={3} total_ms={4}",
 				new Object[]{iTicketid, iTickettype, found, loadMillis, elapsedMillis(started)});
@@ -528,11 +558,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 	private void initComponents() {
 		java.awt.GridBagConstraints gridBagConstraints;
 
-		buttonGroup1 = new javax.swing.ButtonGroup();
 		m_jOptions = new javax.swing.JPanel();
 		m_jButtons = new javax.swing.JPanel();
 		m_jTicketId = new javax.swing.JLabel();
-		jButton2 = new javax.swing.JButton();
 		m_jEdit = new javax.swing.JButton();
 		m_jRefund = new javax.swing.JButton();
 		m_jPrint = new javax.swing.JButton();
@@ -548,12 +576,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 		m_jTicketEditor.addActionListener(new java.awt.event.ActionListener() {
 			@Override
 			public void actionPerformed(java.awt.event.ActionEvent event) {
-				readTicket(-1, jrbSales.isSelected() ? 0 : 1);
+				readTicket(-1, ticketSearch.directTicketType());
 			}
 		});
-		jPanel1 = new javax.swing.JPanel();
-		jrbSales = new javax.swing.JRadioButton();
-		jrbRefunds = new javax.swing.JRadioButton();
 
 		setLayout(new java.awt.BorderLayout());
 
@@ -571,19 +596,6 @@ public class JTicketsBagTicket extends JTicketsBag {
 		m_jTicketId.setPreferredSize(new java.awt.Dimension(160, 25));
 		m_jTicketId.setRequestFocusEnabled(false);
 		m_jButtons.add(m_jTicketId);
-
-		jButton2.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/search.png"))); // NOI18N
-		jButton2.setText(AppLocal.getIntString("label.search")); // NOI18N
-		jButton2.setFocusPainted(false);
-		jButton2.setFocusable(false);
-		jButton2.setMargin(new java.awt.Insets(8, 14, 8, 14));
-		jButton2.setRequestFocusEnabled(false);
-		jButton2.addActionListener(new java.awt.event.ActionListener() {
-			public void actionPerformed(java.awt.event.ActionEvent evt) {
-				jButton2ActionPerformed(evt);
-			}
-		});
-		m_jButtons.add(jButton2);
 
 		m_jEdit.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/edit.png"))); // NOI18N
 		m_jEdit.setText(AppLocal.getIntString("button.edit")); // NOI18N
@@ -659,7 +671,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 			@Override
 			public void keyPerformed(JNumberEvent event) {
 				if (event.getKey() == '=') {
-					readTicket(-1, jrbSales.isSelected() ? 0 : 1);
+					readTicket(-1, ticketSearch.directTicketType());
 				} else if (event.getKey() == '\u007f') {
 					m_jTicketEditor.setText("");
 				} else if (event.getKey() >= '0' && event.getKey() <= '9') {
@@ -698,22 +710,6 @@ public class JTicketsBagTicket extends JTicketsBag {
 		jPanel4.add(jPanel5);
 
 		jPanel3.add(jPanel4, java.awt.BorderLayout.NORTH);
-
-		buttonGroup1.add(jrbSales);
-		jrbSales.setText(AppLocal.getIntString("label.sales")); // NOI18N
-		jrbSales.setFocusPainted(false);
-		jrbSales.setFocusable(false);
-		jrbSales.setRequestFocusEnabled(false);
-		jPanel1.add(jrbSales);
-
-		buttonGroup1.add(jrbRefunds);
-		jrbRefunds.setText(AppLocal.getIntString("label.refunds")); // NOI18N
-		jrbRefunds.setFocusPainted(false);
-		jrbRefunds.setFocusable(false);
-		jrbRefunds.setRequestFocusEnabled(false);
-		jPanel1.add(jrbRefunds);
-
-		jPanel3.add(jPanel1, java.awt.BorderLayout.CENTER);
 
 		add(jPanel3, java.awt.BorderLayout.EAST);
 	}// </editor-fold>//GEN-END:initComponents
@@ -963,33 +959,16 @@ public class JTicketsBagTicket extends JTicketsBag {
 
 	private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_jButton1ActionPerformed
 
-		readTicket(-1, jrbSales.isSelected() ? 0 : 1);
+		readTicket(-1, ticketSearch.directTicketType());
 
 	}// GEN-LAST:event_jButton1ActionPerformed
 
-	private void jButton2ActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_jButton2ActionPerformed
-		JTicketsFinder finder = JTicketsFinder.getReceiptFinder(this, m_dlSales, dlCustomers);
-		finder.setVisible(true);
-		FindTicketsInfo selectedTicket = finder.getSelectedCustomer();
-		if (selectedTicket == null) {
-			m_jTicketEditor.setText("");
-			m_jTicketEditor.requestFocusInWindow();
-		} else {
-			readTicket(selectedTicket.getTicketId(), selectedTicket.getTicketType());
-		}
-	}// GEN-LAST:event_jButton2ActionPerformed
-
 	// Variables declaration - do not modify//GEN-BEGIN:variables
-	private javax.swing.ButtonGroup buttonGroup1;
 	private javax.swing.JButton jButton1;
-	private javax.swing.JButton jButton2;
-	private javax.swing.JPanel jPanel1;
 	private javax.swing.JPanel jPanel2;
 	private javax.swing.JPanel jPanel3;
 	private javax.swing.JPanel jPanel4;
 	private javax.swing.JPanel jPanel5;
-	private javax.swing.JRadioButton jrbRefunds;
-	private javax.swing.JRadioButton jrbSales;
 	private javax.swing.JPanel m_jButtons;
 	private javax.swing.JButton m_jEdit;
 	private com.openbravo.beans.JNumberKeys m_jNumberKeys;

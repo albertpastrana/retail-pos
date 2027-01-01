@@ -5,13 +5,21 @@
 ## Edit a receipt
 
 1. Open **Edit sales**.
-2. Select a recent sale or search for the receipt number.
+2. Select a recent sale or use the **Search** field above the list.
 3. Press **Edit**.
 4. Check every affected line and the resulting amount.
 5. Correct the receipt and press **Equals**.
 6. Review the payment window and confirm the operation.
 
 Editing requires supervisor authorisation. If the action is not available, ask a supervisor; do not recreate the old sale as a new one.
+
+## Find the receipt
+
+Enter the receipt number, customer or seller name, or the name or reference of a product it contains. You can also scan a product or receipt barcode into the same field. Combine words, such as a customer name and a product: every term must match.
+
+The list filters automatically across the full receipt history. A single click or the arrow keys lets you review results with the receipt preview on the right, without double-clicking or opening a selection window. Press **Down** from the search field to move into the results.
+
+**Filters** expands the date range, sales/refunds and receipt-total options. Collapsing them does not clear them: the button shows **Filters (active)**. **Clear search** removes the text and optional filters and restores recent sales. Clearing only the text keeps any optional filters.
 
 ## Refund a receipt
 

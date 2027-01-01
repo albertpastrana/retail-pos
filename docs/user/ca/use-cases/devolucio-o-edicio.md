@@ -5,13 +5,21 @@
 ## Editar un tiquet
 
 1. Obre **Edició de vendes**.
-2. Selecciona una venda recent o cerca el tiquet pel seu número.
+2. Selecciona una venda recent o utilitza el camp **Cerca** sobre la llista.
 3. Prem **Edita**.
 4. Revisa totes les línies afectades i l'import resultant.
 5. Corregeix el tiquet i prem **Igual**.
 6. Revisa la finestra de pagament i confirma l'operació.
 
 Per editar cal autorització d'una supervisora. Si l'acció no està disponible, demana ajuda; no repeteixis la venda antiga com una venda nova.
+
+## Trobar el tiquet
+
+Escriu el número de tiquet, el nom del client o del venedor, o el nom o la referència d'un producte que contingui. També pots escanejar el codi de barres del producte o del tiquet al mateix camp. Pots combinar paraules, com ara el nom del client i un producte: s'han de complir tots els termes.
+
+La llista es filtra automàticament sobre l'historial complet. Amb un clic o les fletxes pots recórrer els resultats i veure el tiquet a la dreta, sense doble clic ni cap finestra de selecció. Des del camp de cerca, prem **Avall** per passar als resultats.
+
+**Filtres** desplega les opcions de dates, vendes/devolucions i import total. Plegar-les no les desactiva: el botó indica **Filtres (actius)**. **Neteja la cerca** esborra el text i els filtres i recupera les vendes recents. Si només esborres el text, es mantenen els filtres opcionals.
 
 ## Fer una devolució
 
