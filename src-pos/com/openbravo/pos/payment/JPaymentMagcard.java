@@ -58,6 +58,9 @@ public class JPaymentMagcard extends javax.swing.JPanel implements JPaymentInter
 		jlblMessage.setText(null);
 
 		PaymentInfoMagcard payinfo = m_cardpanel.getPaymentInfoMagcard();
+		if (payinfo == null) {
+			return null;
+		}
 
 		payinfo.paymentOK("OK", payinfo.getTransactionID(), "");
 		if (payinfo.isPaymentOK()) {
@@ -73,7 +76,8 @@ public class JPaymentMagcard extends javax.swing.JPanel implements JPaymentInter
 
 	@Override
 	public Double getPaymentAmount() {
-		return m_cardpanel.getPaymentInfoMagcard().getTotal();
+		PaymentInfoMagcard info = m_cardpanel.getPaymentInfoMagcard();
+		return info == null ? null : info.getTotal();
 	}
 
 	public void setTransaction(String transid) {
