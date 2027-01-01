@@ -24,8 +24,8 @@ class ReleaseNotesTest {
 	@Test
 	void bundlesHistoryWithLocalLanguageAndEnglishFallback() throws Exception {
 		ReleaseNotes notes = new ReleaseNotes();
-		assertThat(notes.versions()).containsExactly("3.7.0", "3.6.2", "3.6.1", "3.6.0", "3.5.0", "3.4.0", "3.3.0",
-				"3.2.0", "3.1.0", "3.0.0");
+		assertThat(notes.versions()).containsExactly("3.8.0", "3.7.0", "3.6.2", "3.6.1", "3.6.0", "3.5.0", "3.4.0",
+				"3.3.0", "3.2.0", "3.1.0", "3.0.0");
 		ReleaseNotes.Note english = notes.note("3.1.0", Locale.ENGLISH);
 		assertThat(english.markdown()).contains("Back up the shop database before upgrading.");
 		assertThat(english.summary())
@@ -34,6 +34,18 @@ class ReleaseNotesTest {
 				.doesNotContain("Managers can rename it", "Portable packages");
 		for (String language : new String[]{"ca", "es", "en"}) {
 			Locale locale = Locale.forLanguageTag(language);
+			ReleaseNotes.Note latestMinor = notes.note("3.8.0", locale);
+			assertThat(latestMinor.language()).isEqualTo(language);
+			String latestMinorLead = switch (language) {
+				case "ca" ->
+					"Gestiona quantitats de comandes, liquida un tiquet concret del compte i combina pagaments amb targeta.";
+				case "es" ->
+					"Gestiona cantidades de pedidos, liquida un ticket concreto de la cuenta y combina pagos con tarjeta.";
+				default -> "Track order quantities, settle a selected account ticket and split card payments.";
+			};
+			assertThat(latestMinor.markdown()).contains(latestMinorLead, "3.7.0", "V68", "V69", "V70", "Button.Print",
+					"Button.OpenDrawer");
+			assertThat(latestMinor.summary()).contains(latestMinorLead);
 			ReleaseNotes.Note minor = notes.note("3.7.0", locale);
 			assertThat(minor.language()).isEqualTo(language);
 			String minorLead = switch (language) {
