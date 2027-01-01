@@ -26,6 +26,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,8 @@ class TicketSearchUiTest {
 			controls[0] = new TicketSearchPanel(() -> {
 				searches.incrementAndGet();
 				searched.countDown();
-			}, handoffs::incrementAndGet);
+			}, handoffs::incrementAndGet, () -> {
+			});
 			JTextField text = named(controls[0], "ticketSearch.text", JTextField.class);
 			for (String value : List.of("s", "sh", "shirt"))
 				text.setText(value);
@@ -135,6 +137,199 @@ class TicketSearchUiTest {
 	}
 
 	@Test
+	void pendingSearchDisablesReceiptActionsImmediatelyAndOldSelectionCannotEnableThem() throws Exception {
+		try (Fixture fixture = new Fixture()) {
+			SwingUtilities.invokeAndWait(() -> {
+				JTicketsBagTicket bag = fixture.bag();
+				try {
+					bag.activate();
+					JTextField text = named(bag, "ticketSearch.text", JTextField.class);
+					JTable table = field(bag, "m_jRecentTickets", JTable.class);
+					TicketSearchPanel controls = field(bag, "ticketSearch", TicketSearchPanel.class);
+					Timer timer = field(controls, "timer", Timer.class);
+					assertReceiptActions(bag, true);
+					int searches = fixture.sales.searches;
+					text.setText("VAL10");
+					assertThat(timer.isRunning()).isTrue();
+					assertThat(fixture.sales.searches).isEqualTo(searches);
+					assertReceiptActions(bag, false);
+					table.setRowSelectionInterval(1, 1);
+					assertReceiptActions(bag, false);
+					// Even an already-dispatched action must not bypass disabled state.
+					for (String name : List.of("m_jEdit", "m_jRefund", "m_jPrint", "m_jGiftPrint")) {
+						JButton button = field(bag, name, JButton.class);
+						for (var listener : button.getActionListeners())
+							listener.actionPerformed(new ActionEvent(button, 0, ""));
+					}
+					assertThat(field(bag, "m_ticketCopy", TicketInfo.class)).isNull();
+					assertThat(field(bag, "m_panelticketedit", JPanelTicketEdits.class).getActiveTicket()).isNull();
+					fixture.sales.onSearch = () -> assertReceiptActions(bag, false);
+					text.postActionEvent();
+					assertThat(timer.isRunning()).isFalse();
+					assertReceiptActions(bag, true);
+					JTextField amount = named(bag, "ticketSearch.amount", JTextField.class);
+					amount.setText("10");
+					assertReceiptActions(bag, false);
+					text.postActionEvent();
+					assertReceiptActions(bag, true);
+					field(controls, "comparison", JComboBox.class).setSelectedIndex(4);
+					assertReceiptActions(bag, false);
+					key(text, "DOWN");
+					assertReceiptActions(bag, true);
+					named(bag, "ticketSearch.type", JComboBox.class).setSelectedIndex(1);
+					assertReceiptActions(bag, false);
+					text.postActionEvent();
+					assertReceiptActions(bag, false); // no refund result
+					named(bag, "ticketSearch.clear", JButton.class).doClick(0);
+					assertReceiptActions(bag, true);
+					text.setText("no-such-product");
+					assertReceiptActions(bag, false);
+					text.postActionEvent();
+					assertReceiptActions(bag, false);
+					fixture.sales.fail = false;
+					fixture.sales.failRecent = true;
+					named(bag, "ticketSearch.clear", JButton.class).doClick(0);
+					assertEmpty(bag, table, "ticketsearch.error");
+					fixture.sales.failRecent = false;
+					named(bag, "ticketSearch.clear", JButton.class).doClick(0);
+					assertReceiptActions(bag, true);
+					search(text, "VAL10");
+					fixture.sales.fail = true;
+					text.setText("VAL");
+					assertReceiptActions(bag, false);
+					text.postActionEvent();
+					assertReceiptActions(bag, false);
+				} finally {
+					bag.deactivate();
+				}
+			});
+		}
+	}
+
+	@Test
+	void editingAfterPendingSearchReplacesOriginalDespiteLateHiddenCardSearch() throws Exception {
+		try (Fixture fixture = new Fixture()) {
+			JTicketsBagTicket[] bag = new JTicketsBagTicket[1];
+			TicketInfo[] original = new TicketInfo[1];
+			CountDownLatch lateSearchDispatched = new CountDownLatch(1);
+			Timer[] settled = new Timer[1];
+			try {
+				SwingUtilities.invokeAndWait(() -> {
+					bag[0] = fixture.bag();
+					bag[0].activate();
+					JTextField text = named(bag[0], "ticketSearch.text", JTextField.class);
+					TicketSearchPanel controls = field(bag[0], "ticketSearch", TicketSearchPanel.class);
+					Timer searchTimer = field(controls, "timer", Timer.class);
+					text.setText("VAL10");
+					field(bag[0], "m_jEdit", JButton.class).doClick(0);
+					assertThat(field(bag[0], "m_ticketCopy", TicketInfo.class)).isNull();
+					text.postActionEvent();
+					original[0] = current(bag[0]);
+					// Model an already-scheduled timer when Edit enters authorization.
+					searchTimer.restart();
+					field(bag[0], "m_jEdit", JButton.class).doClick(0);
+					assertThat(searchTimer.isRunning()).isFalse();
+					assertThat(field(bag[0], "m_ticketCopy", TicketInfo.class)).isSameAs(original[0]);
+					assertReceiptActions(bag[0], false);
+					// Hidden CardLayout children remain live. A late programmatic change
+					// must not discard the original baseline or the active correction.
+					text.setText("no-such-product");
+					assertThat(searchTimer.isRunning()).isTrue();
+					settled[0] = new Timer(500, event -> lateSearchDispatched.countDown());
+					settled[0].setRepeats(false);
+					settled[0].start();
+				});
+				assertThat(lateSearchDispatched.await(5, TimeUnit.SECONDS)).isTrue();
+				SwingUtilities.invokeAndWait(() -> {
+					try {
+						assertThat(field(bag[0], "m_ticketCopy", TicketInfo.class)).isSameAs(original[0]);
+						var editor = field(bag[0], "m_panelticketedit", JPanelTicketEdits.class);
+						TicketInfo correction = editor.getActiveTicket();
+						assertThat(correction).isNotNull();
+						bag[0].scanReceipt(ReceiptBarcode.encode(fixture.first));
+						assertThat(field(bag[0], "m_ticketCopy", TicketInfo.class)).isSameAs(original[0]);
+						correction.getLine(0).setPrice(7);
+						correction.getPayments().clear();
+						correction.getPayments().add(new PaymentInfoCash(correction.getTotal(), correction.getTotal()));
+						bag[0].saveTicket(correction, "0", null);
+						TicketInfo saved = fixture.sales.loadTicket(original[0].getTicketType(),
+								original[0].getTicketId());
+						assertThat(saved.getId()).isEqualTo(correction.getId()).isNotEqualTo(original[0].getId());
+						assertThat(saved.getTotal()).isEqualTo(correction.getTotal());
+						try (var sql = fixture.session.getConnection().createStatement()) {
+							for (String table : List.of("TICKETS", "RECEIPTS"))
+								try (var rows = sql.executeQuery("SELECT COUNT(*) FROM " + table)) {
+									assertThat(rows.next()).isTrue();
+									assertThat(rows.getInt(1)).as("no extra " + table).isEqualTo(2);
+								}
+						}
+						bag[0].afterPayment();
+						assertThat(field(bag[0], "m_ticketCopy", TicketInfo.class)).isNull();
+						assertThat(editor.getActiveTicket()).isNull();
+						assertThat(field(bag[0], "m_jRecentTickets", JTable.class).getRowCount()).isZero();
+						assertReceiptActions(bag[0], false);
+						named(bag[0], "ticketSearch.clear", JButton.class).doClick(0);
+						assertReceiptActions(bag[0], true);
+					} catch (Exception exception) {
+						throw new AssertionError(exception);
+					}
+				});
+			} finally {
+				SwingUtilities.invokeAndWait(() -> {
+					if (settled[0] != null)
+						settled[0].stop();
+					if (bag[0] != null)
+						bag[0].deactivate();
+				});
+			}
+		}
+	}
+
+	@Test
+	void editAndRefundStopTimerBeforeSupervisorAuthorizationAndCancelKeepsReceipt() throws Exception {
+		try (Fixture fixture = new Fixture()) {
+			SwingUtilities.invokeAndWait(() -> {
+				JTicketsBagTicket bag = fixture.bag();
+				try {
+					bag.activate();
+					fixture.user.setSellerSession(true);
+					Timer searchTimer = field(field(bag, "ticketSearch", TicketSearchPanel.class), "timer",
+							Timer.class);
+					for (String action : List.of("m_jEdit", "m_jRefund")) {
+						TicketInfo original = current(bag);
+						var failure = new AtomicReference<Throwable>();
+						var dialogs = new AtomicInteger();
+						searchTimer.restart();
+						SwingUtilities.invokeLater(() -> {
+							try {
+								assertThat(searchTimer.isRunning()).isFalse();
+								assertThat(current(bag)).isSameAs(original);
+							} catch (Throwable exception) {
+								failure.set(exception);
+							} finally {
+								for (Window window : Window.getWindows())
+									if (window instanceof JDialog && window.isShowing()) {
+										dialogs.incrementAndGet();
+										window.dispatchEvent(new java.awt.event.WindowEvent(window,
+												java.awt.event.WindowEvent.WINDOW_CLOSING));
+									}
+							}
+						});
+						field(bag, action, JButton.class).doClick(0);
+						assertThat(failure.get()).isNull();
+						assertThat(dialogs).hasValue(1);
+						assertThat(current(bag)).isSameAs(original);
+						assertThat(field(bag, "m_ticketCopy", TicketInfo.class)).isNull();
+						assertReceiptActions(bag, true);
+					}
+				} finally {
+					bag.deactivate();
+				}
+			});
+		}
+	}
+
+	@Test
 	void translatedInlineControlsFitAndRenderAtSupportedSizesAndScales() throws Exception {
 		Locale locale = Locale.getDefault();
 		LookAndFeel look = UIManager.getLookAndFeel();
@@ -174,6 +369,11 @@ class TicketSearchUiTest {
 										toggle.doClick(0);
 										layout(bag);
 										capture(bag, language + (dark ? "-dark" : "-light") + "-search");
+										text.setText("VAL10 ");
+										assertReceiptActions(bag, false);
+										capture(bag, language + (dark ? "-dark" : "-light") + "-pending");
+										text.postActionEvent();
+										assertReceiptActions(bag, true);
 										toggle.doClick(0);
 									}
 								}
@@ -204,6 +404,11 @@ class TicketSearchUiTest {
 		for (String name : List.of("m_jEdit", "m_jRefund", "m_jPrint", "m_jGiftPrint"))
 			assertThat(field(bag, name, JButton.class).isEnabled()).as(name).isFalse();
 		assertThat(named(bag, "ticketSearch.status", JLabel.class).getText()).isEqualTo(AppLocal.getIntString(status));
+	}
+
+	private static void assertReceiptActions(JTicketsBagTicket bag, boolean enabled) {
+		for (String name : List.of("m_jEdit", "m_jRefund", "m_jPrint", "m_jGiftPrint"))
+			assertThat(field(bag, name, JButton.class).isEnabled()).as(name).isEqualTo(enabled);
 	}
 
 	private static void search(JTextField text, String value) {
@@ -292,11 +497,23 @@ class TicketSearchUiTest {
 
 	private static class FailingSales extends DataLogicSales {
 		boolean fail;
+		boolean failRecent;
+		int searches;
+		Runnable onSearch = () -> {
+		};
 		@Override
 		public List<FindTicketsInfo> searchTickets(TicketSearchFilter filter) throws BasicException {
+			searches++;
+			onSearch.run();
 			if (fail)
 				throw new BasicException("Simulated search failure");
 			return super.searchTickets(filter);
+		}
+		@Override
+		public List getRecentTickets(int type, int max) throws BasicException {
+			if (failRecent)
+				throw new BasicException("Simulated recent-list fallback failure");
+			return super.getRecentTickets(type, max);
 		}
 	}
 
@@ -308,6 +525,7 @@ class TicketSearchUiTest {
 		final AppView app;
 		final TicketInfo first;
 		final TicketInfo second;
+		final AppUser user;
 
 		Fixture() throws Exception {
 			String url = "jdbc:derby:memory:ticketSearchUi" + UUID.randomUUID() + ";create=true";
@@ -322,7 +540,7 @@ class TicketSearchUiTest {
 			}
 			first = sale(1);
 			second = sale(2);
-			var user = new AppUser("0", "Administrator", "", null, "0", null);
+			user = new AppUser("0", "Administrator", "", null, "0", null);
 			user.fillPermissions(system);
 			AppUserView userView = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
 					new Class<?>[]{AppUserView.class}, (proxy, method, args) -> user);
@@ -357,7 +575,14 @@ class TicketSearchUiTest {
 			return new JTicketsBagTicket(app, new JPanelTicketEdits() {
 				@Override
 				public void setActiveTicket(TicketInfo ticket, Object extension) {
-					// The receipt-list test does not mount the separate sales editor.
+					// Keep the real edit/list state without mounting the catalog.
+					m_oTicket = ticket;
+				}
+				@Override
+				public void showCatalog() {
+				}
+				@Override
+				public void showRefundLines(List lines) {
 				}
 			});
 		}

@@ -21,6 +21,8 @@ La cerca consulta tot l'historial del tipus de tiquet seleccionat. Per defecte e
 
 Amb un clic o les fletxes pots recórrer els resultats i veure el tiquet a la dreta, sense doble clic ni cap finestra de selecció. Des del camp de cerca, prem **Avall** per passar als resultats.
 
+Quan canvies la cerca o un filtre, els botons del tiquet queden deshabilitats fins que s'han actualitzat els resultats i hi ha un tiquet seleccionat. Si no hi ha resultats o la cerca falla, continuen deshabilitats.
+
 **Filtres** desplega les opcions de dates, vendes/devolucions i import total. Plegar-les no les desactiva: el botó indica **Filtres (actius)**. **Neteja la cerca** esborra el text i els filtres i recupera les vendes recents. Si només esborres el text, es mantenen els filtres opcionals.
 
 ## Fer una devolució

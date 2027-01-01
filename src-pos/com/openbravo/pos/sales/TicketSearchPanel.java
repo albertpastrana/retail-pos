@@ -36,12 +36,14 @@ final class TicketSearchPanel extends JPanel {
 					QBFCompareEnum.COMP_LESS, QBFCompareEnum.COMP_GREATEROREQUALS, QBFCompareEnum.COMP_LESSOREQUALS});
 	private final JTextField amount = new JTextField(9);
 	private final Timer timer;
+	private final Runnable searchPending;
 	private LocalDate start;
 	private LocalDate end;
 	private boolean resetting;
 
-	TicketSearchPanel(Runnable search, Runnable selectResults) {
+	TicketSearchPanel(Runnable search, Runnable selectResults, Runnable searchPending) {
 		super(new BorderLayout(8, 8));
+		this.searchPending = searchPending;
 		setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
 		timer = new Timer(300, event -> search.run());
 		timer.setRepeats(false);
@@ -225,6 +227,7 @@ final class TicketSearchPanel extends JPanel {
 
 	private void changed() {
 		if (!resetting) {
+			searchPending.run();
 			String query = text.getText().trim();
 			if (ReceiptBarcode.isReceiptBarcode(query) && type.getSelectedIndex() != ReceiptBarcode.type(query))
 				type.setSelectedIndex(ReceiptBarcode.type(query));
