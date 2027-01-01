@@ -1,7 +1,6 @@
 package com.openbravo.pos.forms;
 
 import com.openbravo.basic.BasicException;
-import com.openbravo.pos.util.HiDpiIcon;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -36,10 +35,10 @@ import javax.swing.event.DocumentListener;
 
 public class JPanelWelcome extends JPanel implements JPanelView, BeanFactoryApp {
 
-	private static final Color BACKGROUND = new Color(245, 241, 234);
-	private static final Color TEXT = new Color(36, 28, 20);
-	private static final Color MUTED = new Color(107, 97, 84);
-	private static final Color BORDER = new Color(150, 137, 111);
+	private final Color BACKGROUND = com.openbravo.pos.theme.RetailPOSColors.surface0();
+	private final Color TEXT = com.openbravo.pos.theme.RetailPOSColors.ink();
+	private final Color MUTED = com.openbravo.pos.theme.RetailPOSColors.inkMuted();
+	private final Color BORDER = com.openbravo.pos.theme.RetailPOSColors.border();
 
 	private AppView app;
 	private JTextField search;
@@ -314,7 +313,7 @@ public class JPanelWelcome extends JPanel implements JPanelView, BeanFactoryApp 
 				: app.getAppUserView().getTaskAction(entry.taskName);
 		JPanel wrapper = new JPanel(new BorderLayout());
 		wrapper.setOpaque(false);
-		WorkflowCard button = new WorkflowCard(new HiDpiIcon(JPanelWelcome.class.getResource(entry.icon)),
+		WorkflowCard button = new WorkflowCard(com.openbravo.pos.util.PosIcons.resource(entry.icon),
 				AppLocal.getIntString(entry.labelKey), AppLocal.getIntString(entry.hintKey), action);
 		wrapper.add(button, BorderLayout.CENTER);
 		return wrapper;

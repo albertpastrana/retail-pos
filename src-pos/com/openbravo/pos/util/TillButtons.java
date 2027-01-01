@@ -21,11 +21,9 @@ package com.openbravo.pos.util;
 
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Image;
 import java.awt.Insets;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
-import javax.swing.ImageIcon;
 import javax.swing.SwingConstants;
 
 /**
@@ -38,22 +36,19 @@ public class TillButtons {
 
 	public static final int ICON_SIZE = 32;
 
-	// Icons are built at twice the size they show at, so HiDpiIcon can map them
-	// onto the device pixels of a 2x display instead of interpolating them up.
+	// Retained for staff avatars and customized raster artwork only.
+	// Built-in action icons render directly from SVG at ICON_SIZE.
 	public static final int ICON_SOURCE_SIZE = 2 * ICON_SIZE;
 
 	private static final int BUTTON_SIZE = 56;
 
 	private static final int TEXT_MARGIN = 6;
 
-	private static final ThumbNailBuilder ICONS = new ThumbNailBuilder(ICON_SOURCE_SIZE, ICON_SOURCE_SIZE);
-
 	private TillButtons() {
 	}
 
 	public static Icon icon(String resource) {
-		Image image = new ImageIcon(TillButtons.class.getResource(resource)).getImage();
-		return new HiDpiIcon(ICONS.getThumbNail(image));
+		return PosIcons.resource(resource, ICON_SIZE);
 	}
 
 	public static void labelUnderIcon(AbstractButton button, String text) {

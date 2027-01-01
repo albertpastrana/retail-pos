@@ -43,6 +43,7 @@ class StockSessionRepositoryTest {
 			sql.execute(
 					"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,STATUS) VALUES ('request-1','p1','ORDERED')");
 			sql.execute("CREATE TABLE ROLES (ID VARCHAR(255),PERMISSIONS BLOB)");
+			sql.execute("CREATE TABLE RESOURCES (NAME VARCHAR(255),CONTENT BLOB)");
 			sql.execute("CREATE TABLE TICKETS (ID VARCHAR(255) PRIMARY KEY)");
 			try (PreparedStatement role = c.prepareStatement("INSERT INTO ROLES VALUES ('0',?)")) {
 				role.setBytes(1,

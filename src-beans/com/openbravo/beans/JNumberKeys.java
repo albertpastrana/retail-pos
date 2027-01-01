@@ -315,7 +315,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		setLayout(new java.awt.GridBagLayout());
 
 		setBorder(new javax.swing.border.EmptyBorder(new java.awt.Insets(5, 5, 5, 5)));
-		m_jCE.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnce.png")));
+		m_jCE.setText("CE");
 		m_jCE.setFocusPainted(false);
 		m_jCE.setFocusable(false);
 		m_jCE.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -329,7 +329,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.weighty = 1.0;
 		add(m_jCE, gridBagConstraints);
 
-		m_jMultiply.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnmult.png")));
+		m_jMultiply.setText("×");
 		m_jMultiply.setFocusPainted(false);
 		m_jMultiply.setFocusable(false);
 		m_jMultiply.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -343,7 +343,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(0, 5, 0, 0);
 		add(m_jMultiply, gridBagConstraints);
 
-		m_jMinus.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnminus.png")));
+		m_jMinus.setText("−");
 		m_jMinus.setFocusPainted(false);
 		m_jMinus.setFocusable(false);
 		m_jMinus.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -357,7 +357,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(0, 5, 0, 0);
 		add(m_jMinus, gridBagConstraints);
 
-		m_jPlus.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnplus.png")));
+		m_jPlus.setText("+");
 		m_jPlus.setFocusPainted(false);
 		m_jPlus.setFocusable(false);
 		m_jPlus.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -372,7 +372,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jPlus, gridBagConstraints);
 
-		m_jKey9.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn9.png")));
+		m_jKey9.setText("9");
 		m_jKey9.setFocusPainted(false);
 		m_jKey9.setFocusable(false);
 		m_jKey9.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -386,7 +386,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey9, gridBagConstraints);
 
-		m_jKey8.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn8.png")));
+		m_jKey8.setText("8");
 		m_jKey8.setFocusPainted(false);
 		m_jKey8.setFocusable(false);
 		m_jKey8.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -400,7 +400,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey8, gridBagConstraints);
 
-		m_jKey7.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn7.png")));
+		m_jKey7.setText("7");
 		m_jKey7.setFocusPainted(false);
 		m_jKey7.setFocusable(false);
 		m_jKey7.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -414,7 +414,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		add(m_jKey7, gridBagConstraints);
 
-		m_jKey4.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn4.png")));
+		m_jKey4.setText("4");
 		m_jKey4.setFocusPainted(false);
 		m_jKey4.setFocusable(false);
 		m_jKey4.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -428,7 +428,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		add(m_jKey4, gridBagConstraints);
 
-		m_jKey5.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn5.png")));
+		m_jKey5.setText("5");
 		m_jKey5.setFocusPainted(false);
 		m_jKey5.setFocusable(false);
 		m_jKey5.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -442,7 +442,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey5, gridBagConstraints);
 
-		m_jKey6.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn6.png")));
+		m_jKey6.setText("6");
 		m_jKey6.setFocusPainted(false);
 		m_jKey6.setFocusable(false);
 		m_jKey6.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -456,7 +456,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey6, gridBagConstraints);
 
-		m_jKey3.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn3.png")));
+		m_jKey3.setText("3");
 		m_jKey3.setFocusPainted(false);
 		m_jKey3.setFocusable(false);
 		m_jKey3.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -470,7 +470,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey3, gridBagConstraints);
 
-		m_jKey2.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn2.png")));
+		m_jKey2.setText("2");
 		m_jKey2.setFocusPainted(false);
 		m_jKey2.setFocusable(false);
 		m_jKey2.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -484,7 +484,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKey2, gridBagConstraints);
 
-		m_jKey1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn1.png")));
+		m_jKey1.setText("1");
 		m_jKey1.setFocusPainted(false);
 		m_jKey1.setFocusable(false);
 		m_jKey1.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -498,7 +498,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		add(m_jKey1, gridBagConstraints);
 
-		m_jKey0.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btn0.png")));
+		m_jKey0.setText("0");
 		m_jKey0.setFocusPainted(false);
 		m_jKey0.setFocusable(false);
 		m_jKey0.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -513,7 +513,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		add(m_jKey0, gridBagConstraints);
 
-		m_jKeyDot.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btndot.png")));
+		m_jKeyDot.setText(String.valueOf(java.text.DecimalFormatSymbols.getInstance().getDecimalSeparator()));
 		m_jKeyDot.setFocusPainted(false);
 		m_jKeyDot.setFocusable(false);
 		m_jKeyDot.setMargin(new java.awt.Insets(8, 16, 8, 16));
@@ -527,7 +527,7 @@ public class JNumberKeys extends javax.swing.JPanel {
 		gridBagConstraints.insets = new java.awt.Insets(5, 5, 0, 0);
 		add(m_jKeyDot, gridBagConstraints);
 
-		m_jEquals.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/btnequals.png")));
+		m_jEquals.setText("=");
 		m_jEquals.setFocusPainted(false);
 		m_jEquals.setFocusable(false);
 		m_jEquals.setMargin(new java.awt.Insets(8, 16, 8, 16));

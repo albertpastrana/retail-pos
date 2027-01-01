@@ -72,7 +72,7 @@ public class JTicketsBagSimple extends JTicketsBag {
 
 		setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
 
-		m_jDelTicket.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/editdelete.png")));
+		m_jDelTicket.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/editdelete.png"));
 		m_jDelTicket.setFocusPainted(false);
 		m_jDelTicket.setFocusable(false);
 		m_jDelTicket.setMargin(new java.awt.Insets(8, 14, 8, 14));

@@ -359,7 +359,7 @@ public class JProductLineEdit extends javax.swing.JDialog {
 
 		jPanel1.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
 
-		m_jButtonOK.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_ok.png"))); // NOI18N
+		m_jButtonOK.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_ok.png")); // NOI18N
 		m_jButtonOK.setText(AppLocal.getIntString("button.savechanges")); // NOI18N
 		m_jButtonOK.setFocusPainted(false);
 		m_jButtonOK.setFocusable(false);
@@ -370,8 +370,7 @@ public class JProductLineEdit extends javax.swing.JDialog {
 				m_jButtonOKActionPerformed(evt);
 			}
 		});
-		m_jButtonCancel
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
+		m_jButtonCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_cancel.png")); // NOI18N
 		m_jButtonCancel.setText(AppLocal.getIntString("button.canceledit")); // NOI18N
 		m_jButtonCancel.setFocusPainted(false);
 		m_jButtonCancel.setFocusable(false);

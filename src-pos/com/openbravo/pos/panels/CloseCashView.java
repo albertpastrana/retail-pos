@@ -327,36 +327,23 @@ final class CloseCashView extends JPanel {
 	 * Vector status/refund marks avoid missing Unicode glyphs in the bundled fonts.
 	 */
 	private static final class MarkIcon implements Icon {
-		private final int kind;
+		private final Icon delegate;
 		MarkIcon(int kind) {
-			this.kind = kind;
+			delegate = PosIcons.glyph(switch (kind) {
+				case 0 -> "check";
+				case 1 -> "x";
+				case 2 -> "undo-2";
+				default -> throw new IllegalArgumentException("Unknown cash status icon: " + kind);
+			}, 16);
 		}
 		public int getIconWidth() {
-			return com.formdev.flatlaf.util.UIScale.scale(16);
+			return delegate.getIconWidth();
 		}
 		public int getIconHeight() {
 			return getIconWidth();
 		}
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.translate(x, y);
-			g.scale(getIconWidth() / 16.0, getIconHeight() / 16.0);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(component.getForeground());
-			g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			if (kind == 0) {
-				g.drawLine(3, 8, 6, 11);
-				g.drawLine(6, 11, 13, 4);
-			} else if (kind == 1) {
-				g.drawLine(4, 4, 12, 12);
-				g.drawLine(4, 12, 12, 4);
-			} else {
-				g.drawLine(6, 3, 2, 7);
-				g.drawLine(2, 7, 6, 11);
-				g.drawLine(2, 7, 10, 7);
-				g.drawArc(6, 7, 8, 7, -90, 180);
-			}
-			g.dispose();
+			delegate.paintIcon(component, graphics, x, y);
 		}
 	}
 

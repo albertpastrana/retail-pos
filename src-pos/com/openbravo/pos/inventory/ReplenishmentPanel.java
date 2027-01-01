@@ -447,29 +447,12 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		};
 	}
 	private static javax.swing.Icon moreIcon() {
-		return new javax.swing.Icon() {
-			@Override
-			public int getIconWidth() {
-				return 18;
-			}
-			@Override
-			public int getIconHeight() {
-				return 18;
-			}
-			@Override
-			public void paintIcon(Component component, java.awt.Graphics graphics, int x, int y) {
-				java.awt.Graphics2D g = (java.awt.Graphics2D) graphics.create();
-				g.setColor(RetailPOSColors.ink());
-				g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
-						java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-				for (int dot = 0; dot < 3; dot++)
-					g.fillOval(x + 2 + dot * 6, y + 7, 4, 4);
-				g.dispose();
-			}
-		};
+		return PosIcons.glyph("ellipsis", 18);
 	}
 	private static javax.swing.Icon selectionIcon(boolean checked, boolean mixed) {
 		return new javax.swing.Icon() {
+			private final javax.swing.Icon mark = PosIcons.glyph(mixed ? "minus" : "check", 16).setColorFilter(
+					new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(ignored -> RetailPOSColors.onBrand()));
 			@Override
 			public int getIconWidth() {
 				return 18;
@@ -487,20 +470,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				g.fillRoundRect(x, y, 17, 17, 4, 4);
 				g.setColor(checked || mixed ? RetailPOSColors.brand() : RetailPOSColors.border());
 				g.drawRoundRect(x, y, 17, 17, 4, 4);
-				if (checked || mixed) {
-					g.setColor(RetailPOSColors.onBrand());
-					g.setStroke(new java.awt.BasicStroke(2f, java.awt.BasicStroke.CAP_ROUND,
-							java.awt.BasicStroke.JOIN_ROUND));
-					if (mixed)
-						g.drawLine(x + 5, y + 9, x + 12, y + 9);
-					else {
-						java.awt.geom.Path2D path = new java.awt.geom.Path2D.Float();
-						path.moveTo(x + 4, y + 9);
-						path.lineTo(x + 7, y + 12);
-						path.lineTo(x + 13, y + 5);
-						g.draw(path);
-					}
-				}
+				if (checked || mixed)
+					mark.paintIcon(component, g, x + 1, y + 1);
 				g.dispose();
 			}
 		};
@@ -2530,7 +2501,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private JPanel createDetail() {
 		JPanel detail = new JPanel(new BorderLayout(8, 8));
 		detail.setBorder(BorderFactory.createEmptyBorder(16, 12, 16, 12));
-		closeDetail = new JButton("×");
+		closeDetail = new JButton(PosIcons.glyph("x", 20));
 		closeDetail.setName("replenishment.closeDetail");
 		styleGhost(closeDetail);
 		closeDetail.setFont(RetailPOSTheme.MANROPE_MEDIUM.deriveFont(20f));
@@ -2960,7 +2931,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		menu.setName("replenishment.statusMenu");
 		for (String status : new String[]{"PENDING", "ORDERED", "RECEIVED", "DELIVERED"}) {
 			boolean current = editingEntry != null && status.equals(editingEntry.status);
-			JMenuItem item = new JMenuItem((current ? "✓  " : "    ") + statusLabel(status));
+			JMenuItem item = new JMenuItem(statusLabel(status), current ? PosIcons.glyph("check", 16) : null);
 			item.setName("replenishment.status." + status);
 			boolean blocked = "DELIVERED".equals(status) && editingEntry != null && editingEntry.customerId == null
 					&& formCustomer == null;

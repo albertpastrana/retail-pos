@@ -22,7 +22,6 @@ package com.openbravo.pos.forms;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.awt.event.*;
-import java.awt.geom.Path2D;
 import java.io.IOException;
 import java.net.URI;
 import java.text.DateFormat;
@@ -571,10 +570,14 @@ public class JRootApp extends JPanel implements AppView {
 	}
 
 	private static class ModeIcon implements Icon {
-		private final boolean sales;
+		private final Icon delegate;
 
 		ModeIcon(boolean sales) {
-			this.sales = sales;
+			delegate = (sales
+					? com.openbravo.pos.util.PosIcons.sales().derive(28, 28)
+					: com.openbravo.pos.util.PosIcons.glyph("sliders-horizontal", 28))
+					.setColorFilter(new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(
+							ignored -> sales ? RetailPOSColors.onBrand() : RetailPOSColors.ink()));
 		}
 
 		@Override
@@ -589,45 +592,13 @@ public class JRootApp extends JPanel implements AppView {
 
 		@Override
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.translate(x + (sales ? 2 : 0), y + (sales ? 2 : 0));
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(sales ? RetailPOSColors.onBrand() : RetailPOSColors.ink());
-			g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			if (sales) {
-				// Same 24x24 basket silhouette as the wireframe SVG. Keep the curved
-				// handle and the tapered body inside the icon's 28x28 paint bounds.
-				Path2D.Double basket = new Path2D.Double();
-				basket.moveTo(4, 7);
-				basket.lineTo(20, 7);
-				basket.lineTo(18.6, 17.2);
-				basket.curveTo(18.45, 18.25, 17.65, 19, 16.6, 19);
-				basket.lineTo(7.4, 19);
-				basket.curveTo(6.35, 19, 5.55, 18.25, 5.4, 17.2);
-				basket.closePath();
-				g.draw(basket);
-				Path2D.Double handle = new Path2D.Double();
-				handle.moveTo(9, 7);
-				handle.lineTo(9, 5.5);
-				handle.curveTo(9, 3.85, 10.35, 2.5, 12, 2.5);
-				handle.curveTo(13.65, 2.5, 15, 3.85, 15, 5.5);
-				handle.lineTo(15, 7);
-				g.draw(handle);
-			} else {
-				for (int row = 0; row < 3; row++) {
-					int cy = 7 + row * 7;
-					g.drawLine(3, cy, 25, cy);
-					g.setColor(RetailPOSColors.surface100());
-					g.fillOval(row == 1 ? 15 : 7, cy - 4, 8, 8);
-					g.setColor(RetailPOSColors.ink());
-					g.drawOval(row == 1 ? 15 : 7, cy - 4, 8, 8);
-				}
-			}
-			g.dispose();
+			delegate.paintIcon(component, graphics, x, y);
 		}
 	}
 
 	private static class ExitIcon implements Icon {
+		private final Icon delegate = com.openbravo.pos.util.PosIcons.logOut().derive(20, 20).setColorFilter(
+				new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(ignored -> RetailPOSColors.dangerText()));
 		@Override
 		public int getIconWidth() {
 			return 20;
@@ -640,32 +611,12 @@ public class JRootApp extends JPanel implements AppView {
 
 		@Override
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.translate(x, y);
-			g.scale(20.0 / 24, 20.0 / 24);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(RetailPOSColors.danger());
-			g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			Path2D.Double door = new Path2D.Double();
-			door.moveTo(10, 4);
-			door.lineTo(6, 4);
-			door.curveTo(4.9, 4, 4, 4.9, 4, 6);
-			door.lineTo(4, 18);
-			door.curveTo(4, 19.1, 4.9, 20, 6, 20);
-			door.lineTo(10, 20);
-			g.draw(door);
-			Path2D.Double arrow = new Path2D.Double();
-			arrow.moveTo(15, 8);
-			arrow.lineTo(19, 12);
-			arrow.lineTo(15, 16);
-			arrow.moveTo(19, 12);
-			arrow.lineTo(9, 12);
-			g.draw(arrow);
-			g.dispose();
+			delegate.paintIcon(component, graphics, x, y);
 		}
 	}
 
 	private static class BackIcon implements Icon {
+		private final Icon delegate = com.openbravo.pos.util.PosIcons.glyph("chevron-left", 20);
 		@Override
 		public int getIconWidth() {
 			return 20;
@@ -678,18 +629,7 @@ public class JRootApp extends JPanel implements AppView {
 
 		@Override
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			Graphics2D g = (Graphics2D) graphics.create();
-			g.translate(x, y);
-			g.scale(20.0 / 24, 20.0 / 24);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(RetailPOSColors.ink());
-			g.setStroke(new BasicStroke(2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			Path2D.Double arrow = new Path2D.Double();
-			arrow.moveTo(15, 5);
-			arrow.lineTo(8, 12);
-			arrow.lineTo(15, 19);
-			g.draw(arrow);
-			g.dispose();
+			delegate.paintIcon(component, graphics, x, y);
 		}
 	}
 
@@ -722,20 +662,11 @@ public class JRootApp extends JPanel implements AppView {
 			g.dispose();
 			super.paintComponent(graphics);
 			if (chevron) {
-				Graphics2D arrow = (Graphics2D) graphics.create();
-				arrow.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-				arrow.setColor(primary ? RetailPOSColors.onBrand() : RetailPOSColors.inkMuted());
-				arrow.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-				int center = getHeight() / 2;
-				if (getComponentOrientation().isLeftToRight()) {
-					int x = getWidth() - 27;
-					arrow.drawLine(x, center - 6, x + 6, center);
-					arrow.drawLine(x + 6, center, x, center + 6);
-				} else {
-					arrow.drawLine(27, center - 6, 21, center);
-					arrow.drawLine(21, center, 27, center + 6);
-				}
-				arrow.dispose();
+				boolean ltr = getComponentOrientation().isLeftToRight();
+				com.openbravo.pos.util.PosIcons.glyph(ltr ? "chevron-right" : "chevron-left", 20)
+						.setColorFilter(new com.formdev.flatlaf.extras.FlatSVGIcon.ColorFilter(
+								ignored -> primary ? RetailPOSColors.onBrand() : RetailPOSColors.inkMuted()))
+						.paintIcon(this, graphics, ltr ? getWidth() - 31 : 11, (getHeight() - 20) / 2);
 			}
 		}
 	}

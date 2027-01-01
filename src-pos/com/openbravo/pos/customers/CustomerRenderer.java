@@ -29,7 +29,7 @@ public class CustomerRenderer extends DefaultListCellRenderer {
 	/** Creates a new instance of ProductRenderer */
 	public CustomerRenderer() {
 
-		icocustomer = new ImageIcon(getClass().getClassLoader().getResource("com/openbravo/images/kdmconfig.png"));
+		icocustomer = com.openbravo.pos.util.PosIcons.resource("com/openbravo/images/kdmconfig.png");
 	}
 
 	@Override

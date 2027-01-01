@@ -88,7 +88,7 @@ public class JCatalog extends JPanel implements ListSelectionListener, CatalogSe
 		buttonwidth = Math.max(144, width);
 		buttonheight = Math.max(100, height);
 
-		tnbcat = new ThumbNailBuilder(32, 32, "com/openbravo/images/folder_yellow.png");
+		tnbcat = new ThumbNailBuilder(32, 32);
 		tnbbutton = new ThumbNailBuilder(40, 30);
 	}
 
@@ -488,7 +488,9 @@ public class JCatalog extends JPanel implements ListSelectionListener, CatalogSe
 			super.getListCellRendererComponent(list, null, index, isSelected, cellHasFocus);
 			CategoryInfo cat = (CategoryInfo) value;
 			setText(cat.getName());
-			setIcon(new ImageIcon(tnbcat.getThumbNail(cat.getImage())));
+			setIcon(cat.getImage() == null
+					? com.openbravo.pos.util.PosIcons.glyph("folder-open", 32)
+					: new ImageIcon(tnbcat.getThumbNail(cat.getImage())));
 			return this;
 		}
 	}
@@ -545,7 +547,7 @@ public class JCatalog extends JPanel implements ListSelectionListener, CatalogSe
 		jPanel3.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 5, 0, 5));
 		jPanel3.setLayout(new java.awt.GridLayout(0, 1, 0, 5));
 
-		m_jUp.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/1uparrow22.png"))); // NOI18N
+		m_jUp.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/1uparrow22.png")); // NOI18N
 		m_jUp.setFocusPainted(false);
 		m_jUp.setFocusable(false);
 		m_jUp.setMargin(new java.awt.Insets(8, 14, 8, 14));
@@ -557,7 +559,7 @@ public class JCatalog extends JPanel implements ListSelectionListener, CatalogSe
 		});
 		jPanel3.add(m_jUp);
 
-		m_jDown.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/1downarrow22.png"))); // NOI18N
+		m_jDown.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/1downarrow22.png")); // NOI18N
 		m_jDown.setFocusPainted(false);
 		m_jDown.setFocusable(false);
 		m_jDown.setMargin(new java.awt.Insets(8, 14, 8, 14));

@@ -620,7 +620,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		m_jTicketId.setRequestFocusEnabled(false);
 		m_jButtons.add(m_jTicketId);
 
-		m_jEdit.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/edit.png"))); // NOI18N
+		m_jEdit.setIcon(com.openbravo.pos.util.PosIcons.editSales().derive(16, 16)); // NOI18N
 		m_jEdit.setText(AppLocal.getIntString("button.edit")); // NOI18N
 		m_jEdit.setFocusPainted(false);
 		m_jEdit.setFocusable(false);
@@ -633,7 +633,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		});
 		m_jButtons.add(m_jEdit);
 
-		m_jRefund.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/inbox.png"))); // NOI18N
+		m_jRefund.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/inbox.png")); // NOI18N
 		m_jRefund.setText(AppLocal.getIntString("button.refund")); // NOI18N
 		m_jRefund.setFocusPainted(false);
 		m_jRefund.setFocusable(false);
@@ -646,7 +646,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		});
 		m_jButtons.add(m_jRefund);
 
-		m_jPrint.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/yast_printer.png"))); // NOI18N
+		m_jPrint.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/yast_printer.png")); // NOI18N
 		m_jPrint.setText(AppLocal.getIntString("button.print")); // NOI18N
 		m_jPrint.setFocusPainted(false);
 		m_jPrint.setFocusable(false);
@@ -659,8 +659,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		});
 		m_jButtons.add(m_jPrint);
 
-		m_jGiftPrint
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/yast_printer.png"))); // NOI18N
+		m_jGiftPrint.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/yast_printer.png")); // NOI18N
 		m_jGiftPrint.setText(AppLocal.getIntString("button.giftreceipt")); // NOI18N
 		m_jGiftPrint.setFocusPainted(false);
 		m_jGiftPrint.setFocusable(false);
@@ -707,7 +706,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		jPanel5.setBorder(javax.swing.BorderFactory.createEmptyBorder(5, 5, 5, 5));
 		jPanel5.setLayout(new java.awt.GridBagLayout());
 
-		jButton1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_ok.png"))); // NOI18N
+		jButton1.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_ok.png")); // NOI18N
 		jButton1.setFocusPainted(false);
 		jButton1.setFocusable(false);
 		jButton1.setMargin(new java.awt.Insets(8, 14, 8, 14));

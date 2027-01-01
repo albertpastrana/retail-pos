@@ -151,8 +151,7 @@ public class JTicketsBagSharedList extends javax.swing.JDialog {
 		jPanel3.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
 		jPanel3.add(jPanel4);
 
-		m_jButtonCancel
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
+		m_jButtonCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_cancel.png")); // NOI18N
 		m_jButtonCancel.setText(AppLocal.getIntString("Button.Close")); // NOI18N
 		m_jButtonCancel.setFocusPainted(false);
 		m_jButtonCancel.setFocusable(false);

@@ -130,7 +130,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 
 		jPanel2.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT));
 
-		m_jButtonOK.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_ok.png"))); // NOI18N
+		m_jButtonOK.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_ok.png")); // NOI18N
 		m_jButtonOK.setText(AppLocal.getIntString("button.splitticket")); // NOI18N
 		m_jButtonOK.setFocusPainted(false);
 		m_jButtonOK.setFocusable(false);
@@ -141,8 +141,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 				m_jButtonOKActionPerformed(evt);
 			}
 		});
-		m_jButtonCancel
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/button_cancel.png"))); // NOI18N
+		m_jButtonCancel.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/button_cancel.png")); // NOI18N
 		m_jButtonCancel.setText(AppLocal.getIntString("button.cancelsplit")); // NOI18N
 		m_jButtonCancel.setFocusPainted(false);
 		m_jButtonCancel.setFocusable(false);
@@ -165,8 +164,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 
 		jPanel4.setLayout(new java.awt.GridBagLayout());
 
-		jBtnToRightAll
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/2rightarrow.png"))); // NOI18N
+		jBtnToRightAll.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/2rightarrow.png")); // NOI18N
 		jBtnToRightAll.setFocusPainted(false);
 		jBtnToRightAll.setFocusable(false);
 		jBtnToRightAll.setMargin(new java.awt.Insets(8, 14, 8, 14));
@@ -180,8 +178,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 		gridBagConstraints.gridy = 0;
 		jPanel4.add(jBtnToRightAll, gridBagConstraints);
 
-		jBtnToRightOne
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/1rightarrow.png"))); // NOI18N
+		jBtnToRightOne.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/1rightarrow.png")); // NOI18N
 		jBtnToRightOne.setFocusPainted(false);
 		jBtnToRightOne.setFocusable(false);
 		jBtnToRightOne.setMargin(new java.awt.Insets(8, 14, 8, 14));
@@ -196,8 +193,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		jPanel4.add(jBtnToRightOne, gridBagConstraints);
 
-		jBtnToLeftOne
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/1leftarrow.png"))); // NOI18N
+		jBtnToLeftOne.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/1leftarrow.png")); // NOI18N
 		jBtnToLeftOne.setFocusPainted(false);
 		jBtnToLeftOne.setFocusable(false);
 		jBtnToLeftOne.setMargin(new java.awt.Insets(8, 14, 8, 14));
@@ -212,8 +208,7 @@ public class ReceiptSplit extends javax.swing.JDialog {
 		gridBagConstraints.insets = new java.awt.Insets(5, 0, 0, 0);
 		jPanel4.add(jBtnToLeftOne, gridBagConstraints);
 
-		jBtnToLeftAll
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/2leftarrow.png"))); // NOI18N
+		jBtnToLeftAll.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/2leftarrow.png")); // NOI18N
 		jBtnToLeftAll.setFocusPainted(false);
 		jBtnToLeftAll.setFocusable(false);
 		jBtnToLeftAll.setMargin(new java.awt.Insets(8, 14, 8, 14));

@@ -211,8 +211,7 @@ public class JPanelConfigDatabase extends javax.swing.JPanel implements PanelCon
 
 		jLabel18.setText(AppLocal.getIntString("label.dbdriverlib")); // NOI18N
 
-		jbtnDbDriverLib
-				.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileopen.png"))); // NOI18N
+		jbtnDbDriverLib.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileopen.png")); // NOI18N
 
 		jLabel1.setText(AppLocal.getIntString("Label.DbDriver")); // NOI18N
 
@@ -287,9 +286,9 @@ public class JPanelConfigDatabase extends javax.swing.JPanel implements PanelCon
 
 		jLabelBackupDir.setText(AppLocal.getIntString("label.backupdir")); // NOI18N
 
-		jbtnBackupDir.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/fileopen.png"))); // NOI18N
+		jbtnBackupDir.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/fileopen.png")); // NOI18N
 
-		jbtnBackupNow.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/openbravo/images/ark2.png"))); // NOI18N
+		jbtnBackupNow.setIcon(com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/ark2.png")); // NOI18N
 		jbtnBackupNow.setText(AppLocal.getIntString("button.backupnow")); // NOI18N
 
 		javax.swing.GroupLayout jPanelBackupLayout = new javax.swing.GroupLayout(jPanelBackup);

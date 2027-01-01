@@ -104,13 +104,13 @@ public final class CustomerVisitPanel extends JPanel {
 		group(full, nothing, partialChoice);
 		group(cash, card, externalVoucher, paperVoucher);
 		group(voucherRefund, cashRefund, cardRefundChoice);
-		setTenderIcon(cash, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
-		setTenderIcon(card, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
+		setTenderIcon(cash, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/cash.png"));
+		setTenderIcon(card, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/vcard.png"));
 		setTenderIcon(externalVoucher, PosIcons.ticketCheck());
-		setTenderIcon(paperVoucher, new ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
-		setTenderIcon(cashRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/cash.png")));
-		setTenderIcon(cardRefundChoice, new ImageIcon(getClass().getResource("/com/openbravo/images/vcard.png")));
-		setTenderIcon(voucherRefund, new ImageIcon(getClass().getResource("/com/openbravo/images/knotes.png")));
+		setTenderIcon(paperVoucher, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/knotes.png"));
+		setTenderIcon(cashRefund, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/cash.png"));
+		setTenderIcon(cardRefundChoice, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/vcard.png"));
+		setTenderIcon(voucherRefund, com.openbravo.pos.util.PosIcons.resource("/com/openbravo/images/knotes.png"));
 		if (!user.hasPermission("payment.cash") && user.hasPermission("payment.magcard"))
 			card.setSelected(true);
 		if (!user.hasPermission("refund.paper")) {
@@ -1082,26 +1082,13 @@ public final class CustomerVisitPanel extends JPanel {
 			this.tender = tender;
 		}
 		public int getIconWidth() {
-			return Math.max(com.formdev.flatlaf.util.UIScale.scale(32), tender.getIconWidth());
+			return Math.max(32, tender.getIconWidth());
 		}
 		public int getIconHeight() {
 			return tender.getIconHeight();
 		}
 		public void paintIcon(Component component, Graphics graphics, int x, int y) {
-			if (tender instanceof ImageIcon && !(tender instanceof com.formdev.flatlaf.extras.FlatSVGIcon)) {
-				// Checkout's legacy PNG artwork is monochrome. Preserve its shape
-				// while following the current theme's ink, including dark mode.
-				var image = new java.awt.image.BufferedImage(tender.getIconWidth(), tender.getIconHeight(),
-						java.awt.image.BufferedImage.TYPE_INT_ARGB);
-				Graphics2D tint = image.createGraphics();
-				tender.paintIcon(component, tint, 0, 0);
-				tint.setComposite(AlphaComposite.SrcIn);
-				tint.setColor(UIManager.getColor("retailpos.ink"));
-				tint.fillRect(0, 0, image.getWidth(), image.getHeight());
-				tint.dispose();
-				graphics.drawImage(image, x, y, null);
-			} else
-				tender.paintIcon(component, graphics, x, y);
+			tender.paintIcon(component, graphics, x, y);
 		}
 	}
 	private boolean canReturn() {
