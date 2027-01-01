@@ -99,3 +99,15 @@ the same customer retain their pending amounts and items.
   single-ticket settlement.
 - PR CI, review approval and rebase merge are delivery gates; no deployment or
   merge to main is claimed by this local implementation record.
+
+## Integration authorisation
+
+- The user approved rebasing PR #258 onto the latest `origin/main`, force-pushing
+  the task branch and merging by rebase only after the new CI is green.
+- Initial CI on `dfdf7c10` passed both complete build runs (format, fast, Derby,
+  MySQL/PostgreSQL and check) and the website build. CodeRabbit and website
+  deployment were skipped, not failed.
+- Rebased onto fetched `origin/main` at `7ae014d1` without conflicts. `git range-diff`
+  confirms the implementation patch is unchanged (`dfdf7c10` → `c5181dcd`).
+  No unrelated worktree changes are present. Fresh post-rebase CI remains the
+  merge gate.
