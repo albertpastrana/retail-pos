@@ -3028,7 +3028,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			return;
 		draftSupplierId = id;
 		detailSupplierName.setText(supplierName(id));
-		applyDetailStep(editingEntry.status);
+		applyDetailStep("ORDERED".equals(editingEntry.status) ? "PENDING" : editingEntry.status);
 	}
 	private void chooseDetailCustomer() {
 		JCustomerFinder finder = JCustomerFinder.getCustomerFinder(this, customers);
