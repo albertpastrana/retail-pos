@@ -85,6 +85,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 	private TicketSearchPanel ticketSearch;
 	private JLabel ticketSearchStatus;
 	private JPanel ticketListPanel;
+	private boolean searchPending;
 
 	/** Creates new form JTicketsBagTicket */
 	public JTicketsBagTicket(AppView app, JPanelTicketEdits panelticket) {
@@ -270,6 +271,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 					m_jRecentTickets.setRowSelectionInterval(0, 0);
 				m_jRecentTickets.requestFocusInWindow();
 			}
+		}, () -> {
+			searchPending = true;
+			updateReceiptActions();
 		});
 		m_jOptions.add(ticketSearch, BorderLayout.SOUTH);
 
@@ -313,6 +317,13 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}
 
 	private void loadRecentTickets() {
+		ticketSearch.stop();
+		// CardLayout hides the list without removing it; late search callbacks
+		// must never discard the original receipt used by replaceTicket.
+		if (m_ticketCopy != null || m_panelticketedit.getActiveTicket() != null)
+			return;
+		searchPending = true;
+		updateReceiptActions();
 		long started = System.nanoTime();
 		RecentTicketsTableModel model = (RecentTicketsTableModel) m_jRecentTickets.getModel();
 		List<FindTicketsInfo> tickets = new ArrayList<FindTicketsInfo>();
@@ -341,6 +352,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 			}
 		} catch (BasicException e) {
 			LOGGER.log(Level.WARNING, "event=inline_ticket_search_failed", e);
+			tickets = new ArrayList<>();
 			status = AppLocal.getIntString("ticketsearch.error");
 		}
 		long queryMillis = elapsedMillis(queryStarted);
@@ -366,6 +378,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 			m_jRecentTickets.setRowSelectionInterval(0, 0);
 			selectionMillis = elapsedMillis(selectionStarted);
 		}
+		searchPending = false;
+		updateReceiptActions();
 		LOGGER.log(Level.INFO,
 				"event=recent_sales_loaded ticket_type={0} rows={1} query_ms={2} table_ms={3} selection_ms={4} total_ms={5}",
 				new Object[]{ticketSearch.directTicketType(), model.getRowCount(), queryMillis, tableMillis,
@@ -446,6 +460,8 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}
 
 	private void readTicket(int iTicketid, int iTickettype) {
+		if (m_ticketCopy != null || m_panelticketedit.getActiveTicket() != null)
+			return;
 		long started = System.nanoTime();
 		long loadStarted = System.nanoTime();
 		boolean found = false;
@@ -501,18 +517,25 @@ public class JTicketsBagTicket extends JTicketsBag {
 		}
 	}
 
-	private void printTicket() {
-		long started = System.nanoTime();
+	private boolean receiptActionsReady() {
+		return !searchPending && m_ticket != null && m_ticketCopy == null
+				&& m_panelticketedit.getActiveTicket() == null;
+	}
 
-		// imprimo m_ticket
-
+	private void updateReceiptActions() {
+		boolean ready = receiptActionsReady();
 		// Cash-state validation is performed when editing starts, after the
 		// supervisor authorization can explain why the operation is rejected.
-		m_jEdit.setEnabled(m_ticket != null && (m_ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
+		m_jEdit.setEnabled(ready && (m_ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL
 				|| m_ticket.getTicketType() == TicketInfo.RECEIPT_REFUND));
-		m_jRefund.setEnabled(m_ticket != null && m_ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL);
-		m_jPrint.setEnabled(m_ticket != null);
-		m_jGiftPrint.setEnabled(m_ticket != null);
+		m_jRefund.setEnabled(ready && m_ticket.getTicketType() == TicketInfo.RECEIPT_NORMAL);
+		m_jPrint.setEnabled(ready);
+		m_jGiftPrint.setEnabled(ready);
+	}
+
+	private void printTicket() {
+		long started = System.nanoTime();
+		updateReceiptActions();
 
 		// Este deviceticket solo tiene una impresora, la de pantalla
 		m_TP.getDevicePrinter("1").reset();
@@ -715,6 +738,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}// </editor-fold>//GEN-END:initComponents
 
 	private void m_jEditActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jEditActionPerformed
+		if (!receiptActionsReady())
+			return;
+		ticketSearch.stop();
 		try {
 			if (m_ticket == null)
 				return;
@@ -742,12 +768,13 @@ public class JTicketsBagTicket extends JTicketsBag {
 		m_TicketsBagTicketBag.showEdit();
 		m_panelticketedit.showCatalog();
 		m_panelticketedit.setActiveTicket(m_ticket.copyTicket(), null);
+		updateReceiptActions();
 
 	}// GEN-LAST:event_m_jEditActionPerformed
 
 	private void m_jPrintActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jPrintActionPerformed
 
-		if (m_ticket != null) {
+		if (receiptActionsReady()) {
 			try {
 				LoyaltyStamps.applyToTicket(m_ticket, m_App.getProperties().getProperty(LoyaltyStamps.ENABLED_KEY),
 						m_App.getProperties().getProperty(LoyaltyStamps.NAME_KEY),
@@ -768,7 +795,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}// GEN-LAST:event_m_jPrintActionPerformed
 
 	private void m_jGiftPrintActionPerformed(java.awt.event.ActionEvent evt) {
-		if (m_ticket != null) {
+		if (receiptActionsReady()) {
 			printGiftReceipt();
 		}
 	}
@@ -898,6 +925,9 @@ public class JTicketsBagTicket extends JTicketsBag {
 	}
 
 	private void m_jRefundActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_m_jRefundActionPerformed
+		if (!receiptActionsReady() || m_ticket.getTicketType() != TicketInfo.RECEIPT_NORMAL)
+			return;
+		ticketSearch.stop();
 		if (!SupervisorAuthorization.authorize(this, m_App, AppLocal.getIntString("message.authorizedrefund"))) {
 			return;
 		}
@@ -954,6 +984,7 @@ public class JTicketsBagTicket extends JTicketsBag {
 		refundticket.setPayments(m_ticket.getPayments());
 		m_panelticketedit.setActiveTicket(refundticket, null);
 		m_panelticketedit.showRefundLines(aRefundLines);
+		updateReceiptActions();
 
 	}// GEN-LAST:event_m_jRefundActionPerformed
 

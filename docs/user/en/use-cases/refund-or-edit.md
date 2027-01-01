@@ -21,6 +21,8 @@ Search covers the full history for the selected receipt type. **Sales** is selec
 
 A single click or the arrow keys lets you review results with the receipt preview on the right, without double-clicking or opening a selection window. Press **Down** from the search field to move into the results.
 
+Changing the search or a filter disables receipt actions until results have updated and a receipt is selected. If there are no results or the search fails, the actions stay disabled.
+
 **Filters** expands the date range, sales/refunds and receipt-total options. Collapsing them does not clear them: the button shows **Filters (active)**. **Clear search** removes the text and optional filters and restores recent sales. Clearing only the text keeps any optional filters.
 
 ## Refund a receipt
