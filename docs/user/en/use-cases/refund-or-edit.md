@@ -15,7 +15,7 @@ Editing requires supervisor authorisation. If the action is not available, ask a
 
 ## Find the receipt
 
-Enter the receipt number, customer or seller name, or the name or reference of a product it contains. You can also scan a product or receipt barcode into the same field. Combine words, such as a customer name and a product: every term must match.
+Enter the receipt number, customer or seller name, or the name, reference or current brand of a product it contains. You can also scan a product or receipt barcode into the same field. Combine words, such as a customer name and a brand: every term must match.
 
 Search covers the full history for the selected receipt type. **Sales** is selected by default, so refunds are excluded. To find them, expand **Filters** and select **Refunds** or **All**. Scanning a refund receipt barcode selects **Refunds** automatically.
 

@@ -43,6 +43,8 @@ class TicketSearchIT {
 					prefix + " Customer");
 			product(session, prefix + "-blue", prefix + "-REF%_!\\", prefix + " Blue Shirt O'Brien", "0098765432101");
 			product(session, prefix + "-plain", prefix + "-REFxx", prefix + " Plain Shirt", prefix + "-code");
+			String brand = prefix + "-L'Atelier%_!\\";
+			sql(session, "UPDATE PRODUCTS SET BRAND = ? WHERE ID = ?", brand, prefix + "-blue");
 			sql(session, "INSERT INTO BARCODE_TABLE (PID, CODE) VALUES (?, ?)", prefix + "-blue", prefix + "-alias");
 			sql(session, "INSERT INTO BARCODE_TABLE (PID, CODE) VALUES (?, ?)", prefix + "-blue", prefix + "-alias2");
 			receipt(session, prefix, "old", 876543210, 0, "2020-01-01 00:00:00", prefix + "-blue", 30);
@@ -67,6 +69,18 @@ class TicketSearchIT {
 				assertThat(t.getTotal()).isEqualTo(50);
 				assertThat(t.hasMultiplePayments()).isTrue();
 			});
+			assertThat(find(sales, brand, 0)).singleElement().satisfies(t -> {
+				assertThat(t.getTicketId()).isEqualTo(876543210);
+				assertThat(t.getTotal()).isEqualTo(50);
+				assertThat(t.hasMultiplePayments()).isTrue();
+			});
+			for (String query : List.of("l'aTeLiEr", brand, prefix + " Customer l'atelier", "l'atelier blue"))
+				assertThat(find(sales, query, 0)).as(query).extracting(FindTicketsInfo::getTicketId)
+						.containsExactly(876543210);
+			assertThat(find(sales, brand, 1)).extracting(FindTicketsInfo::getTotal).containsExactly(-10.0);
+			assertThat(find(sales, brand, null)).extracting(FindTicketsInfo::getTicketType).containsExactly(1, 0);
+			for (String query : List.of(prefix + "-L'Atelier_!%", "l'atelier plain", "missing-brand"))
+				assertThat(find(sales, query, null)).as(query).isEmpty();
 			for (String query : List.of("0098765432101", prefix + "-alias", prefix + "-alias2", "O'Brien",
 					prefix + "-REF%_!\\", prefix + " Customer BLUE", prefix + " Seller SHIRT Blue",
 					"876543210 " + prefix))
@@ -85,6 +99,11 @@ class TicketSearchIT {
 			for (String query : List.of(prefix + " missing", "' OR 1=1 --", "99999999999999999999", prefix + "-REF_!%"))
 				assertThat(find(sales, query, null)).as(query).isEmpty();
 			LocalDate first = LocalDate.of(2020, 1, 1);
+			assertThat(sales
+					.searchTickets(new TicketSearchFilter(brand, 0, first, first, QBFCompareEnum.COMP_EQUALS, 50.0)))
+					.extracting(FindTicketsInfo::getTicketId).containsExactly(876543210);
+			assertThat(sales.searchTickets(new TicketSearchFilter(brand, 0, first.plusDays(1), first.plusDays(1),
+					QBFCompareEnum.COMP_EQUALS, 50.0))).isEmpty();
 			assertThat(sales.searchTickets(
 					new TicketSearchFilter(prefix, 0, first, first.plusDays(1), QBFCompareEnum.COMP_EQUALS, null)))
 					.extracting(FindTicketsInfo::getTicketId).containsExactly(876543211, 876543210);
