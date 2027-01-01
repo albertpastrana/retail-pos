@@ -26,6 +26,8 @@ import com.openbravo.pos.ticket.ProductInfoExt;
 import com.openbravo.pos.ticket.TaxInfo;
 import com.openbravo.pos.ticket.TicketInfo;
 import com.openbravo.pos.ticket.TicketLineInfo;
+import com.openbravo.pos.ticket.TicketSearchFilter;
+import com.openbravo.pos.ticket.ReceiptBarcode;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -882,6 +884,89 @@ public class DataLogicSales extends BeanFactoryDataSingle {
 	}
 
 	// Tickets and Receipt list
+	/**
+	 * Search the full receipt history without joining product lines to payments:
+	 * EXISTS keeps repeated products and barcode aliases from multiplying totals.
+	 * Each term can match a different receipt attribute or contained product.
+	 */
+	public List<FindTicketsInfo> searchTickets(TicketSearchFilter filter) throws BasicException {
+		List<Object> parameters = new ArrayList<>();
+		List<Datas> types = new ArrayList<>();
+		StringBuilder where = new StringBuilder("T.TICKETTYPE IN (0, 1)");
+		if (filter.ticketType() != null) {
+			where.append(" AND T.TICKETTYPE = ?");
+			parameters.add(filter.ticketType());
+			types.add(Datas.INT);
+		}
+		for (String term : SearchTerms.split(filter.text())) {
+			where.append(" AND (");
+			if (ReceiptBarcode.isReceiptBarcode(term)) {
+				try {
+					int number = ReceiptBarcode.ticketId(term);
+					where.append("T.TICKETID = ? AND T.TICKETTYPE = ?)");
+					parameters.add(number);
+					types.add(Datas.INT);
+					parameters.add(ReceiptBarcode.type(term));
+					types.add(Datas.INT);
+					continue;
+				} catch (NumberFormatException ignored) {
+					// Out-of-range input remains text rather than failing the search.
+				}
+			}
+			// Do not cast every receipt number to text, or parse barcodes as ints.
+			if (term.matches("[0-9]{1,10}")) {
+				try {
+					int number = Integer.parseInt(term);
+					where.append("T.TICKETID = ? OR ");
+					parameters.add(number);
+					types.add(Datas.INT);
+				} catch (NumberFormatException ignored) {
+					// Long numeric product references are still ordinary text.
+				}
+			}
+			where.append(SearchTerms.containsAnyExpression(new String[]{"C.NAME", "P.NAME"}, term, parameters));
+			where.append(" OR EXISTS (SELECT 1 FROM TICKETLINES L JOIN PRODUCTS PR ON PR.ID = L.PRODUCT "
+					+ "WHERE L.TICKET = T.ID AND (");
+			where.append(SearchTerms.containsAnyExpression(new String[]{"PR.NAME", "PR.REFERENCE", "PR.CODE"}, term,
+					parameters));
+			where.append(" OR EXISTS (SELECT 1 FROM BARCODE_TABLE B WHERE B.PID = PR.ID AND ");
+			where.append(SearchTerms.containsAnyExpression(new String[]{"B.CODE"}, term, parameters));
+			where.append("))))");
+			while (types.size() < parameters.size())
+				types.add(Datas.STRING);
+		}
+		java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+		if (filter.start() != null) {
+			where.append(" AND R.DATENEW >= ?");
+			parameters.add(Date.from(filter.start().atStartOfDay(zone).toInstant()));
+			types.add(Datas.TIMESTAMP);
+		}
+		if (filter.end() != null) {
+			where.append(" AND R.DATENEW < ?");
+			parameters.add(Date.from(filter.end().plusDays(1).atStartOfDay(zone).toInstant()));
+			types.add(Datas.TIMESTAMP);
+		}
+		String having = "";
+		if (filter.amount() != null) {
+			QBFCompareEnum compare = filter.amountCompare();
+			if (compare != QBFCompareEnum.COMP_EQUALS && compare != QBFCompareEnum.COMP_DISTINCT
+					&& compare != QBFCompareEnum.COMP_GREATER && compare != QBFCompareEnum.COMP_GREATEROREQUALS
+					&& compare != QBFCompareEnum.COMP_LESS && compare != QBFCompareEnum.COMP_LESSOREQUALS)
+				throw new BasicException("Invalid receipt total comparison");
+			having = " HAVING " + compare.getExpression("SUM(PM.TOTAL)", "?");
+			parameters.add(filter.amount());
+			types.add(Datas.DOUBLE);
+		}
+		return new PreparedSentence(s, "SELECT T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME, SUM(PM.TOTAL), "
+				+ "COUNT(DISTINCT PM.PAYMENT), MAX(PM.PAYMENT), MAX(PM.PAYMENTLABEL) "
+				+ "FROM RECEIPTS R JOIN TICKETS T ON R.ID = T.ID " + "LEFT JOIN PAYMENTS PM ON R.ID = PM.RECEIPT "
+				+ "LEFT JOIN CUSTOMERS C ON C.ID = T.CUSTOMER LEFT JOIN PEOPLE P ON P.ID = T.PERSON " + "WHERE " + where
+				+ " GROUP BY T.ID, T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME" + having
+				+ " ORDER BY R.DATENEW DESC, T.TICKETID DESC, T.TICKETTYPE",
+				new SerializerWriteBasic(types.toArray(Datas[]::new)), new SerializerReadClass(FindTicketsInfo.class))
+				.list(parameters.toArray());
+	}
+
 	public SentenceList getTicketsList() {
 		return new StaticSentence(s, new QBFBuilder(
 				"SELECT T.TICKETID, T.TICKETTYPE, R.DATENEW, P.NAME, C.NAME, SUM(PM.TOTAL), COUNT(DISTINCT PM.PAYMENT), MAX(PM.PAYMENT), MAX(PM.PAYMENTLABEL) "
