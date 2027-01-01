@@ -13,6 +13,7 @@
   --success: #1f6b5c; --warning: #7a5300; --danger: #8a2a22; --info: #3c6e8f;
   --shadow-raised: 0 1px 2px rgba(36,28,20,0.08);
   --shadow-overlay: 0 12px 32px rgba(36,28,20,0.18);
+  --modal-scrim: #241c1452;
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px; --space-16: 64px;
   --radius-sm: 6px; --radius-md: 10px; --radius-lg: 16px; --radius-full: 999px;
   --font-sans: "Manrope", "Segoe UI", system-ui, sans-serif;
@@ -25,6 +26,7 @@
   --success: #4fbfa0; --warning: #d9a23c; --danger: #c9463a; --info: #7cc0e0;
   --shadow-raised: 0 1px 2px rgba(0,0,0,0.4);
   --shadow-overlay: 0 12px 32px rgba(0,0,0,0.55);
+  --modal-scrim: #00000073;
 }
 @font-face { font-family: "Manrope"; src: url("fonts/Manrope-Regular.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "Manrope"; src: url("fonts/Manrope-Medium.woff2") format("woff2"); font-weight: 500; }

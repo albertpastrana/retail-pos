@@ -61,6 +61,7 @@ jobs:
           path: |
             build/test-results/derbyTest
             build/reports/tests/derbyTest
+            build/dialog-emphasis-preview
           if-no-files-found: warn
 
   external-database-tests:

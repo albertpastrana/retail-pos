@@ -1530,30 +1530,9 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	}
 	private void showOverlayDialog(JDialog dialog) {
 		if (dialog != null) {
-			javax.swing.JRootPane root = javax.swing.SwingUtilities.getRootPane(this);
-			Component previous = root == null ? null : root.getGlassPane();
-			boolean wasVisible = previous != null && previous.isVisible();
-			if (root != null) {
-				JPanel scrim = new JPanel() {
-					@Override
-					protected void paintComponent(java.awt.Graphics graphics) {
-						java.awt.Color ink = RetailPOSColors.ink();
-						graphics.setColor(new java.awt.Color(ink.getRed(), ink.getGreen(), ink.getBlue(), 110));
-						graphics.fillRect(0, 0, getWidth(), getHeight());
-					}
-				};
-				scrim.setOpaque(false);
-				root.setGlassPane(scrim);
-				scrim.setVisible(true);
-			}
 			try {
 				dialog.setVisible(true);
 			} finally {
-				if (root != null) {
-					root.getGlassPane().setVisible(false);
-					root.setGlassPane(previous);
-					previous.setVisible(wasVisible);
-				}
 				dialog.dispose();
 			}
 		}
