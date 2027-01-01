@@ -19,6 +19,101 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void editingAPickupRefreshesTheSalesSummaryBeforeOpeningPayment() throws Exception {
+		Locale previous = Locale.getDefault();
+		try (Fixture f = new Fixture()) {
+			try (var sql = f.session.getConnection()
+					.prepareStatement("UPDATE PRODUCTS SET PRICESELL=? WHERE ID='product'")) {
+				sql.setDouble(1, 16.0 / 1.21);
+				sql.executeUpdate();
+			}
+			for (String language : List.of("en", "es", "ca")) {
+				AppLocal.setLocale(Locale.forLanguageTag(language));
+				var order = f.order("customer", "RECEIVED", "product");
+				var result = f.pickup.transfer("customer", List.of(order.id), new TicketInfo(), "sale-" + language,
+						false, true, "till", "0");
+				SwingUtilities.invokeAndWait(() -> {
+					var editor = new JPanelTicketSales() {
+						{
+							m_App = f.app();
+						}
+						@Override
+						protected void resetSouthComponent() {
+							// Exercise the real sale editor without loading its catalogue.
+						}
+						void append(TicketLineInfo line) {
+							addTicketLine(line);
+						}
+					};
+					try {
+						var taxes = new TaxesLogic(f.sales.getTaxList().list());
+						var system = new DataLogicSystem();
+						system.init(f.session);
+						setSalesField(editor, "taxeslogic", taxes);
+						setSalesField(editor, "m_ticketlines", new JTicketLines());
+						setSalesField(editor, "dlSystem", system);
+						setSalesField(editor, "m_TTP", new com.openbravo.pos.printer.TicketParser(
+								new com.openbravo.pos.printer.DeviceTicket(), system));
+						editor.setActivePickupTicket(result.ticket());
+						var ticket = editor.getActiveTicket();
+						assertTrue(ticket.hasTaxesCalculated());
+						assertSalesSummary(editor, 16);
+						var product = f.sales.getProductInfo("product");
+						var added = new TicketLineInfo(product, 1, 18.5 / 1.21, ticket.getLine(0).getTaxInfo(),
+								new Properties());
+						editor.append(added);
+						assertEquals(2, ticket.getLinesCount());
+						assertSalesSummary(editor, 34.5);
+						taxes.calculateTaxes(ticket);
+						editor.append(added.copyTicketLine());
+						assertEquals(2, ticket.getLinesCount());
+						assertEquals(2, ticket.getLine(1).getMultiply());
+						assertSalesSummary(editor, 53);
+						taxes.calculateTaxes(ticket);
+						var edited = ticket.getLine(1).copyTicketLine();
+						edited.setPriceTax(20);
+						var paint = JPanelTicket.class.getDeclaredMethod("paintTicketLine", int.class,
+								TicketLineInfo.class);
+						paint.setAccessible(true);
+						paint.invoke(editor, 1, edited);
+						assertSalesSummary(editor, 56);
+						taxes.calculateTaxes(ticket);
+						var remove = JPanelTicket.class.getDeclaredMethod("removeTicketLine", int.class);
+						remove.setAccessible(true);
+						remove.invoke(editor, 1);
+						assertSalesSummary(editor, 16);
+						taxes.calculateTaxes(ticket);
+						assertSalesSummary(editor, 16);
+					} catch (Exception exception) {
+						throw new RuntimeException(exception);
+					}
+				});
+				assertEquals("DELIVERED", f.status(order));
+			}
+		} finally {
+			AppLocal.setLocale(previous);
+		}
+	}
+
+	private static void setSalesField(JPanelTicket editor, String name, Object value) throws Exception {
+		var field = JPanelTicket.class.getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(editor, value);
+	}
+
+	private static void assertSalesSummary(JPanelTicket editor, double gross) throws Exception {
+		double net = gross / 1.21;
+		assertEquals(gross, editor.getActiveTicket().getTotal(), 0.00001);
+		for (var entry : Map.of("m_jSubtotalEuros", net, "m_jTaxesEuros", gross - net, "m_jTotalEuros", gross)
+				.entrySet()) {
+			var field = JPanelTicket.class.getDeclaredField(entry.getKey());
+			field.setAccessible(true);
+			assertEquals(com.openbravo.format.Formats.CURRENCY.formatValue(entry.getValue()),
+					((javax.swing.JLabel) field.get(editor)).getText());
+		}
+	}
+
+	@Test
 	void pickupTransfersRequestedUnitsAndKeepsManualQuantityInTheReminder() throws Exception {
 		try (Fixture f = new Fixture()) {
 			var product = f.order("customer", "RECEIVED", "product");
@@ -924,6 +1019,7 @@ class CustomerOrderPickupIT {
 			return (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
 					(proxy, method, args) -> switch (method.getName()) {
 						case "getSession" -> session;
+						case "getDeviceTicket" -> new com.openbravo.pos.printer.DeviceTicket();
 						case "getAppUserView" -> view;
 						case "getProperties" -> config;
 						case "getBean" -> args[0] == DataLogicSales.class

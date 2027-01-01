@@ -347,21 +347,25 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
 		oLine.setTicket(m_sId, m_aLines.size());
 		m_aLines.add(oLine);
+		resetTaxes();
 	}
 
 	public void insertLine(int index, TicketLineInfo oLine) {
 		m_aLines.add(index, oLine);
 		refreshLines();
+		resetTaxes();
 	}
 
 	public void setLine(int index, TicketLineInfo oLine) {
 		oLine.setTicket(m_sId, index);
 		m_aLines.set(index, oLine);
+		resetTaxes();
 	}
 
 	public void removeLine(int index) {
 		m_aLines.remove(index);
 		refreshLines();
+		resetTaxes();
 	}
 
 	private void refreshLines() {
@@ -446,6 +450,7 @@ public class TicketInfo implements SerializableRead, Externalizable {
 
 	public void setLines(List<TicketLineInfo> l) {
 		m_aLines = l;
+		resetTaxes();
 	}
 
 	public List<PaymentInfo> getPayments() {
