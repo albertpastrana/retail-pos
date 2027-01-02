@@ -31,6 +31,11 @@ final class ReceiptOrderReviewPanel extends JPanel implements Scrollable {
 	}
 
 	void setOrders(List<StockSessionRepository.CustomerOrderPreview> orders, Set<String> notified) {
+		setOrders(orders, notified, List.of());
+	}
+
+	void setOrders(List<StockSessionRepository.CustomerOrderPreview> orders, Set<String> notified,
+			List<StockSessionRepository.PendingCustomerOrder> pending) {
 		removeAll();
 		var groups = new LinkedHashMap<String, List<StockSessionRepository.CustomerOrderPreview>>();
 		for (var order : orders)
@@ -59,6 +64,15 @@ final class ReceiptOrderReviewPanel extends JPanel implements Scrollable {
 			card.add(labels, BorderLayout.NORTH);
 			List<StockSessionRepository.CustomerOrderPreview> included = group.stream()
 					.filter(StockSessionRepository.CustomerOrderPreview::included).toList();
+			var outstanding = pending.stream().filter(order -> first.customerId().equals(order.customerId())).toList();
+			if (!included.isEmpty() && !outstanding.isEmpty()) {
+				JLabel warning = label(tr("receiving.otherPendingOrders"));
+				warning.setName("receiving.order.pending." + index);
+				warning.setFont(warning.getFont().deriveFont(java.awt.Font.BOLD));
+				labels.add(warning);
+				for (var order : outstanding)
+					labels.add(label(order.quantity() + " × " + order.product()));
+			}
 			JButton whatsapp = new JButton(tr("customer.whatsapp.open"), PosIcons.whatsApp());
 			whatsapp.setName("receiving.order.whatsapp." + index);
 			whatsapp.setEnabled(!included.isEmpty() && CustomerWhatsApp.linkFor(first.phone()) != null);

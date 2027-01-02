@@ -132,13 +132,16 @@ class StockReceivingLayoutTest {
 						.locations("classpath:db/migration").baselineOnMigrate(true).baselineVersion("49").load()
 						.migrate();
 				sql.execute("CREATE TABLE REPLENISHMENT_ENTRIES (ID VARCHAR(255),OPEN_PRODUCT_ID VARCHAR(255),"
-						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL)");
+						+ "CUSTOMER_ID VARCHAR(255),CUSTOMER_NAME VARCHAR(255),STATUS VARCHAR(20),CREATED_AT TIMESTAMP,UPDATED_AT TIMESTAMP,NOTE VARCHAR(255),QUANTITY INTEGER DEFAULT 1 NOT NULL,"
+						+ "PRODUCT_ID VARCHAR(255),PRODUCT_REFERENCE VARCHAR(255),PRODUCT_NAME VARCHAR(255),MANUAL_DESCRIPTION VARCHAR(255))");
 				sql.execute("CREATE TABLE CUSTOMERS (ID VARCHAR(255),PHONE VARCHAR(255))");
 				sql.execute("INSERT INTO CUSTOMERS VALUES ('customer','612345678'),('other',NULL)");
 				sql.execute(
 						"INSERT INTO REPLENISHMENT_ENTRIES (ID,OPEN_PRODUCT_ID,CUSTOMER_ID,CUSTOMER_NAME,STATUS,CREATED_AT,UPDATED_AT,NOTE) VALUES "
 								+ "('order','p1','customer','Montserrat Ferrer','ORDERED','2026-01-01 10:00:00','2026-01-01 10:00:00','Guardar a part'),"
 								+ "('pending','p1','other','Anna','PENDING','2026-01-01 11:00:00','2026-01-01 11:00:00',NULL)");
+				sql.execute("INSERT INTO REPLENISHMENT_ENTRIES (ID,CUSTOMER_ID,STATUS,MANUAL_DESCRIPTION) "
+						+ "VALUES ('outside','customer','PENDING','Pijama pendent')");
 				sql.execute("INSERT INTO STOCKCURRENT (LOCATION,PRODUCT,UNITS) VALUES ('0','p1',1.5)");
 				StockSessionRepository repo = new StockSessionRepository(c);
 				StockSessionRepository.Session session = repo.open("Comercial Vinícola Segre", "A-24/3318", "0",
@@ -192,6 +195,9 @@ class StockReceivingLayoutTest {
 										assertTrue(orders
 												.contains(AppLocal.getIntString("receiving.customerOrderIncluded")));
 										assertTrue(orders.contains("Anna"));
+										assertTrue(
+												orders.contains(AppLocal.getIntString("receiving.otherPendingOrders")));
+										assertTrue(orders.contains("1 × Pijama pendent"));
 									}
 									assertEquals(AppLocal.getIntString("receiving.pending"),
 											((javax.swing.JLabel) field(panel, "pendingBadge")).getText());

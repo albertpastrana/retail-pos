@@ -86,6 +86,51 @@ final class StockSessionRepository {
 		return result;
 	}
 
+	record PendingCustomerOrder(String id, String customerId, String product, int quantity) {
+	}
+
+	/**
+	 * Read-only context for covered customers, never additional receipt matches.
+	 */
+	List<PendingCustomerOrder> pendingCustomerOrders(List<CustomerOrderPreview> preview) throws SQLException {
+		Set<String> covered = new HashSet<>();
+		Set<String> customers = new java.util.LinkedHashSet<>();
+		for (var order : preview) {
+			if (order.included()) {
+				covered.add(order.id());
+				customers.add(order.customerId());
+			}
+		}
+		if (customers.isEmpty())
+			return List.of();
+		List<PendingCustomerOrder> pending = new ArrayList<>();
+		try (PreparedStatement ps = connection.prepareStatement(
+				"SELECT ID,CUSTOMER_ID,PRODUCT_ID,PRODUCT_REFERENCE,PRODUCT_NAME,MANUAL_DESCRIPTION,QUANTITY "
+						+ "FROM REPLENISHMENT_ENTRIES WHERE CUSTOMER_ID IN ("
+						+ String.join(",", java.util.Collections.nCopies(customers.size(), "?"))
+						+ ") AND STATUS IN ('PENDING','ORDERED') ORDER BY CREATED_AT,ID")) {
+			int parameter = 1;
+			for (String customer : customers)
+				ps.setString(parameter++, customer);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next()) {
+					if (covered.contains(rs.getString("ID")))
+						continue;
+					String name = rs
+							.getString(rs.getString("PRODUCT_ID") == null ? "MANUAL_DESCRIPTION" : "PRODUCT_NAME");
+					if (name == null || name.isBlank())
+						name = rs.getString("MANUAL_DESCRIPTION");
+					String reference = rs.getString("PRODUCT_REFERENCE");
+					String product = (reference == null || reference.isBlank() ? "" : reference + " · ")
+							+ (name == null ? "" : name);
+					pending.add(new PendingCustomerOrder(rs.getString("ID"), rs.getString("CUSTOMER_ID"), product,
+							rs.getInt("QUANTITY")));
+				}
+			}
+		}
+		return pending;
+	}
+
 	private final Connection connection;
 
 	StockSessionRepository(Connection connection) {

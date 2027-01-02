@@ -92,9 +92,18 @@ class ReceiptNotificationsUiTest {
 					reviewOrder("2", "Anna", "ORDERED", true, "612345678"),
 					reviewOrder("3", "Other", "PENDING", false, "712345678"),
 					reviewOrder("4", "No phone", "PENDING", true, null));
-			cards.setOrders(orders, marked);
+			var pending = List.of(
+					new StockSessionRepository.PendingCustomerOrder("other-anna", "customer-Anna",
+							"REF-OTHER · Pijama pendent", 2),
+					new StockSessionRepository.PendingCustomerOrder("uncovered", "customer-Other", "No covered order",
+							1));
+			cards.setOrders(orders, marked, pending);
 			assertNoTextComponents(cards);
 			assertTrue(labelText(cards).contains("3 × "));
+			assertTrue(labelText(cards).contains("2 × REF-OTHER · Pijama pendent"));
+			assertNotNull(named(cards, "receiving.order.pending.0", JLabel.class));
+			assertNull(find(cards, "receiving.order.pending.1", JLabel.class));
+			assertNull(find(cards, "receiving.order.pending.2", JLabel.class));
 			JButton whatsapp = named(cards, "receiving.order.whatsapp.0", JButton.class);
 			JCheckBox notified = named(cards, "receiving.order.notified.0", JCheckBox.class);
 			assertTrue(whatsapp.isEnabled());
@@ -113,6 +122,8 @@ class ReceiptNotificationsUiTest {
 			assertFalse(named(cards, "receiving.order.whatsapp.2", JButton.class).isEnabled());
 			assertTrue(named(cards, "receiving.order.notified.2", JCheckBox.class).isEnabled(),
 					"An external phone call can be explicitly recorded");
+			assertFalse(labelText(cards).contains(AppLocal.getIntString("receiving.otherPendingOrders")),
+					"A subsequent refresh without pending requests clears the notice");
 		});
 	}
 
@@ -262,6 +273,9 @@ class ReceiptNotificationsUiTest {
 								var showReview = StockReceivingPanel.class.getDeclaredMethod("showReviewOrders",
 										List.class);
 								showReview.setAccessible(true);
+								setReceivingField(receiving, "pendingCustomerOrders",
+										List.of(new StockSessionRepository.PendingCustomerOrder("pending",
+												"customer-Montserrat Ferrer", "REF-OTHER · Pijama pendent", 2)));
 								showReview.invoke(receiving,
 										List.of(reviewOrder("1", "Montserrat Ferrer", "PENDING", true, "612345678"),
 												reviewOrder("2", "Anna", "PENDING", false, null),
@@ -275,6 +289,18 @@ class ReceiptNotificationsUiTest {
 										"receiving.customerOrderShort"})
 									assertTrue(reviewDetails.contains(AppLocal.getIntString(key)));
 								assertTrue(reviewDetails.contains("Montserrat Ferrer"));
+								assertTrue(
+										reviewDetails.contains(AppLocal.getIntString("receiving.otherPendingOrders")));
+								assertTrue(reviewDetails.contains("2 × REF-OTHER · Pijama pendent"));
+								for (int width : new int[]{600, 980}) {
+									notice.setSize(com.formdev.flatlaf.util.UIScale.scale(width),
+											com.formdev.flatlaf.util.UIScale.scale(700));
+									for (int pass = 0; pass < 4; pass++)
+										layout(notice);
+									JLabel warning = named(notice, "receiving.order.pending.0", JLabel.class);
+									assertTrue(warning.getWidth() >= warning.getPreferredSize().width,
+											language + " " + scale + " pending notice");
+								}
 								JButton reviewWhatsApp = named(notice, "receiving.order.whatsapp.0", JButton.class);
 								assertTrue(reviewWhatsApp.isEnabled());
 								assertTrue(reviewWhatsApp.getWidth() >= reviewWhatsApp
