@@ -113,6 +113,94 @@ class ReplenishmentStatusTest {
 	}
 
 	@Test
+	void refreshLoadsOnlyTheVisibleListAndKeepsSupplierCountersIndependent() throws Exception {
+		Session session = resources
+				.openDatabase("jdbc:derby:memory:countedRefresh" + UUID.randomUUID() + ";create=true");
+		int[] listCalls = {0};
+		DataLogicReplenishment data = new DataLogicReplenishment() {
+			@Override
+			public List<ReplenishmentEntry> list(String search, String type, String status, String supplierId,
+					java.util.Date since) throws com.openbravo.basic.BasicException {
+				listCalls[0]++;
+				assertFalse("ALL".equals(status), "An active refresh must not fetch history just to count it");
+				return super.list(search, type, status, supplierId, since);
+			}
+		};
+		data.init(session);
+		ReplenishmentSupplier supplier = new ReplenishmentSupplier();
+		supplier.name = "Counted supplier";
+		supplier.contactFirstName = "Ada";
+		supplier.contactLastName = "Lovelace";
+		data.saveSupplier(supplier);
+		ReplenishmentEntry assigned = entry("customer");
+		ReplenishmentEntry unassigned = entry(null);
+		ReplenishmentEntry history = entry(null);
+		data.add(assigned);
+		data.add(unassigned);
+		data.add(history);
+		data.assignSupplier(List.of(assigned.id), supplier.id, "2");
+		data.updateStatus(history.id, "RECEIVED", "2");
+		AppUser user = new AppUser("2", "Employee", null, null, "2", null);
+		user.setAdministrationMode(true);
+		AppUserView userView = (AppUserView) Proxy.newProxyInstance(getClass().getClassLoader(),
+				new Class<?>[]{AppUserView.class},
+				(proxy, method, args) -> "getUser".equals(method.getName()) ? user : null);
+		AppView app = (AppView) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{AppView.class},
+				(proxy, method, args) -> {
+					if ("getAppUserView".equals(method.getName()))
+						return userView;
+					if ("getBean".equals(method.getName())) {
+						if (args[0] == DataLogicReplenishment.class)
+							return data;
+						if (args[0] == DataLogicSales.class)
+							return new DataLogicSales();
+						if (args[0] == DataLogicCustomers.class)
+							return new DataLogicCustomers();
+						throw new BeanFactoryException();
+					}
+					return null;
+				});
+		SwingUtilities.invokeAndWait(() -> {
+			try {
+				ReplenishmentPanel panel = resources.newPanel();
+				panel.init(app);
+				listCalls[0] = 0;
+				panel.activate();
+				assertEquals(1, listCalls[0]);
+				assertEquals(2, first(panel, JTable.class).getRowCount());
+				java.lang.reflect.Field field = ReplenishmentPanel.class.getDeclaredField("supplierFilter");
+				field.setAccessible(true);
+				javax.swing.JComboBox<?> suppliers = (javax.swing.JComboBox<?>) field.get(panel);
+				field = ReplenishmentPanel.class.getDeclaredField("supplierSidebar");
+				field.setAccessible(true);
+				Container sidebar = (Container) field.get(panel);
+				for (int index : new int[]{2, 1, 0}) {
+					listCalls[0] = 0;
+					suppliers.setSelectedIndex(index);
+					assertEquals(1, listCalls[0], "One visible-list query for every supplier change");
+					assertTrue(toggle(panel, "Replenishment.Active", index == 0 ? 2 : 1).isSelected());
+					assertNotNull(toggle(panel, "Replenishment.History", index == 2 ? 0 : 1));
+					List<javax.swing.JLabel> numbers = new java.util.ArrayList<>();
+					collectLabels(sidebar, numbers);
+					assertEquals(List.of("2", "1", "1"), numbers.stream().map(javax.swing.JLabel::getText).toList(),
+							"Supplier counts always cover all suppliers, even when one supplier is selected");
+				}
+			} catch (Exception ex) {
+				throw new AssertionError(ex);
+			}
+		});
+	}
+
+	private static void collectLabels(Container root, List<javax.swing.JLabel> labels) {
+		for (Component child : root.getComponents()) {
+			if (child instanceof javax.swing.JLabel label)
+				labels.add(label);
+			else if (child instanceof Container container)
+				collectLabels(container, labels);
+		}
+	}
+
+	@Test
 	void checkboxColumnTogglesRowsWithoutModifierKeys() throws Exception {
 		String url = "jdbc:derby:memory:replenishmentCheckboxClick" + UUID.randomUUID() + ";create=true";
 		Session session = resources.openDatabase(url);

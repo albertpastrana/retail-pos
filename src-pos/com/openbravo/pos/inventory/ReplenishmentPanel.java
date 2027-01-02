@@ -492,16 +492,15 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		sidebar.add(scroller, BorderLayout.CENTER);
 		return sidebar;
 	}
-	private void refreshSidebar(List<ReplenishmentEntry> allSuppliers) {
+	private void refreshSidebar(Map<String, Long> counts) {
 		if (sidebarItems == null)
 			return;
+		long total = counts.values().stream().mapToLong(Long::longValue).sum();
 		sidebarItems.removeAll();
 		for (int i = 0; i < supplierFilter.getItemCount(); i++) {
 			ReplenishmentSupplier supplier = supplierFilter.getItemAt(i);
 			String id = supplier.id;
-			long count = allSuppliers.stream().filter(
-					e -> "ALL".equals(id) || ("NONE".equals(id) ? e.supplierId == null : id.equals(e.supplierId)))
-					.count();
+			long count = "ALL".equals(id) ? total : counts.getOrDefault("NONE".equals(id) ? null : id, 0L);
 			JButton button = new JButton(supplier.name) {
 				@Override
 				public Dimension getPreferredSize() {
@@ -3624,15 +3623,18 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 					"HISTORY".equals(selectedStatus) ? "Replenishment.UpdatedDate" : "Replenishment.AddedOrWaiting"));
 			table.getTableHeader().repaint();
 			updateTableColumnWidths(refreshed);
-			List<ReplenishmentEntry> all = data.list(search, selectedType, "ALL", selectedSupplier);
-			List<ReplenishmentEntry> supplierCounts = "ALL".equals(selectedSupplier)
-					? refreshed
-					: data.list(search, selectedType, selectedStatus, "ALL", since);
+			Map<String, Long> statusCounts = data.statusCounts(search, selectedType, selectedSupplier, historyStart);
+			Map<String, Long> supplierCounts;
+			if ("ALL".equals(selectedSupplier)) {
+				supplierCounts = new java.util.HashMap<>();
+				for (ReplenishmentEntry entry : refreshed)
+					supplierCounts.merge(entry.supplierId, 1L, Long::sum);
+			} else {
+				supplierCounts = data.supplierCounts(search, selectedType, selectedStatus, since);
+			}
 			for (Map.Entry<String, JToggleButton> filter : statusButtons.entrySet()) {
 				String key = filter.getKey();
-				long count = all.stream().filter(e -> e.matchesStatusFilter(key)).filter(
-						e -> !"HISTORY".equals(key) || historyStart == null || !e.updatedAt.before(historyStart))
-						.count();
+				long count = statusCounts.getOrDefault(key, 0L);
 				filter.getValue().setText(filterLabel(key) + " (" + count + ")");
 			}
 			updateStatusSegmentStyles();
@@ -4349,7 +4351,13 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		selectedType = "ALL";
 		selectedSupplier = "ALL";
 		creatingRequest = unfinishedDraft;
-		supplierFilter.setSelectedIndex(0);
+		// Activation loads once below, after all filters have been reset.
+		refreshingSuppliers = true;
+		try {
+			supplierFilter.setSelectedIndex(0);
+		} finally {
+			refreshingSuppliers = false;
+		}
 		queueFilterLabel.setText(" ");
 		queueFilterLabel.setVisible(false);
 		activeStatus.setSelected(true);
