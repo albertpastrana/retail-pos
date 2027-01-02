@@ -316,6 +316,7 @@ val fastTestPatterns = listOf(
 	"com.openbravo.pos.ticket.LoyaltyStampsTest",
 	"com.openbravo.pos.ticket.ProductFilterTest",
 	"com.openbravo.pos.ticket.ReceiptBarcodeTest",
+	"com.openbravo.pos.printer.escpos.BarcodeAlignmentTest",
 	"com.openbravo.pos.ticket.TicketLineTaxTest",
 	"com.openbravo.pos.util.XmlParserFactoryTest",
 	"com.openbravo.pos.forms.AdHocSqlMigrationImporterIT.importsSignedMigrationOnceAndRecordsChecksum",
