@@ -428,6 +428,12 @@ public abstract class JPanelTicket extends JPanel implements JPanelView, BeanFac
 			throws BasicException {
 		return m_ticketsbag.pickupCustomerOrders(customerId, ids).manualProducts();
 	}
+
+	protected java.util.List<String> pickupCustomerOrder(String customerId,
+			com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected) throws BasicException {
+		return m_ticketsbag.pickupCustomerOrders(customerId, java.util.List.of(selected.id()), selected)
+				.manualProducts();
+	}
 	/**
 	 * Apply a validated draft's prices while keeping its identity and visible
 	 * totals in sync.

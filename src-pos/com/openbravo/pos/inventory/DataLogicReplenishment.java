@@ -43,22 +43,44 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 
 	/** Must participate in the pickup transaction, including ticket persistence. */
 	public void deliverPickup(List<ReplenishmentEntry> entries, String user) throws BasicException {
+		deliverPickup(entries, user, false);
+	}
+
+	public ReplenishmentEntry customerOrder(String id) throws BasicException {
+		try {
+			ReplenishmentEntry entry = get(id);
+			return entry != null && entry.customerId != null ? entry : null;
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+	}
+
+	/** Explicit single-order transfer is allowed from every lifecycle state. */
+	public void deliverSelectedPickup(ReplenishmentEntry entry, String user) throws BasicException {
+		if (entry.customerId == null || !isValidStatus(entry.status))
+			throw new BasicException("Invalid customer order");
+		deliverPickup(List.of(entry), user, true);
+	}
+
+	private void deliverPickup(List<ReplenishmentEntry> entries, String user, boolean selected) throws BasicException {
 		if (!session.isTransaction())
 			throw new BasicException("Pickup delivery requires a transaction");
 		try (PreparedStatement ps = connection()
 				.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET STATUS='DELIVERED', OPEN_PRODUCT_ID=NULL, "
 						+ "OPEN_UNIQUE_KEY=?, UPDATED_AT=?, UPDATED_BY=? "
-						+ "WHERE ID=? AND CUSTOMER_ID=? AND STATUS='RECEIVED' AND UPDATED_AT=?")) {
+						+ "WHERE ID=? AND CUSTOMER_ID=? AND STATUS=? AND UPDATED_AT=?")) {
 			Timestamp now = new Timestamp(System.currentTimeMillis());
 			for (ReplenishmentEntry entry : entries) {
 				ps.setString(1, "I:" + entry.id);
-				// Bump where fractional precision is supported; status guards also cover
-				// databases that store only whole seconds.
-				ps.setTimestamp(2, new Timestamp(Math.max(now.getTime(), entry.updatedAt.getTime() + 1)));
+				// Selected orders can already be delivered: advance at least a whole
+				// second so repeating that snapshot is rejected even on MySQL.
+				ps.setTimestamp(2,
+						new Timestamp(Math.max(now.getTime(), entry.updatedAt.getTime() + (selected ? 1000 : 1))));
 				ps.setString(3, user);
 				ps.setString(4, entry.id);
 				ps.setString(5, entry.customerId);
-				ps.setTimestamp(6,
+				ps.setString(6, selected ? entry.status : "RECEIVED");
+				ps.setTimestamp(7,
 						entry.updatedAt instanceof Timestamp timestamp
 								? timestamp
 								: new Timestamp(entry.updatedAt.getTime()));

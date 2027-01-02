@@ -93,13 +93,26 @@ public abstract class JTicketsBag extends JPanel {
 
 	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
 			java.util.List<String> ids) throws com.openbravo.basic.BasicException {
+		return pickupCustomerOrders(customerId, ids, null);
+	}
+
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids, com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected)
+			throws com.openbravo.basic.BasicException {
 		return pickupCustomerOrders(customerId, ids, m_panelticket.getActiveTicket(),
-				java.util.UUID.randomUUID().toString(), false, false);
+				java.util.UUID.randomUUID().toString(), false, false, selected);
 	}
 
 	protected com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
 			java.util.List<String> ids, com.openbravo.pos.ticket.TicketInfo source, String sourceId, boolean reclaim,
 			boolean shared) throws com.openbravo.basic.BasicException {
+		return pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, shared, null);
+	}
+
+	protected com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			java.util.List<String> ids, com.openbravo.pos.ticket.TicketInfo source, String sourceId, boolean reclaim,
+			boolean shared, com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected)
+			throws com.openbravo.basic.BasicException {
 		var user = m_App.getAppUserView().getUser();
 		if (!user.hasPermission(JPanelTicketSales.class.getName())
 				|| !user.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
@@ -109,7 +122,7 @@ public abstract class JTicketsBag extends JPanel {
 				m_App.getBean(com.openbravo.pos.inventory.DataLogicReplenishment.class),
 				m_panelticket.getTaxSnapshot());
 		var result = pickup.transfer(customerId, ids, source, sourceId, reclaim, shared,
-				m_App.getProperties().getHost(), m_App.getAppUserView().getUser().getId());
+				m_App.getProperties().getHost(), m_App.getAppUserView().getUser().getId(), selected);
 		m_panelticket.setActivePickupTicket(result.ticket());
 		return result;
 	}

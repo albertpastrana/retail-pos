@@ -236,6 +236,8 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 	private CustomerWhatsApp detailCustomerWhatsApp;
 	private JButton detailCustomerButton;
 	private JButton detailSave, detailUndo, nextStep, detailDelete;
+	private JButton newFromProduct, addToTicket, copyBarcode;
+	private javax.swing.Timer copyFeedback;
 	private JTextArea detailProduct;
 	private JLabel detailReference, detailCreated;
 	private JLabel detailSupplierName;
@@ -2572,28 +2574,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 				openPickupWhatsApp(editingEntry.customerPhone);
 		});
 		notificationPanel.add(pickupWhatsApp, BorderLayout.SOUTH);
-		nextStep = new JButton() {
-			@Override
-			public Dimension getPreferredSize() {
-				Dimension size = super.getPreferredSize();
-				size.height = Math.max(size.height, com.formdev.flatlaf.util.UIScale.scale(48));
-				return size;
-			}
-			@Override
-			public Dimension getMinimumSize() {
-				Dimension size = super.getMinimumSize();
-				size.height = Math.max(size.height, com.formdev.flatlaf.util.UIScale.scale(48));
-				return size;
-			}
-			@Override
-			public Dimension getMaximumSize() {
-				return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
-			}
-		};
-		RetailPOSColors.primaryButton(nextStep);
-		nextStep.setMargin(new Insets(4, 12, 4, 12));
-		enableEnter(nextStep);
-		RetailPOSTheme.touchHeight(nextStep, 48);
+		nextStep = detailAction("nextStep", "package-check", "Replenishment.ChangeStatus");
 		nextStep.addActionListener(e -> {
 			String next = nextStatus();
 			if (next != null)
@@ -2601,6 +2582,21 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			else if (editingEntry != null && "RECEIVED".equals(editingEntry.status) && formCustomer == null)
 				chooseDetailCustomer();
 		});
+		newFromProduct = detailAction("newFromProduct", "clipboard-plus", "Replenishment.NewFromProduct");
+		newFromProduct.addActionListener(e -> newRequestFromProduct());
+		addToTicket = detailAction("addToTicket", "shopping-cart", "Replenishment.AddToTicket");
+		addToTicket.addActionListener(e -> addSelectedOrderToTicket());
+		copyBarcode = detailAction("copyBarcode", "barcode", "Replenishment.CopyBarcode");
+		copyBarcode.addActionListener(e -> copySelectedBarcode());
+		JPanel detailActions = new JPanel(new GridLayout(1, 4, 4, 0)) {
+			@Override
+			public Dimension getMaximumSize() {
+				return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+			}
+		};
+		detailActions.setName("replenishment.detailActions");
+		for (JButton action : new JButton[]{nextStep, newFromProduct, addToTicket, copyBarcode})
+			detailActions.add(action);
 		JButton changeStatus = new JButton(AppLocal.getIntString("Replenishment.ChangeStatus"), PosIcons.chevronDown());
 		styleGhost(changeStatus);
 		changeStatus.setHorizontalTextPosition(JButton.LEFT);
@@ -2656,7 +2652,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		styleAreaScroll(noteScroll, detailNote);
 		detailQuantity = new ReplenishmentQuantityField(this::updateDetailSaveState);
 		for (javax.swing.JComponent component : new javax.swing.JComponent[]{detailReference, detailProduct,
-				detailCreated, statusLine, nextStep, detailHint, supplierLine, customerLine, notificationPanel,
+				detailCreated, statusLine, detailActions, detailHint, supplierLine, customerLine, notificationPanel,
 				sectionLabel("Replenishment.Quantity"), detailQuantity, sectionLabel("Replenishment.Note"),
 				noteScroll}) {
 			component.setMaximumSize(new Dimension(Integer.MAX_VALUE, component.getPreferredSize().height));
@@ -2701,6 +2697,136 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailDelete.addActionListener(e -> deleteSelected());
 		detail.add(buttons, BorderLayout.SOUTH);
 		return detail;
+	}
+
+	private static JButton detailAction(String name, String icon, String tooltip) {
+		JButton button = touchButton("", 48);
+		button.setName("replenishment." + name);
+		button.setIcon(PosIcons.glyph(icon, 20));
+		button.setMargin(new Insets(4, 4, 4, 4));
+		setActionHint(button, AppLocal.getIntString(tooltip));
+		enableEnter(button);
+		return button;
+	}
+
+	private static void setActionHint(JButton button, String text) {
+		button.setToolTipText(text);
+		button.getAccessibleContext().setAccessibleName(text);
+	}
+
+	private void updateDetailActions(boolean dirty) {
+		String next = nextStatus();
+		nextStep.setVisible(true);
+		nextStep.setEnabled(next != null);
+		setActionHint(nextStep,
+				next == null ? AppLocal.getIntString("Replenishment.NoNextStatus") : nextStepLabel(next));
+		newFromProduct.setEnabled(!dirty);
+		setActionHint(newFromProduct,
+				AppLocal.getIntString(dirty ? "Replenishment.SaveBeforeAction" : "Replenishment.NewFromProduct"));
+		boolean order = editingEntry.customerId != null;
+		boolean shared = app.getProperties() == null
+				|| !"simple".equals(app.getProperties().getProperty("machine.ticketsbag"));
+		boolean permission = app.getAppUserView().getUser().hasPermission(JPanelTicketSales.class.getName())
+				&& app.getAppUserView().getUser().hasPermission(ReplenishmentPanel.class.getName());
+		addToTicket.setEnabled(order && !dirty && shared && permission);
+		setActionHint(addToTicket, AppLocal.getIntString(!order
+				? "Replenishment.TicketOrdersOnly"
+				: dirty
+						? "Replenishment.SaveBeforeAction"
+						: !shared
+								? "customers.pickup.requiresShared"
+								: !permission ? "Replenishment.TicketPermission" : "Replenishment.AddToTicket"));
+		resetCopyFeedback();
+		copyBarcode.setEnabled(!selectedBarcode().isBlank());
+		setActionHint(copyBarcode, AppLocal
+				.getIntString(copyBarcode.isEnabled() ? "Replenishment.CopyBarcode" : "Replenishment.NoBarcode"));
+	}
+
+	private void newRequestFromProduct() {
+		if (editingEntry == null || !newFromProduct.isEnabled())
+			return;
+		ReplenishmentEntry source = editingEntry;
+		ProductInfoExt product = formProduct;
+		clearForm();
+		formProduct = product;
+		formCode.setText(valueOrEmpty(source.productId == null ? source.manualEan : source.ean));
+		if (product == null)
+			formDescription.setText(valueOrEmpty(source.manualDescription));
+		showSelectedProduct();
+		customerButton.requestFocusInWindow();
+	}
+
+	private String selectedBarcode() {
+		return editingEntry == null
+				? ""
+				: valueOrEmpty(editingEntry.productId == null ? editingEntry.manualEan : editingEntry.ean);
+	}
+
+	private void resetCopyFeedback() {
+		if (copyFeedback != null) {
+			copyFeedback.stop();
+			copyFeedback = null;
+		}
+		copyBarcode.setIcon(PosIcons.glyph("barcode", 20));
+	}
+
+	private void copySelectedBarcode() {
+		if (!copyBarcode.isEnabled() || selectedBarcode().isBlank())
+			return;
+		try {
+			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+					.setContents(new java.awt.datatransfer.StringSelection(selectedBarcode()), null);
+			resetCopyFeedback();
+			copyBarcode.setIcon(PosIcons.glyph("check", 20));
+			setActionHint(copyBarcode, AppLocal.getIntString("Replenishment.BarcodeCopied"));
+			copyFeedback = new javax.swing.Timer(1800, event -> {
+				resetCopyFeedback();
+				setActionHint(copyBarcode, AppLocal.getIntString("Replenishment.CopyBarcode"));
+			});
+			copyFeedback.setRepeats(false);
+			copyFeedback.start();
+		} catch (IllegalStateException | java.awt.HeadlessException | SecurityException ex) {
+			setActionHint(copyBarcode, AppLocal.getIntString("Replenishment.CopyFailed"));
+		}
+	}
+
+	private void addSelectedOrderToTicket() {
+		if (editingEntry == null || !addToTicket.isEnabled())
+			return;
+		ReplenishmentEntry source = editingEntry;
+		var selection = com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder.from(source);
+		addToTicket.setEnabled(false);
+		var current = app.getAppUserView();
+		try {
+			JPanelTicketSales.requestOrderPickup(source.customerId, selection);
+			if (current.getUser().isAdministrationMode()) {
+				if (!(app instanceof com.openbravo.pos.forms.JRootApp root))
+					return;
+				root.openSalesView();
+				if (app.getAppUserView() == current)
+					return;
+			}
+			var destination = app.getAppUserView();
+			if (destination == null)
+				return;
+			destination.showTask(JPanelTicketSales.class.getName(), JPanelTicketSales.class);
+			if (destination instanceof com.openbravo.pos.forms.JPrincipalApp principal
+					&& !principal.isCurrentTask(JPanelTicketSales.class.getName()))
+				return;
+			app.getBean(JPanelTicketSales.class).applyPendingCustomer();
+			// Refresh on return even when this row has moved from active work to history.
+			load(search.getText(), false, source.id);
+		} catch (BasicException | BeanFactoryException ex) {
+			JOptionPane.showMessageDialog(this,
+					ex instanceof com.openbravo.pos.customers.CustomerOrderPickup.PickupException
+							? ex.getMessage()
+							: AppLocal.getIntString("customers.pickup.error"),
+					getTitle(), JOptionPane.WARNING_MESSAGE);
+		} finally {
+			JPanelTicketSales.requestCustomer(null);
+			if (editingEntry != null)
+				updateDetailSaveState();
+		}
 	}
 	private JPanel detailLine(String key, Component value, JButton change) {
 		JPanel line = new JPanel(new BorderLayout(4, 4));
@@ -2880,6 +3006,7 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		detailUndo.setEnabled(dirty);
 		detailSave.setVisible(dirty);
 		detailUndo.setVisible(dirty);
+		updateDetailActions(dirty);
 		notifyCustomer.setEnabled(!dirty);
 		pickupWhatsApp.setEnabled(!dirty && CustomerWhatsApp.linkFor(editingEntry.customerPhone) != null);
 		notifyCustomer.setToolTipText(AppLocal
@@ -3039,8 +3166,6 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 			formCustomer = selected;
 			showDetailCustomer(customerDisplayName(selected), selected.getPhone());
 			String next = nextStatus();
-			nextStep.setVisible(next != null);
-			nextStep.setText(next == null ? AppLocal.getIntString("Replenishment.Customer") : nextStepLabel(next));
 			detailHint.setText(next == null && "RECEIVED".equals(editingEntry.status)
 					? AppLocal.getIntString("Replenishment.CompletedReplenishment")
 					: "");
@@ -3426,8 +3551,6 @@ public class ReplenishmentPanel extends JPanel implements JPanelView, BeanFactor
 		selectFormStatus();
 		updateFormDeliveredEnabled();
 		String next = nextStatus();
-		nextStep.setVisible(next != null);
-		nextStep.setText(next == null ? AppLocal.getIntString("Replenishment.Customer") : nextStepLabel(next));
 		detailHint.setText("RECEIVED".equals(entry.status) && next == null
 				? AppLocal.getIntString("Replenishment.CompletedReplenishment")
 				: "");

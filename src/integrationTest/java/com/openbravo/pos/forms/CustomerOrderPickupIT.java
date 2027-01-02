@@ -19,6 +19,132 @@ import org.junit.jupiter.api.Test;
 
 class CustomerOrderPickupIT {
 	@Test
+	void selectedOrderRequestUsesSharedRecoveryAndPreservesAnAssignedSale() throws Exception {
+		for (boolean assigned : List.of(false, true)) {
+			try (Fixture f = new Fixture()) {
+				var order = f.order("customer", "ORDERED", "product");
+				var untouched = f.order("customer", "RECEIVED", "product");
+				var selection = CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(order.id));
+				SwingUtilities.invokeAndWait(() -> {
+					var app = f.app();
+					Editor editor = new Editor();
+					JTicketsBagShared bag = new JTicketsBagShared(app, editor);
+					try {
+						bag.activate();
+						editor.ticket.addLine(f.ticket().getLine(0));
+						if (assigned)
+							editor.ticket.setCustomer(f.sales.loadCustomerExt("other"));
+						String originalId = bag.getCurrentTicketId();
+						assertTrue(bag.deactivate());
+						bag.activate();
+						var sales = new JPanelTicketSales() {
+							{
+								m_App = app;
+							}
+							@Override
+							protected List<String> pickupCustomerOrder(String customerId,
+									CustomerOrderPickup.SelectedOrder selected) throws BasicException {
+								assertEquals(selection, selected);
+								return bag.pickupCustomerOrders(customerId, List.of(selected.id()), selected)
+										.manualProducts();
+							}
+						};
+						JPanelTicketSales.requestOrderPickup("customer", selection);
+						assertTrue(JPanelTicketSales.hasCustomerRequest());
+						sales.applyPendingCustomer();
+						assertFalse(JPanelTicketSales.hasCustomerRequest());
+						assertEquals(assigned ? 1 : 2, editor.ticket.getLinesCount());
+						assertEquals("customer", editor.ticket.getCustomerId());
+						assertEquals(assigned ? 2 : 1, f.receipts.getSharedTicketList().size());
+						assertEquals("DELIVERED", f.status(order));
+						assertEquals("RECEIVED", f.status(untouched));
+						if (assigned)
+							assertEquals("other", f.receipts.getSharedTicket(originalId).getCustomerId());
+						else
+							assertEquals(originalId, bag.getCurrentTicketId());
+					} catch (Exception ex) {
+						throw new AssertionError(ex);
+					} finally {
+						JPanelTicketSales.requestCustomer(null);
+						bag.deactivate();
+					}
+				});
+			}
+		}
+	}
+
+	@Test
+	void selectedOrderTransfersOnlyThatOrderInEveryStateAndRejectsRepeatedSnapshot() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var other = f.order("customer", "RECEIVED", "product");
+			for (String state : List.of("PENDING", "ORDERED", "RECEIVED", "DELIVERED")) {
+				var order = f.order("customer", state.equals("DELIVERED") ? "RECEIVED" : state, "product");
+				if (state.equals("DELIVERED"))
+					f.orders.updateStatus(order.id, "DELIVERED", "0");
+				// Include whole-second storage and an already delivered order: neither
+				// can rely solely on a status change to reject a duplicate submission.
+				try (var sql = f.session.getConnection()
+						.prepareStatement("UPDATE REPLENISHMENT_ENTRIES SET QUANTITY=3, UPDATED_AT=? WHERE ID=?")) {
+					sql.setTimestamp(1, java.sql.Timestamp.valueOf("2027-01-01 10:00:00"));
+					sql.setString(2, order.id);
+					sql.executeUpdate();
+				}
+				var selection = CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(order.id));
+				var source = f.ticket();
+				String saleId = "selected-" + state;
+				var result = f.pickup.transfer("customer", List.of(order.id), source, saleId, false, true, "till", "0",
+						selection);
+				assertEquals(2, result.ticket().getLinesCount());
+				assertEquals(3.0, result.ticket().getLine(1).getMultiply());
+				assertEquals("product", result.ticket().getLine(1).getProductID());
+				assertEquals("customer", result.ticket().getCustomerId());
+				assertEquals(1, source.getLinesCount(), "Never mutate the source before installation");
+				assertEquals("DELIVERED", f.status(order));
+				assertEquals("RECEIVED", f.status(other), "Do not transfer the customer's other orders");
+				assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(order.id),
+						result.ticket(), saleId, false, true, "till", "0", selection));
+				assertEquals(2, f.receipts.getSharedTicket(saleId).getLinesCount());
+			}
+		}
+	}
+
+	@Test
+	void selectedOrderRefusesStoreRequestsMissingProductsStaleVersionsAndFailedPersistence() throws Exception {
+		try (Fixture f = new Fixture()) {
+			var store = f.order(null, "PENDING", "product");
+			var storeSnapshot = f.orders.list("", "ALL", "ALL").stream().filter(e -> e.id.equals(store.id)).findFirst()
+					.orElseThrow();
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(store.id), f.ticket(),
+					"store-sale", false, true, "till", "0", CustomerOrderPickup.SelectedOrder.from(storeSnapshot)));
+			assertEquals("PENDING", f.status(store));
+			assertNull(f.receipts.getSharedTicket("store-sale"));
+
+			var missing = f.order("customer", "ORDERED", null);
+			var missingVersion = CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(missing.id));
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(missing.id), f.ticket(),
+					"manual-sale", false, true, "till", "0", missingVersion));
+			assertEquals("ORDERED", f.status(missing));
+			assertNull(f.receipts.getSharedTicket("manual-sale"));
+
+			var order = f.order("customer", "PENDING", "product");
+			var stale = CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(order.id));
+			f.orders.updateStatus(order.id, "ORDERED", "0");
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(order.id), f.ticket(),
+					"stale-sale", false, true, "till", "0", stale));
+			assertEquals("ORDERED", f.status(order));
+			var selection = CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(order.id));
+			var source = f.ticket();
+			assertTrue(f.receipts.saveSharedTicket("occupied", source, "other-till"));
+			assertThrows(BasicException.class, () -> f.pickup.transfer("customer", List.of(order.id), source,
+					"occupied", false, true, "till", "0", selection));
+			assertEquals("ORDERED", f.status(order), "Delivery rolls back if saving the sale fails");
+			assertEquals(selection, CustomerOrderPickup.SelectedOrder.from(f.orders.customerOrder(order.id)));
+			assertEquals(1, f.receipts.getSharedTicket("occupied").getLinesCount());
+			assertEquals(1, source.getLinesCount());
+		}
+	}
+
+	@Test
 	void editingAPickupRefreshesTheSalesSummaryBeforeOpeningPayment() throws Exception {
 		Locale previous = Locale.getDefault();
 		try (Fixture f = new Fixture()) {

@@ -59,6 +59,15 @@ public final class CustomerOrderPickup {
 		}
 	}
 
+	/**
+	 * Exact row version selected in request details, independently of lifecycle.
+	 */
+	public record SelectedOrder(String id, String status, java.time.Instant updatedAt) {
+		public static SelectedOrder from(ReplenishmentEntry entry) {
+			return new SelectedOrder(entry.id, entry.status, entry.updatedAt.toInstant());
+		}
+	}
+
 	private final Session session;
 	private final DataLogicSales sales;
 	private final DataLogicReceipts receipts;
@@ -81,15 +90,30 @@ public final class CustomerOrderPickup {
 
 	public Result transfer(String customerId, List<String> expectedIds, TicketInfo current, String currentId,
 			boolean reclaim, boolean shared, String host, String user) throws BasicException {
+		return transfer(customerId, expectedIds, current, currentId, reclaim, shared, host, user, null);
+	}
+
+	public Result transfer(String customerId, List<String> expectedIds, TicketInfo current, String currentId,
+			boolean reclaim, boolean shared, String host, String user, SelectedOrder selected) throws BasicException {
 		if (!shared)
 			throw new PickupException(AppLocal.getIntString("customers.pickup.requiresShared"));
 		return new Transaction<Result>(session) {
 			@Override
 			protected Result transact() throws BasicException {
-				List<ReplenishmentEntry> received = orders.awaitingPickup(customerId);
-				if (expectedIds.isEmpty() || !received.stream().map(e -> e.id).sorted().toList()
-						.equals(expectedIds.stream().distinct().sorted().toList()))
-					throw changed();
+				List<ReplenishmentEntry> received;
+				if (selected == null) {
+					received = orders.awaitingPickup(customerId);
+					if (expectedIds.isEmpty() || !received.stream().map(e -> e.id).sorted().toList()
+							.equals(expectedIds.stream().distinct().sorted().toList()))
+						throw changed();
+				} else {
+					ReplenishmentEntry entry = orders.customerOrder(selected.id());
+					if (entry == null || customerId == null || !customerId.equals(entry.customerId)
+							|| !selected.equals(SelectedOrder.from(entry))
+							|| !expectedIds.equals(List.of(selected.id())))
+						throw changed();
+					received = List.of(entry);
+				}
 				CustomerInfoExt customer = sales.loadCustomerExt(customerId);
 				if (customer == null || !customer.isVisible())
 					throw changed();
@@ -113,6 +137,9 @@ public final class CustomerOrderPickup {
 									: sales.getProductInfoByCode(entry.manualEan)
 							: sales.getProductInfo(entry.productId);
 					if (product == null) {
+						if (selected != null)
+							throw new PickupException(AppLocal.getIntString("customers.pickup.missingProduct",
+									entry.productId == null ? entry.manualDescription : entry.name));
 						String name = entry.productId == null ? entry.manualDescription : entry.name;
 						String code = entry.productId == null ? entry.manualEan : entry.ean;
 						if (name == null || name.isBlank())
@@ -160,7 +187,10 @@ public final class CustomerOrderPickup {
 				String targetId = newSale ? UUID.randomUUID().toString() : currentId;
 				// Neither publish a partial draft nor commit delivery separately from
 				// the shared sale. Conditional updates also reject concurrent pickups.
-				orders.deliverPickup(received, user);
+				if (selected == null)
+					orders.deliverPickup(received, user);
+				else
+					orders.deliverSelectedPickup(received.getFirst(), user);
 				if (newSale && !receipts.parkSharedTicket(currentId, source, host, !reclaim))
 					throw changed();
 				if (shared && !receipts.saveSharedTicket(targetId, draft, host, newSale || !reclaim))

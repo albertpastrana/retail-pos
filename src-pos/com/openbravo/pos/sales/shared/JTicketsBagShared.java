@@ -516,6 +516,13 @@ public class JTicketsBagShared extends JTicketsBag {
 	@Override
 	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
 			List<String> ids) throws BasicException {
+		return pickupCustomerOrders(customerId, ids, null);
+	}
+
+	@Override
+	public com.openbravo.pos.customers.CustomerOrderPickup.Result pickupCustomerOrders(String customerId,
+			List<String> ids, com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected)
+			throws BasicException {
 		TicketInfo source = m_panelticket.getActiveTicket();
 		String sourceId = m_sCurrentTicket;
 		boolean reclaim = currentTicketPersisted;
@@ -534,7 +541,7 @@ public class JTicketsBagShared extends JTicketsBag {
 		}
 		com.openbravo.pos.customers.CustomerOrderPickup.Result result;
 		try {
-			result = pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, true);
+			result = pickupCustomerOrders(customerId, ids, source, sourceId, reclaim, true, selected);
 		} catch (BasicException failure) {
 			if (source != null) {
 				suspendedTicket = source;
