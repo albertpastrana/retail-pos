@@ -51,6 +51,7 @@ public abstract class Codes {
 
 		if (DevicePrinter.BARCODE_CODE128.equals(type)) {
 			out.write(getNewLine());
+			out.write(new byte[]{0x1B, 0x61, 0x01}); // Align center
 			out.write(ESCPOS.BAR_HEIGHT);
 			out.write(DevicePrinter.POSITION_NONE.equals(position) ? ESCPOS.BAR_POSITIONNONE : ESCPOS.BAR_POSITIONDOWN);
 			out.write(ESCPOS.BAR_HRIFONT1);
@@ -59,9 +60,11 @@ public abstract class Codes {
 			out.write(new byte[]{(byte) (payload.length + 2), 0x7B, 0x42});
 			out.write(payload);
 			out.write(getNewLine());
+			out.write(new byte[]{0x1B, 0x61, 0x00}); // Align left
 		} else if (DevicePrinter.BARCODE_EAN13.equals(type)) {
 
 			out.write(getNewLine());
+			out.write(new byte[]{0x1B, 0x61, 0x01}); // Align center
 
 			out.write(ESCPOS.BAR_HEIGHT);
 			if (DevicePrinter.POSITION_NONE.equals(position)) {
@@ -75,6 +78,7 @@ public abstract class Codes {
 			out.write(new byte[]{0x00});
 
 			out.write(getNewLine());
+			out.write(new byte[]{0x1B, 0x61, 0x00}); // Align left
 		}
 	}
 
