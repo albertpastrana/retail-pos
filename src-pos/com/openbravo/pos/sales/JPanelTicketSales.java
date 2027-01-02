@@ -47,7 +47,8 @@ public class JPanelTicketSales extends JPanelTicket {
 	private static CustomerAccountRequest pendingAccountRequest;
 	private static CustomerAccountRequest pendingRestore;
 	private static PickupRequest pendingPickup;
-	private record PickupRequest(String customerId, java.util.List<String> ids) {
+	private record PickupRequest(String customerId, java.util.List<String> ids,
+			com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected) {
 	}
 
 	public static synchronized void requestCustomer(String id) {
@@ -57,7 +58,13 @@ public class JPanelTicketSales extends JPanelTicket {
 
 	public static synchronized void requestOrderPickup(String customerId, java.util.List<String> ids) {
 		pendingCustomerId = null;
-		pendingPickup = new PickupRequest(customerId, java.util.List.copyOf(ids));
+		pendingPickup = new PickupRequest(customerId, java.util.List.copyOf(ids), null);
+	}
+
+	public static synchronized void requestOrderPickup(String customerId,
+			com.openbravo.pos.customers.CustomerOrderPickup.SelectedOrder selected) {
+		pendingCustomerId = null;
+		pendingPickup = new PickupRequest(customerId, java.util.List.of(selected.id()), selected);
 	}
 
 	public static synchronized boolean hasCustomerRequest() {
@@ -201,7 +208,9 @@ public class JPanelTicketSales extends JPanelTicket {
 					|| !m_App.getAppUserView().getUser()
 							.hasPermission(com.openbravo.pos.inventory.ReplenishmentPanel.class.getName()))
 				throw new BasicException(AppLocal.getIntString("customers.pickup.error"));
-			java.util.List<String> manualProducts = pickupCustomerOrders(pickup.customerId(), pickup.ids());
+			java.util.List<String> manualProducts = pickup.selected() == null
+					? pickupCustomerOrders(pickup.customerId(), pickup.ids())
+					: pickupCustomerOrder(pickup.customerId(), pickup.selected());
 			if (!manualProducts.isEmpty())
 				showManualPickupWarning(manualProducts);
 			return;

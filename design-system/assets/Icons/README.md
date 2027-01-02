@@ -2,6 +2,11 @@ The icon family uses Lucide as its reference: 24×24 viewBox, 2px stroke, rounde
 
 Lucide assets are distributed under the ISC License. Source: https://github.com/lucide-icons/lucide. Keep the upstream SVG source local and do not add a JavaScript package or icon font to the Swing application.
 
+Request detail actions use upstream `package-check`, `clipboard-plus`,
+`shopping-cart` and `barcode` (20 logical pixels through `PosIcons.glyph`).
+They respectively advance status, start a new request using the product,
+transfer the selected customer order to a sale, and copy its barcode.
+
 All top-level sidebar actions use Lucide-outline SVGs through `PosIcons`, in both
 compact and expanded modes, preserving the original symbols. Most are upstream
 Lucide; the three POS-specific exceptions below retain meanings that do not have

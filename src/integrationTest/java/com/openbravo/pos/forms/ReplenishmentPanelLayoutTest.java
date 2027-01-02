@@ -415,7 +415,8 @@ class ReplenishmentPanelLayoutTest {
 							assertTrue(cards.getComponent(0).isVisible(), "New request always opens creation form");
 							checkContext(panel, cards, table, 0, "new", theme, locale);
 							table.setRowSelectionInterval(1, 1);
-							JButton next = button(cards, AppLocal.getIntString("Replenishment.MarkOrdered"));
+							JButton next = namedButton(cards, "replenishment.nextStep");
+							assertEquals(AppLocal.getIntString("Replenishment.MarkOrdered"), next.getToolTipText());
 							assertTrue(next.isEnabled());
 							String note = "ca".equals(locale.getLanguage())
 									? "Nota per demanar"
@@ -434,7 +435,8 @@ class ReplenishmentPanelLayoutTest {
 							assertEquals(note, data.list("", "ALL", "ORDERED", supplier.id).get(0).note);
 							toggle(panel, AppLocal.getIntString("Replenishment.Ordered") + " (1)").doClick();
 							table.setRowSelectionInterval(1, 1);
-							button(cards, AppLocal.getIntString("Replenishment.MarkReceived")).doClick();
+							assertEquals(AppLocal.getIntString("Replenishment.MarkReceived"), next.getToolTipText());
+							next.doClick();
 							assertEquals("RECEIVED", data.list("", "ALL", "RECEIVED", supplier.id).get(0).status);
 							assertEquals(0, table.getRowCount(), "Received request leaves Ordered");
 							assertTrue(toggle(panel, AppLocal.getIntString("Replenishment.Ordered") + " (0)")
@@ -443,10 +445,8 @@ class ReplenishmentPanelLayoutTest {
 							assertEquals("0", sidebarCount(panel, supplier.name));
 							toggle(panel, AppLocal.getIntString("Replenishment.History") + " (1)").doClick();
 							table.setRowSelectionInterval(1, 1);
-							assertFalse(
-									button((Container) cards.getComponent(1),
-											AppLocal.getIntString("Replenishment.Customer")).isVisible(),
-									"A completed store replenishment needs no delivery action");
+							assertTrue(next.isVisible(), "Keep the four action slots stable");
+							assertFalse(next.isEnabled(), "A completed store replenishment needs no delivery action");
 							assertEquals(AppLocal.getIntString("Replenishment.CompletedReplenishment"),
 									areaContaining((Container) cards.getComponent(1),
 											AppLocal.getIntString("Replenishment.CompletedReplenishment")).getText());
@@ -457,7 +457,8 @@ class ReplenishmentPanelLayoutTest {
 							toggle(panel, AppLocal.getIntString("Replenishment.AwaitingPickup") + " (1)").doClick();
 							selectSupplier(filter, supplier.id);
 							table.setRowSelectionInterval(1, 1);
-							button(cards, AppLocal.getIntString("Replenishment.MarkDelivered")).doClick();
+							assertEquals(AppLocal.getIntString("Replenishment.MarkDelivered"), next.getToolTipText());
+							next.doClick();
 							assertEquals("DELIVERED", data.list("", "ALL", "DELIVERED", supplier.id).get(0).status);
 							data.updateStatus(grouped.get(0), "PENDING", "2");
 							data.updateDetails(grouped.get(0), "", null, null, "2");
