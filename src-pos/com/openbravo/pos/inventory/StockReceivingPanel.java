@@ -72,6 +72,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private final JTextField code = new JTextField(10);
 	private final JTextArea selectedName = new JTextArea(3, 12);
 	private List<StockSessionRepository.CustomerOrderPreview> customerOrders = List.of();
+	private List<StockSessionRepository.PendingCustomerOrder> pendingCustomerOrders = List.of();
 	private final JPanel liveOrders = new JPanel(new BorderLayout(0, 6));
 	private final JLabel liveOrdersTitle = new JLabel();
 	private final JTextArea liveOrdersDetails = new JTextArea(0, 12);
@@ -863,6 +864,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 	private void refreshReviewOrders() {
 		reviewOrdersFailed = false;
 		customerOrders = List.of();
+		pendingCustomerOrders = List.of();
 		reviewOrders.setVisible(false);
 		String currentSession = session == null ? null : session.id;
 		if (!java.util.Objects.equals(reviewedSession, currentSession)) {
@@ -873,8 +875,10 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 			return;
 		try {
 			customerOrders = repository.previewCustomerOrders(lines);
-			if (reviewing)
+			if (reviewing) {
+				pendingCustomerOrders = repository.pendingCustomerOrders(customerOrders);
 				showReviewOrders(customerOrders);
+			}
 		} catch (SQLException ex) {
 			reviewOrdersFailed = true;
 			reviewOrdersTitle.setText(tr("receiving.customerOrders"));
@@ -888,7 +892,7 @@ public final class StockReceivingPanel extends JPanel implements JPanelView, Bea
 		reviewOrdersTitle.setText(tr("receiving.customerOrders") + " (" + matches.size() + ")");
 		// Never silently discard a recorded draft mark. A stale/removed request is
 		// revalidated by posting and rolls back the transaction if it no longer fits.
-		reviewOrderCards.setOrders(matches, reviewNotified.keySet());
+		reviewOrderCards.setOrders(matches, reviewNotified.keySet(), pendingCustomerOrders);
 		clearReviewNotified.setVisible(!reviewNotified.isEmpty());
 		reviewOrders.setVisible(!matches.isEmpty() || !reviewNotified.isEmpty());
 	}

@@ -110,6 +110,67 @@ class ReceiptNotificationIT {
 			assertNotNull(repo.get(receipt.id));
 			assertEquals("ORDERED", reload(data, first).status);
 			assertNull(reload(data, first).notifiedAt);
+			// Context includes requests outside the delivery note, without allocating
+			// them or broadening the notification draft.
+			assertEquals(List.of(pending.id, manual.id), repo.pendingCustomerOrders(preview).stream()
+					.map(StockSessionRepository.PendingCustomerOrder::id).toList());
+			assertEquals("Manual", repo.pendingCustomerOrders(preview).get(1).product());
+			assertTrue(repo.pendingCustomerOrders(List.of()).isEmpty());
+			assertTrue(
+					repo.pendingCustomerOrders(preview.stream().filter(order -> !order.included()).toList()).isEmpty());
+			String absentProduct = prefix + "-absent";
+			List<String> contextIds = new ArrayList<>();
+			try {
+				try (var sql = connection.createStatement()) {
+					sql.executeUpdate(
+							"INSERT INTO PRODUCTS (ID,REFERENCE,CODE,NAME,PRICEBUY,PRICESELL,CATEGORY,TAXCAT) VALUES ('"
+									+ absentProduct + "','" + absentProduct + "','" + absentProduct
+									+ "','Absent product',1,2,'gift-vouchers','" + prefix + "')");
+				}
+				var outside = order(data, absentProduct, customer, "PENDING", contextIds);
+				var received = order(data, absentProduct, customer, "RECEIVED", contextIds);
+				var delivered = order(data, absentProduct, customer, "RECEIVED", contextIds);
+				data.updateStatus(delivered.id, "DELIVERED", "2");
+				order(data, absentProduct, customer + "-other", "ORDERED", contextIds);
+				order(data, absentProduct, null, "ORDERED", contextIds);
+				try (var ps = connection.prepareStatement(
+						"UPDATE REPLENISHMENT_ENTRIES SET PRODUCT_REFERENCE=?,PRODUCT_NAME=?,QUANTITY=? WHERE ID=?")) {
+					ps.setString(1, "REF-OTHER");
+					ps.setString(2, "Absent product");
+					ps.setInt(3, 4);
+					ps.setString(4, outside.id);
+					ps.executeUpdate();
+				}
+				var context = repo.pendingCustomerOrders(preview);
+				assertEquals(java.util.Set.of(pending.id, manual.id, outside.id),
+						context.stream().map(StockSessionRepository.PendingCustomerOrder::id)
+								.collect(java.util.stream.Collectors.toSet()));
+				var detail = context.stream().filter(order -> outside.id.equals(order.id())).findFirst().orElseThrow();
+				assertEquals("REF-OTHER · Absent product", detail.product());
+				assertEquals(4, detail.quantity());
+				assertEquals(context, repo.pendingCustomerOrders(preview), "Refreshing context is read-only");
+				assertEquals(preview, repo.previewCustomerOrders(reviewLines), "Context never changes receipt matches");
+				assertEquals("PENDING", reload(data, outside).status);
+				assertEquals("RECEIVED", reload(data, received).status);
+				assertEquals("DELIVERED", reload(data, delivered).status);
+				assertNull(reload(data, outside).notifiedAt);
+				assertEquals(0.0, stockUnits(connection, absentProduct));
+				var allCovered = preview.stream().filter(order -> customer.equals(order.customerId()))
+						.map(order -> new StockSessionRepository.CustomerOrderPreview(order.id(), order.product(),
+								order.customer(), order.status(), true, order.customerId(), order.phone(),
+								order.updatedAt(), order.quantity(), order.productId(), order.note()))
+						.collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+				for (var order : context)
+					allCovered.add(new StockSessionRepository.CustomerOrderPreview(order.id(), order.product(),
+							"Clienta", "PENDING", true, order.customerId(), null, new Timestamp(0)));
+				assertTrue(repo.pendingCustomerOrders(allCovered).isEmpty(), "All covered means no pending notice");
+			} finally {
+				data.deleteAll(contextIds);
+				try (var ps = connection.prepareStatement("DELETE FROM PRODUCTS WHERE ID=?")) {
+					ps.setString(1, absentProduct);
+					ps.executeUpdate();
+				}
+			}
 			// A mark from a previous review cannot over-allocate reduced quantities.
 			repo.quantity(receipt.id, reviewLines.get(0).id, 1);
 			assertThrows(IllegalArgumentException.class, () -> repo.post(receipt.id, "2", List.of(preview.get(1))));
