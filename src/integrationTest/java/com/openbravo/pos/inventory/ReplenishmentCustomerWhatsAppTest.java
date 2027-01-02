@@ -279,6 +279,18 @@ class ReplenishmentCustomerWhatsAppTest {
 		}
 
 		@Override
+		public java.util.Map<String, Long> statusCounts(String search, String type, String supplierId,
+				java.util.Date historySince) {
+			return java.util.Map.of();
+		}
+
+		@Override
+		public java.util.Map<String, Long> supplierCounts(String search, String type, String status,
+				java.util.Date since) {
+			return java.util.Map.of();
+		}
+
+		@Override
 		public void setCustomerNotified(ReplenishmentEntry entry, boolean notified, String user) {
 			throw new AssertionError("Opening WhatsApp must never record a notification");
 		}

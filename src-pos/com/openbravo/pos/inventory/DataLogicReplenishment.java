@@ -12,6 +12,8 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 public class DataLogicReplenishment extends BeanFactoryDataSingle {
@@ -134,51 +136,16 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 	private List<ReplenishmentEntry> list(String search, String type, String status, boolean exportOrder,
 			String supplierId, Date updatedSince) throws BasicException {
 		List<ReplenishmentEntry> result = new ArrayList<ReplenishmentEntry>();
-		String term = search == null ? "" : search.trim();
-		String pattern = "%" + term + "%";
-		String digits = CustomerInfo.normalizePhone(term);
-		String phonePattern = digits.isEmpty() ? "!" : "%" + digits + "%";
+		Query query = query(search, type, status, supplierId, updatedSince, true);
 		String sql = "SELECT R.*, P.NAME AS CREATOR_NAME, N.NAME AS NOTIFIER_NAME, CU.PHONE AS CUSTOMER_PHONE, C.BRAND AS CATALOGUE_BRAND, C.FAMILY AS CATALOGUE_FAMILY "
-				+ "FROM REPLENISHMENT_ENTRIES R LEFT JOIN PRODUCTS C ON C.ID = R.PRODUCT_ID "
-				+ "LEFT JOIN PEOPLE P ON P.ID = R.CREATED_BY " + "LEFT JOIN PEOPLE N ON N.ID = R.NOTIFIED_BY "
-				+ "LEFT JOIN CUSTOMERS CU ON CU.ID = R.CUSTOMER_ID WHERE ("
-				+ "UPPER(COALESCE(PRODUCT_REFERENCE,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(PRODUCT_NAME,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(PRODUCT_EAN,'')) LIKE UPPER(?) " + "OR UPPER(COALESCE(C.BRAND,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(MANUAL_DESCRIPTION,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(MANUAL_EAN,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(CUSTOMER_NAME,'')) LIKE UPPER(?) " + "OR UPPER(COALESCE(NOTE,'')) LIKE UPPER(?) "
-				+ "OR UPPER(COALESCE(CU.PHONE,'')) LIKE UPPER(?) OR CU.PHONE LIKE ? " + ") "
-				+ ("REPLENISHMENT".equals(type)
-						? "AND CUSTOMER_ID IS NULL "
-						: "ENCARGO".equals(type) ? "AND CUSTOMER_ID IS NOT NULL " : "")
-				+ (supplierId == null || "ALL".equals(supplierId)
-						? ""
-						: "NONE".equals(supplierId) ? "AND R.SUPPLIER_ID IS NULL " : "AND R.SUPPLIER_ID = ? ")
-				+ switch (status) {
-					case "OPEN" ->
-						"AND (STATUS IN ('PENDING', 'ORDERED') OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL)) ";
-					case "AWAITING_PICKUP" -> "AND STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL ";
-					case "AWAITING_NOTIFICATION" ->
-						"AND STATUS='RECEIVED' AND CUSTOMER_ID IS NOT NULL AND NOTIFIED_AT IS NULL ";
-					case "HISTORY" -> "AND (STATUS='DELIVERED' OR (STATUS='RECEIVED' AND CUSTOMER_ID IS NULL)) ";
-					case "PENDING", "ORDERED", "RECEIVED", "DELIVERED" -> "AND STATUS = '" + status + "' ";
-					default -> "";
-				} + (updatedSince == null ? "" : "AND R.UPDATED_AT >= ? ")
+				+ query.sql()
 				+ (exportOrder
 						? "ORDER BY CASE WHEN C.BRAND IS NULL OR TRIM(C.BRAND) = '' THEN 1 ELSE 0 END, "
 								+ "UPPER(C.BRAND), CASE WHEN C.FAMILY IS NULL OR TRIM(C.FAMILY) = '' THEN 1 ELSE 0 END, "
 								+ "UPPER(C.FAMILY), R.CREATED_AT DESC, R.ID"
 						: "HISTORY".equals(status) ? "ORDER BY R.UPDATED_AT DESC, R.ID" : "ORDER BY R.CREATED_AT DESC");
 		try (PreparedStatement ps = connection().prepareStatement(sql)) {
-			for (int i = 1; i <= 9; i++)
-				ps.setString(i, pattern);
-			ps.setString(10, phonePattern);
-			int param = 11;
-			if (supplierId != null && !"ALL".equals(supplierId) && !"NONE".equals(supplierId))
-				ps.setString(param++, supplierId);
-			if (updatedSince != null)
-				ps.setTimestamp(param, new Timestamp(updatedSince.getTime()));
+			query.bind(ps, 1);
 			try (ResultSet rs = ps.executeQuery()) {
 				while (rs.next())
 					result.add(read(rs, true));
@@ -187,6 +154,129 @@ public class DataLogicReplenishment extends BeanFactoryDataSingle {
 			throw new BasicException(e);
 		}
 		return result;
+	}
+
+	private static final List<String> COUNT_FILTERS = List.of("ALL", "OPEN", "PENDING", "ORDERED", "RECEIVED",
+			"DELIVERED", "AWAITING_PICKUP", "AWAITING_NOTIFICATION", "HISTORY");
+
+	/**
+	 * Counts all status tabs without materializing or sorting historical entries.
+	 */
+	public Map<String, Long> statusCounts(String search, String type, String supplierId, Date historySince)
+			throws BasicException {
+		Query query = query(search, type, "ALL", supplierId, null, false);
+		List<String> columns = new ArrayList<>();
+		for (String filter : COUNT_FILTERS) {
+			String condition = statusCondition(filter);
+			if ("HISTORY".equals(filter) && historySince != null)
+				condition = "(" + condition + ") AND R.UPDATED_AT >= ?";
+			columns.add("SUM(CASE WHEN " + condition + " THEN 1 ELSE 0 END)");
+		}
+		Map<String, Long> counts = new LinkedHashMap<>();
+		try (PreparedStatement ps = connection()
+				.prepareStatement("SELECT " + String.join(", ", columns) + " " + query.sql())) {
+			int parameter = 1;
+			if (historySince != null)
+				ps.setTimestamp(parameter++, new Timestamp(historySince.getTime()));
+			query.bind(ps, parameter);
+			try (ResultSet rs = ps.executeQuery()) {
+				rs.next();
+				for (int i = 0; i < COUNT_FILTERS.size(); i++)
+					counts.put(COUNT_FILTERS.get(i), rs.getLong(i + 1));
+			}
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+		return counts;
+	}
+
+	/**
+	 * Supplier navigation counts ignore the selected supplier, not other filters.
+	 */
+	public Map<String, Long> supplierCounts(String search, String type, String status, Date updatedSince)
+			throws BasicException {
+		Query query = query(search, type, status, "ALL", updatedSince, false);
+		Map<String, Long> counts = new LinkedHashMap<>();
+		try (PreparedStatement ps = connection()
+				.prepareStatement("SELECT R.SUPPLIER_ID, COUNT(*) " + query.sql() + "GROUP BY R.SUPPLIER_ID")) {
+			query.bind(ps, 1);
+			try (ResultSet rs = ps.executeQuery()) {
+				while (rs.next())
+					counts.put(rs.getString(1), rs.getLong(2));
+			}
+		} catch (SQLException ex) {
+			throw new BasicException(ex);
+		}
+		return counts;
+	}
+
+	private static String statusCondition(String status) {
+		return switch (status) {
+			case "OPEN" -> "R.STATUS IN ('PENDING', 'ORDERED') OR (R.STATUS='RECEIVED' AND R.CUSTOMER_ID IS NOT NULL)";
+			case "AWAITING_PICKUP" -> "R.STATUS='RECEIVED' AND R.CUSTOMER_ID IS NOT NULL";
+			case "AWAITING_NOTIFICATION" ->
+				"R.STATUS='RECEIVED' AND R.CUSTOMER_ID IS NOT NULL AND R.NOTIFIED_AT IS NULL";
+			case "HISTORY" -> "R.STATUS='DELIVERED' OR (R.STATUS='RECEIVED' AND R.CUSTOMER_ID IS NULL)";
+			case "PENDING", "ORDERED", "RECEIVED", "DELIVERED" -> "R.STATUS='" + status + "'";
+			default -> "1=1";
+		};
+	}
+
+	private static Query query(String search, String type, String status, String supplierId, Date updatedSince,
+			boolean details) {
+		String term = search == null ? "" : search.trim();
+		StringBuilder sql = new StringBuilder("FROM REPLENISHMENT_ENTRIES R ");
+		List<Object> parameters = new ArrayList<>();
+		if (details || !term.isEmpty()) {
+			sql.append("LEFT JOIN PRODUCTS C ON C.ID=R.PRODUCT_ID ");
+			sql.append("LEFT JOIN CUSTOMERS CU ON CU.ID=R.CUSTOMER_ID ");
+		}
+		if (details) {
+			sql.append("LEFT JOIN PEOPLE P ON P.ID=R.CREATED_BY ");
+			sql.append("LEFT JOIN PEOPLE N ON N.ID=R.NOTIFIED_BY ");
+		}
+		sql.append("WHERE (").append(statusCondition(status)).append(") ");
+		if (!term.isEmpty()) {
+			sql.append("AND (UPPER(COALESCE(R.PRODUCT_REFERENCE,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.PRODUCT_NAME,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.PRODUCT_EAN,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(C.BRAND,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.MANUAL_DESCRIPTION,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.MANUAL_EAN,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.CUSTOMER_NAME,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(R.NOTE,'')) LIKE UPPER(?) ")
+					.append("OR UPPER(COALESCE(CU.PHONE,'')) LIKE UPPER(?) OR CU.PHONE LIKE ?) ");
+			for (int i = 0; i < 9; i++)
+				parameters.add("%" + term + "%");
+			String digits = CustomerInfo.normalizePhone(term);
+			parameters.add(digits.isEmpty() ? "!" : "%" + digits + "%");
+		}
+		if ("REPLENISHMENT".equals(type))
+			sql.append("AND R.CUSTOMER_ID IS NULL ");
+		else if ("ENCARGO".equals(type))
+			sql.append("AND R.CUSTOMER_ID IS NOT NULL ");
+		if ("NONE".equals(supplierId))
+			sql.append("AND R.SUPPLIER_ID IS NULL ");
+		else if (supplierId != null && !"ALL".equals(supplierId)) {
+			sql.append("AND R.SUPPLIER_ID=? ");
+			parameters.add(supplierId);
+		}
+		if (updatedSince != null) {
+			sql.append("AND R.UPDATED_AT >= ? ");
+			parameters.add(new Timestamp(updatedSince.getTime()));
+		}
+		return new Query(sql.toString(), parameters);
+	}
+
+	private record Query(String sql, List<Object> parameters) {
+		void bind(PreparedStatement statement, int start) throws SQLException {
+			for (Object parameter : parameters) {
+				if (parameter instanceof Timestamp timestamp)
+					statement.setTimestamp(start++, timestamp);
+				else
+					statement.setString(start++, (String) parameter);
+			}
+		}
 	}
 
 	public List<ReplenishmentSupplier> suppliers() throws BasicException {
